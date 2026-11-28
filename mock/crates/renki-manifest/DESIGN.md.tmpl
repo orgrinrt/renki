@@ -222,6 +222,12 @@ taken for a key, and a key under a `[[name]]` header is edited in that
 element. One parser serves the store, the stack and the deserialising, so a
 manifest is never parsed two ways.
 
+The writer's spelling is given whole for a caller writing a TOML text of its
+own: `write_key(name, into)` writes one segment of a key, bare where TOML
+allows it and as a basic string where it does not, and `write_string(text,
+into)` writes a value as a basic string, escaped as the writer escapes. What
+is written so the store reads back as written.
+
 ## The dump
 
 `Manifest::dump` writes the view as the one text both readers answer in: one

@@ -57,9 +57,17 @@ creating it where it is not there yet.
 Every TOML file the launcher reads goes through the one parser,
 `tomlfuse-parse`, by way of `renki-manifest`: its two configuration files, a
 tool's `tool.toml`, a crate's `Cargo.toml`, each `.cargo/config.toml`,
-cargo's record of what it installed, and the registry's rows, which it also
-writes through the store's writer. renki carries no other TOML crate, so `toml` and
-`toml_edit` are not among its dependencies, and no file is parsed two ways.
+cargo's record of what it installed, and the registry's rows. renki carries
+no other TOML crate, so `toml` and `toml_edit` are not among its
+dependencies, and no file is parsed two ways. A text read for a few keys, the
+pin header, a `Cargo.toml` and cargo's configuration, is parsed by the store
+into shelves sized for its length and asked through `Store::get` and
+`Store::keys`; a syntax error is the store's refusal, with its line. A text
+read into a type, the descriptor, cargo's record and the registry, is one
+layer over the parsed text, read by `renki-manifest-serde`'s `from_view`. The
+registry is written as its two tables of rows, each row a table of its fields
+in a fixed order, every key and string spelled by `renki-manifest`'s
+`write_key` and `write_string`, so what it writes the store reads back.
 The launcher gives `renki-manifest` its room from its own allocator: it reads
 with a room of a first size and, where `BadRead::Room` names a larger one,
 allocates that and reads once more. That retry is written once, in this crate,
