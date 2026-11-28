@@ -344,8 +344,8 @@ fn find<'a, St: Store, L: Lookup>(
                 return Outcome::Err(BadConfig {
                     key: row.key(),
                     source,
-                    layer: Maybe::Isnt,
-                    cause: Cause::Merge(e),
+                    layer: Maybe::Is(e.layer().part()),
+                    cause: Cause::Merge(e.merge()),
                 });
             },
         }

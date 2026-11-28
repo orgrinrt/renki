@@ -13,7 +13,7 @@ use core::fmt;
 
 use notko::{Maybe, Outcome};
 
-use crate::meta::is_meta;
+use crate::meta::{UNSET, is_meta};
 use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, meet};
 
 /// One read layer: which part of the manifest it is, a label for the file it
@@ -122,7 +122,7 @@ impl<'a, St: Store> Stack<'a, St> {
     /// every key an `unset` names, every key a layer holds and every table
     /// above one, and answer the checked stack or the first refusal, lowest
     /// layer first.
-    pub fn new(layers: &'a [Maybe<Layer<'a, St>>]) -> Outcome<Self, BadMerge<'a>> {
+    pub fn new(layers: &'a [Maybe<Layer<'a, St>>]) -> Outcome<Self, BadStack<'a, St>> {
         let stack = Stack {
             layers,
         };
@@ -156,6 +156,58 @@ impl<'a, St: Store> Stack<'a, St> {
     /// The slots, lowest first, as they were given.
     pub const fn layers(&self) -> &'a [Maybe<Layer<'a, St>>] {
         self.layers
+    }
+}
+
+/// A [`BadMerge`] and where it stands: the layer, and the dotted key in it, the
+/// higher layer's key where one shape meets another and `meta.unset` where an
+/// unset names what no lower layer holds, so a reader writes it at that line.
+pub struct BadStack<'a, St: Store> {
+    layer: &'a Layer<'a, St>,
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
+    key:   &'a str,
+    merge: BadMerge<'a>,
+}
+
+impl<St: Store> Clone for BadStack<'_, St> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<St: Store> Copy for BadStack<'_, St> {}
+
+impl<St: Store> fmt::Debug for BadStack<'_, St> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BadStack")
+            .field("layer", &self.layer.label)
+            .field("key", &self.key)
+            .field("merge", &self.merge)
+            .finish()
+    }
+}
+
+impl<St: Store> fmt::Display for BadStack<'_, St> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.merge, f)
+    }
+}
+
+impl<'a, St: Store> BadStack<'a, St> {
+    /// The layer the refusal stands at.
+    pub const fn layer(&self) -> &'a Layer<'a, St> {
+        self.layer
+    }
+
+    /// The dotted key in that layer it stands at.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
+    pub const fn key(&self) -> &'a str {
+        self.key
+    }
+
+    /// What does not merge.
+    pub const fn merge(&self) -> BadMerge<'a> {
+        self.merge
     }
 }
 
@@ -194,7 +246,7 @@ fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -
 pub fn stacked<'a, St: Store>(
     stack: &Stack<'a, St>,
     key: &'a str,
-) -> Outcome<Maybe<(&'a Layer<'a, St>, Value<'a, St>)>, BadMerge<'a>> {
+) -> Outcome<Maybe<(&'a Layer<'a, St>, Value<'a, St>)>, BadStack<'a, St>> {
     let stack = stack.layers;
     // the layer that last set the key, with its shape, and where a list's run starts
     // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack. FIXME: port to arvo.
@@ -207,7 +259,11 @@ pub fn stacked<'a, St: Store>(
         for within in [false, true] {
             if let Maybe::Is(named) = names::<St>(layer.meta.unset(), key, within) {
                 if !held(&stack[.. i]).any(|l| St::shape(&l.doc, named).is()) {
-                    return Outcome::Err(BadMerge::Unset(named));
+                    return Outcome::Err(BadStack {
+                        layer,
+                        key: UNSET,
+                        merge: BadMerge::Unset(named),
+                    });
                 }
                 last = Maybe::Isnt;
             }
@@ -224,7 +280,13 @@ pub fn stacked<'a, St: Store>(
             Maybe::Is((_, lower)) => {
                 match meet(lower, higher, replaced) {
                     Outcome::Ok(m) => m,
-                    Outcome::Err(e) => return Outcome::Err(e),
+                    Outcome::Err(merge) => {
+                        return Outcome::Err(BadStack {
+                            layer,
+                            key,
+                            merge,
+                        });
+                    },
                 }
             },
         };

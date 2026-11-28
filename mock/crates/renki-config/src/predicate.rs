@@ -100,11 +100,12 @@ impl<'d, St: Store> Predicates<'d, St> {
     /// The table over the base and, where there is one, `defaults`, checked
     /// whole: every definition either layer holds is read, whether anything
     /// uses it or not, and one that is malformed, or a `Not`, `All` or `Any`
-    /// naming what the table does not define, is refused here.
+    /// naming what the table does not define, is refused here, with the name
+    /// of the definition the refusal stands at (`stands`).
     pub fn read(
         base: &'d Layer<'d, St>,
         defaults: Maybe<&'d Layer<'d, St>>,
-    ) -> Outcome<Self, BadPredicate<'d>> {
+    ) -> Outcome<Self, (&'d str, BadPredicate<'d>)> {
         let table = Predicates {
             base,
             defaults,
@@ -136,21 +137,21 @@ impl<'d, St: Store> Predicates<'d, St> {
                         let mut walk_items = St::items(list);
                         while let Maybe::Is(item) = walk_items.step() {
                             let Literal::Str(other) = item else {
-                                return Outcome::Err(BadPredicate::Malformed(name));
+                                return Outcome::Err(stands(name, BadPredicate::Malformed(name)));
                             };
                             if let Outcome::Err(e) = defined(other) {
-                                return Outcome::Err(e);
+                                return Outcome::Err(stands(name, e));
                             }
                         }
                         Maybe::Isnt
                     },
                     Outcome::Ok(_) => Maybe::Isnt,
-                    Outcome::Err(e) => return Outcome::Err(e),
+                    Outcome::Err(e) => return Outcome::Err(stands(name, e)),
                 };
                 if let Maybe::Is(other) = named
                     && let Outcome::Err(e) = defined(other)
                 {
-                    return Outcome::Err(e);
+                    return Outcome::Err(stands(name, e));
                 }
             }
         }
@@ -170,7 +171,7 @@ impl<'d, St: Store> Predicates<'d, St> {
                 };
                 let name = rest.split_once('.').map_or(rest, |(name, _)| name);
                 if let Outcome::Err(e) = answer(name, &table, &quiet, Maybe::Isnt) {
-                    return Outcome::Err(e);
+                    return Outcome::Err(stands(name, e));
                 }
             }
         }
@@ -190,6 +191,20 @@ impl<'d, St: Store> Predicates<'d, St> {
             Maybe::Isnt => Outcome::Ok(Maybe::Isnt),
         }
     }
+}
+
+/// The definition a refusal met while checking `name` stands at: one that is
+/// no single definition of its shape at its own, a loop at the definition that
+/// reached back, and anything else, a name it does not define among them, at
+/// `name`.
+// lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+fn stands<'d>(name: &'d str, e: BadPredicate<'d>) -> (&'d str, BadPredicate<'d>) {
+    let at = match e {
+        BadPredicate::Malformed(own) => own,
+        BadPredicate::Loop(_, from) => from,
+        _ => name,
+    };
+    (at, e)
 }
 
 // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
