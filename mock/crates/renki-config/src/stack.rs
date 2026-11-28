@@ -17,13 +17,14 @@ use crate::meta::is_meta;
 use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, meet};
 
 /// One read layer: which part of the manifest it is, a label for the file it
-/// came from, its document, and the `meta` table read out of it. A stack is a
-/// slice of these, lowest first, which the caller builds.
+/// came from, its document, held by value, and the `meta` table read out of
+/// it. A stack is a slice of slots of these, lowest first, which the caller
+/// builds.
 pub struct Layer<'a, St: Store> {
     part:  Part<'a>,
     // lint:allow(no-bare-string) reason: the caller's label for the file. FIXME: port to Str.
     label: &'a str,
-    doc:   &'a St::Document<'a>,
+    doc:   St::Document<'a>,
     meta:  Meta<'a, St>,
 }
 
@@ -48,12 +49,12 @@ impl<'a, St: Store> Layer<'a, St> {
     /// The layer `part` of a manifest, read from the file `label` names into
     /// `doc`.
     // lint:allow(no-bare-string) reason: the caller's label for the file. FIXME: port to Str.
-    pub fn new(part: Part<'a>, label: &'a str, doc: &'a St::Document<'a>) -> Self {
+    pub fn new(part: Part<'a>, label: &'a str, doc: St::Document<'a>) -> Self {
         Layer {
             part,
             label,
             doc,
-            meta: Meta::read(doc),
+            meta: Meta::read(&doc),
         }
     }
 
@@ -69,8 +70,8 @@ impl<'a, St: Store> Layer<'a, St> {
     }
 
     /// Its document.
-    pub const fn doc(&self) -> &'a St::Document<'a> {
-        self.doc
+    pub const fn doc(&self) -> &St::Document<'a> {
+        &self.doc
     }
 
     /// Its `meta` table.
@@ -79,13 +80,27 @@ impl<'a, St: Store> Layer<'a, St> {
     }
 }
 
+/// The layers a slice of slots holds, lowest first, a slot holding none passed
+/// over.
+fn held<'s, 'a, St: Store>(
+    slots: &'s [Maybe<Layer<'a, St>>],
+) -> impl Iterator<Item = &'s Layer<'a, St>> {
+    slots.iter().filter_map(|s| {
+        match s {
+            Maybe::Is(l) => Some(l),
+            Maybe::Isnt => None,
+        }
+    })
+}
+
 /// A stack of read layers, lowest first, checked whole: every `meta.unset`
 /// names a key some lower layer holds, and at every key a layer holds and
 /// every table above one, each layer's shape meets the layers' below it. Only
 /// [`Stack::new`] makes one, so [`stacked`] and the resolver read no stack
-/// that was not checked.
+/// that was not checked. Its layers are a slice of slots, and a slot holding
+/// no layer is passed over.
 pub struct Stack<'a, St: Store> {
-    layers: &'a [Layer<'a, St>],
+    layers: &'a [Maybe<Layer<'a, St>>],
 }
 
 impl<St: Store> Clone for Stack<'_, St> {
@@ -98,19 +113,20 @@ impl<St: Store> Copy for Stack<'_, St> {}
 
 impl<St: Store> fmt::Debug for Stack<'_, St> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_list().entries(self.layers).finish()
+        f.debug_list().entries(held(self.layers)).finish()
     }
 }
 
 impl<'a, St: Store> Stack<'a, St> {
-    /// Check `layers`, lowest first, by asking [`stacked`] every key an
-    /// `unset` names, every key a layer holds and every table above one, and
-    /// answer the checked stack or the first refusal, lowest layer first.
-    pub fn new(layers: &'a [Layer<'a, St>]) -> Outcome<Self, BadMerge<'a>> {
+    /// Check the layers `layers` holds, lowest first, by asking [`stacked`]
+    /// every key an `unset` names, every key a layer holds and every table
+    /// above one, and answer the checked stack or the first refusal, lowest
+    /// layer first.
+    pub fn new(layers: &'a [Maybe<Layer<'a, St>>]) -> Outcome<Self, BadMerge<'a>> {
         let stack = Stack {
             layers,
         };
-        for layer in layers {
+        for layer in held(layers) {
             if let Maybe::Is(Literal::List(list)) = layer.meta.unset() {
                 let mut walk_items = St::items(list);
                 while let Maybe::Is(item) = walk_items.step() {
@@ -121,7 +137,7 @@ impl<'a, St: Store> Stack<'a, St> {
                     }
                 }
             }
-            let mut keys = St::keys(layer.doc);
+            let mut keys = St::keys(&layer.doc);
             while let Maybe::Is(key) = keys.step() {
                 if is_meta(key) {
                     continue;
@@ -137,8 +153,8 @@ impl<'a, St: Store> Stack<'a, St> {
         Outcome::Ok(stack)
     }
 
-    /// The layers, lowest first.
-    pub const fn layers(&self) -> &'a [Layer<'a, St>] {
+    /// The slots, lowest first, as they were given.
+    pub const fn layers(&self) -> &'a [Maybe<Layer<'a, St>>] {
         self.layers
     }
 }
@@ -182,25 +198,28 @@ pub fn stacked<'a, St: Store>(
     let stack = stack.layers;
     // the layer that last set the key, with its shape, and where a list's run starts
     // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack. FIXME: port to arvo.
-    let mut held: Maybe<(usize, Shape)> = Maybe::Isnt;
+    let mut last: Maybe<(usize, Shape)> = Maybe::Isnt;
     let mut from = 0;
-    for (i, layer) in stack.iter().enumerate() {
+    for (i, slot) in stack.iter().enumerate() {
+        let Maybe::Is(layer) = slot else {
+            continue;
+        };
         for within in [false, true] {
             if let Maybe::Is(named) = names::<St>(layer.meta.unset(), key, within) {
-                if !stack[.. i].iter().any(|l| St::shape(l.doc, named).is()) {
+                if !held(&stack[.. i]).any(|l| St::shape(&l.doc, named).is()) {
                     return Outcome::Err(BadMerge::Unset(named));
                 }
-                held = Maybe::Isnt;
+                last = Maybe::Isnt;
             }
         }
         if names::<St>(layer.meta.replace(), key, true).is() {
-            held = Maybe::Isnt;
+            last = Maybe::Isnt;
         }
-        let Maybe::Is(higher) = St::shape(layer.doc, key) else {
+        let Maybe::Is(higher) = St::shape(&layer.doc, key) else {
             continue;
         };
         let replaced = names::<St>(layer.meta.replace(), key, false).is();
-        let meets = match held {
+        let meets = match last {
             Maybe::Isnt => Meet::Over,
             Maybe::Is((_, lower)) => {
                 match meet(lower, higher, replaced) {
@@ -212,12 +231,14 @@ pub fn stacked<'a, St: Store>(
         if matches!(meets, Meet::Over) {
             from = i;
         }
-        held = Maybe::Is((i, higher));
+        last = Maybe::Is((i, higher));
     }
-    let Maybe::Is((at, shape)) = held else {
+    let Maybe::Is((at, shape)) = last else {
         return Outcome::Ok(Maybe::Isnt);
     };
-    let layer = &stack[at];
+    let Maybe::Is(layer) = &stack[at] else {
+        return Outcome::Ok(Maybe::Isnt);
+    };
     let value = match shape {
         Shape::Table => return Outcome::Ok(Maybe::Isnt),
         Shape::List | Shape::Tables | Shape::Empty => {
@@ -227,7 +248,7 @@ pub fn stacked<'a, St: Store>(
             })
         },
         Shape::Scalar => {
-            match St::get(layer.doc, key) {
+            match St::get(&layer.doc, key) {
                 Maybe::Is(l) => Value::Stored(l),
                 Maybe::Isnt => return Outcome::Ok(Maybe::Isnt),
             }
@@ -241,7 +262,7 @@ pub fn stacked<'a, St: Store>(
 /// A kind walks each through [`Store::items`], so the appended list is
 /// neither copied nor allocated.
 pub struct ListRun<'a, St: Store> {
-    rest: &'a [Layer<'a, St>],
+    rest: &'a [Maybe<Layer<'a, St>>],
     // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
     key:  &'a str,
 }
@@ -265,7 +286,7 @@ impl<St: Store> fmt::Debug for ListRun<'_, St> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ListRun")
             .field("key", &self.key)
-            .field("layers", &self.rest.len())
+            .field("layers", &held(self.rest).count())
             .finish()
     }
 }
@@ -275,9 +296,11 @@ impl<'a, St: Store> Iterator for ListRun<'a, St> {
 
     // lint:allow(no-bare-option) reason: `Iterator::next` is core's signature.
     fn next(&mut self) -> Option<St::List<'a>> {
-        while let [first, tail @ ..] = self.rest {
+        while let [slot, tail @ ..] = self.rest {
             self.rest = tail;
-            if let Maybe::Is(Literal::List(list)) = St::get(first.doc, self.key) {
+            if let Maybe::Is(first) = slot
+                && let Maybe::Is(Literal::List(list)) = St::get(&first.doc, self.key)
+            {
                 return Some(list);
             }
         }

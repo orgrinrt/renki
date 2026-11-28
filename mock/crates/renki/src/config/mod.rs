@@ -251,12 +251,12 @@ pub(crate) fn resolve_all(
     };
     // Each file is its stack's one layer, the base, until the reader finds a
     // file's layers itself.
-    let user: Vec<Layer<'_, Toml>> = match &user {
-        Maybe::Is(doc) => vec![Layer::new(Part::Base, "user", doc)],
+    let user: Vec<Maybe<Layer<'_, Toml>>> = match &user {
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "user", *doc))],
         Maybe::Isnt => Vec::new(),
     };
-    let repo: Vec<Layer<'_, Toml>> = match &repo {
-        Maybe::Is(doc) => vec![Layer::new(Part::Base, "repository", doc)],
+    let repo: Vec<Maybe<Layer<'_, Toml>>> = match &repo {
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "repository", *doc))],
         Maybe::Isnt => Vec::new(),
     };
     if let Maybe::Is((key, _)) = renki_config::unknown_keys(tool.settings, &user).step() {
@@ -337,7 +337,7 @@ pub(crate) fn row_of<'t>(tool: &'t Tool, key: &str) -> Result<&'t Declared<'stat
 }
 
 /// A file's stack, checked whole, or why it does not merge, naming the file.
-fn checked<'a>(file: &str, stack: &'a [Layer<'a, Toml>]) -> Result<Stack<'a, Toml>, String> {
+fn checked<'a>(file: &str, stack: &'a [Maybe<Layer<'a, Toml>>]) -> Result<Stack<'a, Toml>, String> {
     match Stack::new(stack) {
         Outcome::Ok(s) => Ok(s),
         Outcome::Err(e) => Err(format!("{file} {e}")),
