@@ -163,7 +163,7 @@ fn unset_takes_a_key_out_of_the_layers_below() {
 fn unset_of_a_key_no_lower_layer_holds_is_refused() {
     let (b, l) = (doc("port = 1\n"), doc("meta.unset = [\"skip\"]\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
-    let e = Stack::new(&stack).unwrap_err();
+    let e = Stack::new(&stack).unwrap_err().merge();
     assert_eq!(e, BadMerge::Unset("skip"));
     assert!(e.to_string().contains("skip"));
     // the control: unsetting a key the base holds
@@ -177,7 +177,7 @@ fn a_shape_over_a_shape_in_the_stack_is_refused_unless_replaced() {
     let (b, l) = (doc("skip = [\"a\"]\n"), doc("skip = \"a\"\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(
-        Stack::new(&stack).err(),
+        Stack::new(&stack).err().map(|e| e.merge()),
         Maybe::Is(BadMerge::Shapes(Shape::List, Shape::Scalar))
     );
     // the control: the same, replaced

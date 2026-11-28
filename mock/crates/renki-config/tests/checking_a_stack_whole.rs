@@ -18,7 +18,10 @@ use renki_config::{BadMerge, Shape, Stack, stacked};
 fn an_unset_of_a_key_no_layer_holds_is_refused_for_a_reader_that_never_asks_it() {
     let (b, l) = (doc("port = 1\n"), doc("meta.unset = [\"skip\"]\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
-    assert_eq!(Stack::new(&stack).err(), Maybe::Is(BadMerge::Unset("skip")));
+    assert_eq!(
+        Stack::new(&stack).err().map(|e| e.merge()),
+        Maybe::Is(BadMerge::Unset("skip"))
+    );
 }
 
 #[test]
@@ -26,14 +29,14 @@ fn a_shape_over_another_above_the_leaves_is_refused_for_a_reader_asking_only_lea
     let (b, l) = (doc("server = 1\n"), doc("server.port = 2\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(
-        Stack::new(&stack).err(),
+        Stack::new(&stack).err().map(|e| e.merge()),
         Maybe::Is(BadMerge::Shapes(Shape::Scalar, Shape::Table))
     );
     // and a deeper one, the higher layer's leaf two tables below the clash
     let (b, l) = (doc("a.b = 1\n"), doc("a.b.c.d = 2\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(
-        Stack::new(&stack).err(),
+        Stack::new(&stack).err().map(|e| e.merge()),
         Maybe::Is(BadMerge::Shapes(Shape::Scalar, Shape::Table))
     );
     // and one where no layer holds the key the shapes meet at, only keys
@@ -41,7 +44,7 @@ fn a_shape_over_another_above_the_leaves_is_refused_for_a_reader_asking_only_lea
     let (b, l) = (doc("hooks.x = 1\n"), doc("hooks.0.run = \"b\"\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(
-        Stack::new(&stack).err(),
+        Stack::new(&stack).err().map(|e| e.merge()),
         Maybe::Is(BadMerge::Shapes(Shape::Table, Shape::Tables))
     );
 }
@@ -86,8 +89,36 @@ fn a_slot_holding_no_layer_is_passed_over_as_if_it_were_not_there() {
     assert!(Stack::new(&slots).is_ok());
     let none = doc("port = 1\n");
     let slots = [layer("app.toy", &none), Maybe::Isnt, layer("app.local.toy", &l)];
-    assert_eq!(Stack::new(&slots).err(), Maybe::Is(BadMerge::Unset("skip")));
+    assert_eq!(
+        Stack::new(&slots).err().map(|e| e.merge()),
+        Maybe::Is(BadMerge::Unset("skip"))
+    );
     // every slot empty is a stack of none
     let empty: [Maybe<renki_config::Layer<'_, common::Toy>>; 3] = [Maybe::Isnt; 3];
     assert!(Stack::new(&empty).is_ok());
+}
+
+#[test]
+fn a_refusal_names_the_layer_and_the_key_it_stands_at() {
+    // Must fail first: the stack answered a `BadMerge` alone, so a reader could not write it at its line.
+    // Mutation: the lower layer named, or the key of the lower layer's shape.
+    let (d, b, l) = (
+        doc("name = \"d\"\n"),
+        doc("server = 1\n"),
+        doc("x = 1\nserver.port = 2\n"),
+    );
+    let stack = [layer("app.defaults.toy", &d), layer("app.toy", &b), layer("app.local.toy", &l)];
+    let e = Stack::new(&stack).unwrap_err();
+    assert_eq!((e.layer().label(), e.key()), ("app.local.toy", "server"));
+    assert_eq!(e.merge(), BadMerge::Shapes(Shape::Scalar, Shape::Table));
+    assert_eq!(e.to_string(), e.merge().to_string());
+    // an unset stands at the layer holding it, at `meta.unset`
+    let u = doc("x = 1\nmeta.unset = [\"skip\"]\n");
+    let stack = [layer("app.toy", &b), layer("app.local.toy", &u)];
+    let e = Stack::new(&stack).unwrap_err();
+    assert_eq!(
+        (e.layer().label(), e.key()),
+        ("app.local.toy", "meta.unset")
+    );
+    assert_eq!(e.merge(), BadMerge::Unset("skip"));
 }
