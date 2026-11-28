@@ -569,7 +569,7 @@ fn written(root: &Path, dir: &str, files: &[(&str, &str)]) -> Run {
 /// of a refusal or a dump can name it: the base's directory and its own name,
 /// a link's target, a layer's name, and a name an include's glob matches. An
 /// include entry holding one is a fixture.
-fn refuses_a_newline_in_a_path(reader: &Posix, tag: &str) {
+fn refuses_a_newline_in_a_path<R: Reader>(reader: &R, tag: &str) {
     let root = scratch(&format!("newline-{tag}"));
     outside_every_work_tree(&root);
     let cases = [
@@ -723,4 +723,163 @@ fn the_suite_turns_red_over_a_reader_broken_on_purpose() {
         names, RED_WHEN_BROKEN,
         "the suite over the copy broken on purpose"
     );
+}
+
+/// The variables the child reads its task from, which no fixture names.
+const CHILD_VERB: &str = "RENKI_MANIFEST_CHILD_VERB";
+const CHILD_BASE: &str = "RENKI_MANIFEST_CHILD_BASE";
+const CHILD_KEY: &str = "RENKI_MANIFEST_CHILD_KEY";
+const CHILD_OUT: &str = "RENKI_MANIFEST_CHILD_OUT";
+const CHILD_ERR: &str = "RENKI_MANIFEST_CHILD_ERR";
+const CHILD_TEST: &str = "the_rust_reader_as_a_child_of_the_suite";
+
+/// The reading in Rust, `Manifest::find` and `Manifest::dump`, run in a child
+/// process of this test binary, so each read meets only the environment the
+/// fixture gives it, as the POSIX reader does. The child writes its answer
+/// to two files, since the test harness writes to the output itself.
+struct Rust;
+
+impl Rust {
+    fn ask(&self, run: &Run, verb: &str, key: &str) -> Answer {
+        let me = std::env::current_exe().expect("the test binary");
+        let at = run.root.join(format!(
+            ".answer-{}",
+            run.name.replace(['/', ' ', '\''], "_")
+        ));
+        let (out, err) = (at.with_extension("out"), at.with_extension("err"));
+        let _ = (fs::remove_file(&out), fs::remove_file(&err));
+        let mut cmd = if !run.locked.is_empty() && is_the_superuser() {
+            let mut c = Command::new("unshare");
+            c.arg("-U").arg(&me);
+            c
+        } else {
+            Command::new(&me)
+        };
+        let status = cmd
+            .args([CHILD_TEST, "--exact", "--quiet", "--test-threads", "1"])
+            .current_dir(&run.root)
+            .env_clear()
+            .envs(run.env.iter().cloned())
+            .env(CHILD_VERB, verb)
+            .env(CHILD_BASE, format!("{}/{}", run.name, run.base))
+            .env(CHILD_KEY, key)
+            .env(CHILD_OUT, &out)
+            .env(CHILD_ERR, &err)
+            .output()
+            .expect("the test binary runs again as the child");
+        let (stdout, stderr) = (
+            fs::read_to_string(&out).unwrap_or_default(),
+            fs::read_to_string(&err).unwrap_or_default(),
+        );
+        let _ = (fs::remove_file(&out), fs::remove_file(&err));
+        match status.status.code() {
+            Some(0) if stderr.is_empty() => Answer::Read(stdout),
+            Some(1) if stdout.is_empty() && !stderr.is_empty() => Answer::Refused(stderr),
+            code => {
+                Answer::Broke(format!(
+                    "exit {code:?}, output {stdout:?}, error {stderr:?}, harness {}",
+                    String::from_utf8_lossy(&status.stderr)
+                ))
+            },
+        }
+    }
+}
+
+impl Reader for Rust {
+    const SUBSET: bool = false;
+
+    fn label(&self) -> String {
+        "Rust".to_owned()
+    }
+
+    fn dump(&self, run: &Run) -> Answer {
+        self.ask(run, "dump", "")
+    }
+
+    fn get(&self, run: &Run, key: &str) -> Answer {
+        self.ask(run, "get", key)
+    }
+}
+
+/// The child's side: where the variables name a read, it reads and writes
+/// its answer, and the test ends with the read's exit.
+#[test]
+fn the_rust_reader_as_a_child_of_the_suite() {
+    use notko::{Maybe, Outcome};
+    use renki_manifest::{Manifest, Room};
+
+    let Ok(verb) = std::env::var(CHILD_VERB) else {
+        return;
+    };
+    let var = |name: &str| std::env::var(name).expect("the parent names every variable");
+    let (base, key, out, err) = (
+        var(CHILD_BASE),
+        var(CHILD_KEY),
+        var(CHILD_OUT),
+        var(CHILD_ERR),
+    );
+    let (mut text, mut spelling, mut nodes, mut path) = (
+        vec![0u8; 1 << 20],
+        vec![0u8; 1 << 20],
+        vec![tomlfuse_parse::Node::EMPTY; 1 << 16],
+        vec![0u8; 1 << 16],
+    );
+    let mut layers = vec![Maybe::Isnt; 64];
+    let mut room = Room::new(
+        &mut text[..],
+        &mut spelling[..],
+        &mut nodes[..],
+        &mut path[..],
+        &mut layers[..],
+    );
+    let code = match Manifest::find(&base, &mut room) {
+        Outcome::Ok(m) => {
+            let mut dump = String::new();
+            m.dump(&mut dump).expect("a dump into a string");
+            let answer = if verb == "get" {
+                dump.lines()
+                    .filter(|l| l.split_once(" = ").is_some_and(|(k, _)| k == key))
+                    .map(|l| format!("{l}\n"))
+                    .collect::<String>()
+            } else {
+                dump
+            };
+            fs::write(&out, answer).expect("the child writes its answer");
+            0
+        },
+        Outcome::Err(e) => {
+            fs::write(&err, format!("{e}\n")).expect("the child writes its refusal");
+            1
+        },
+    };
+    std::process::exit(code);
+}
+
+#[test]
+fn the_rust_reader_answers_every_fixture() {
+    let (red, of) = red(&Rust, "rust", "");
+    assert!(
+        red.is_empty(),
+        "{} of {of} fixtures are red for the reader in Rust:\n\n{}",
+        red.len(),
+        red.iter()
+            .map(|(name, why)| format!("{name}: {why}"))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    );
+}
+
+#[test]
+fn the_rust_reader_answers_every_fixture_from_a_directory_with_a_space_and_a_quote() {
+    let (red, of) = red(&Rust, "rust-spaced", " it's here");
+    assert!(
+        red.is_empty(),
+        "{} of {of} fixtures are red: {red:#?}",
+        red.len()
+    );
+}
+
+#[test]
+fn the_rust_reader_refuses_a_newline_in_a_path() {
+    refuses_a_newline_in_a_path(&Rust, "rust");
 }
