@@ -73,12 +73,12 @@ impl<'a, K: Kind, S: Store> Iterator for ListValue<'a, K, S> {
 impl<K: Kind> Kind for List<K> {
     type Value<'a, S: Store> = ListValue<'a, K, S>;
 
-    // lint:allow(no-bare-static-str) reason: a kind's static name; the element kind is named beside it by the row. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a kind's static name; the element kind is named beside it by the row. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     const NAME: &'static str = "list";
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     const QUOTED: bool = false;
 
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn from_text<'a, S: Store>(text: &'a str) -> Outcome<Self::Value<'a, S>, BadValue<'a>> {
         let items = match TextItems::over(text) {
             Outcome::Ok(items) => items,
@@ -136,15 +136,15 @@ impl<K: Kind> Kind for List<K> {
 /// has already eaten one layer of quoting.
 #[derive(Debug, Clone, Copy)]
 pub struct TextItems<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     rest: &'a str,
-    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: an iterator's own flag. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: an iterator's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     done: bool,
 }
 
 impl<'a> TextItems<'a> {
     /// Over `text`, or a refusal where a quote is left open.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn over(text: &'a str) -> Outcome<Self, ()> {
         let inner = text.trim();
         let inner = match inner.strip_prefix('[') {
@@ -171,7 +171,7 @@ impl<'a> TextItems<'a> {
 }
 
 impl<'a> Iterator for TextItems<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     type Item = &'a str;
 
     // lint:allow(no-bare-option, no-bare-string) reason: `Iterator::next` is core's signature over a borrowed item.
@@ -179,7 +179,7 @@ impl<'a> Iterator for TextItems<'a> {
         if self.done {
             return None;
         }
-        // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME: port to arvo's Bool.
+        // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
         let mut quoted = false;
         let mut end = self.rest.len();
         for (i, b) in self.rest.bytes().enumerate() {

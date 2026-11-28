@@ -52,27 +52,27 @@ use crate::{
 /// from; a launcher's static table is `Declared<'static, St>`.
 #[derive(Clone, Copy)]
 pub struct Declared<'a, St: Store> {
-    // lint:allow(no-bare-string) reason: a setting's key, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's key, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:            &'a str,
-    // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     kind:           &'static str,
-    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     scope:          &'static str,
-    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the scope. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the scope. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     reads_user:     bool,
-    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the scope. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the scope. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     reads_repo:     bool,
-    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the kind. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: a table entry copied from the kind. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     quoted:         bool,
-    // lint:allow(no-bare-string) reason: a setting's default, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's default, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     default:        &'a str,
-    // lint:allow(no-bare-string) reason: a setting's doc, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's doc, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     doc:            &'a str,
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     check_text:     for<'t> fn(&'t str) -> Outcome<(), BadValue<'t>>,
     check_literal:  for<'t> fn(Literal<'t, St>) -> Outcome<(), BadValue<'t>>,
     check_run:      for<'t> fn(ListRun<'t, St>) -> Outcome<(), BadValue<'t>>,
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     render_text:    fn(&str, &mut fmt::Formatter<'_>) -> fmt::Result,
     render_literal: fn(Literal<'_, St>, &mut fmt::Formatter<'_>) -> fmt::Result,
     render_run:     fn(ListRun<'_, St>, &mut fmt::Formatter<'_>) -> fmt::Result,
@@ -82,7 +82,7 @@ pub struct Declared<'a, St: Store> {
 impl<'a, St: Store> Declared<'a, St> {
     /// The row of kind `K` and scope `S`, the one place a row's pointers and
     /// names are put together.
-    // lint:allow(no-bare-string) reason: the setting's key, default and doc, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the setting's key, default and doc, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub(crate) const fn of<K: Kind, S: Scope>(
         key: &'a str,
         default: &'a str,
@@ -111,7 +111,7 @@ impl<'a, St: Store> Declared<'a, St> {
     /// `int`, `text`, `path`, `list` (of text) or `predicate`, and `user`,
     /// `repo` or `either`. A choice takes its options from a type, so no name
     /// builds one; a name nothing ships is refused.
-    // lint:allow(no-bare-string) reason: the row's text, borrowed from where it was read. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's text, borrowed from where it was read. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn named(
         key: &'a str,
         kind: &'a str,
@@ -130,7 +130,7 @@ impl<'a, St: Store> Declared<'a, St> {
         }
     }
 
-    // lint:allow(no-bare-string) reason: the row's text, borrowed from where it was read. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's text, borrowed from where it was read. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     const fn by_kind<S: Scope>(
         key: &'a str,
         kind: &'a str,
@@ -156,55 +156,55 @@ impl<'a, St: Store> Declared<'a, St> {
     }
 
     /// The dotted key.
-    // lint:allow(no-bare-string) reason: a setting's key, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's key, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn key(&self) -> &'a str {
         self.key
     }
 
     /// The kind's schema name.
-    // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn kind(&self) -> &'static str {
         self.kind
     }
 
     /// The scope's schema name.
-    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn scope(&self) -> &'static str {
         self.scope
     }
 
     /// Whether the person's file is read for it.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn reads_user(&self) -> bool {
         self.reads_user
     }
 
     /// Whether the repository's file is read for it.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn reads_repo(&self) -> bool {
         self.reads_repo
     }
 
     /// Whether a store quotes its canonical text when writing it.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn quoted(&self) -> bool {
         self.quoted
     }
 
     /// The default, in the kind's text form.
-    // lint:allow(no-bare-string) reason: a setting's default, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's default, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn default(&self) -> &'a str {
         self.default
     }
 
     /// One sentence.
-    // lint:allow(no-bare-string) reason: a setting's doc, borrowed. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a setting's doc, borrowed. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn doc(&self) -> &'a str {
         self.doc
     }
 
     /// Check text from a flag, a variable or a default.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn check_text<'t>(&self, text: &'t str) -> Outcome<(), BadValue<'t>> {
         (self.check_text)(text)
     }
@@ -220,7 +220,7 @@ impl<'a, St: Store> Declared<'a, St> {
     }
 
     /// The canonical text of a value given as text, written into `f`.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn render_text(&self, text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         (self.render_text)(text, f)
     }
@@ -274,22 +274,22 @@ impl<St: Store> fmt::Debug for Declared<'_, St> {
 pub enum BadTable<'a> {
     /// The key is not a dotted identifier, so it names no variable and no
     /// file entry.
-    // lint:allow(no-bare-string) reason: the row's key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     KeyNotDotted(&'a str),
     /// The key is `meta` or under it, which is the reader's and no tool's.
-    // lint:allow(no-bare-string) reason: the row's key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     UnderMeta(&'a str),
     /// Declared twice, so a reader would take whichever came last.
-    // lint:allow(no-bare-string) reason: the row's key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     KeyTwice(&'a str),
     /// The default is refused by the row's own kind, named second.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: the row's key and kind. FIXME: port to Str.
+    // lint:allow(no-bare-string, no-bare-static-str) reason: the row's key and kind. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     DefaultRefused(&'a str, &'static str),
     /// The kind, named second, is none a row can be built from by name.
-    // lint:allow(no-bare-string) reason: the row's key and kind. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's key and kind. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     UnknownKind(&'a str, &'a str),
     /// The scope, named second, is none of `user`, `repo` and `either`.
-    // lint:allow(no-bare-string) reason: the row's key and scope. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the row's key and scope. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     UnknownScope(&'a str, &'a str),
 }
 

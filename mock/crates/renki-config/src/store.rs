@@ -22,13 +22,13 @@ use crate::{Literal, Shape, Shelves, ShortShelf, Walk};
 /// which is what a person opens the file at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BadDocument {
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME: port to arvo.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     line: Maybe<u32>,
 }
 
 impl BadDocument {
     /// A refusal at `line`, or with no line known.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME: port to arvo.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     pub const fn at(line: Maybe<u32>) -> Self {
         BadDocument {
             line,
@@ -36,7 +36,7 @@ impl BadDocument {
     }
 
     /// The line the store refused at, where it knows one.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME: port to arvo.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a line number. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     pub const fn line(&self) -> Maybe<u32> {
         self.line
     }
@@ -58,10 +58,10 @@ impl fmt::Display for BadDocument {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rendered<'a> {
     /// Text the store quotes in its own way.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Text(&'a str),
     /// A token written as it is: `true`, `12`, `["a", "b"]`.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Raw(&'a str),
 }
 
@@ -90,7 +90,7 @@ pub trait Store: Sized + 'static {
     /// the index it was parsed into; what it answers borrows those for `'t`.
     type Document<'t>: Copy;
     /// The keys a document holds, dotted, in the document's order.
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     type Keys<'d>: Walk<Item = &'d str>;
     /// The items of a list, in order.
     type Items<'d>: Walk<Item = Literal<'d, Self>>;
@@ -99,13 +99,13 @@ pub trait Store: Sized + 'static {
     /// refused with [`ShortShelf`], outside, its `wanted` the whole need where
     /// the store read that far; text that is no document is refused at its
     /// line, inside.
-    // lint:allow(no-bare-string) reason: the caller's file text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's file text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn parse<'t, S: Shelves<Self::Cell> + ?Sized>(
         text: &'t str,
         shelves: &'t mut S,
     ) -> Outcome<Outcome<Self::Document<'t>, BadDocument>, ShortShelf>;
     /// The value under a dotted key, or `Isnt` where the document has none.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Self>>;
     /// Every dotted key the document holds a scalar or a list under, and every
     /// table that holds nothing.
@@ -116,12 +116,12 @@ pub trait Store: Sized + 'static {
     /// scalar, or `Isnt` where it holds nothing there. An array of tables is
     /// a list, and its tables' keys are `name.0.field` in the document's
     /// order.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn shape(doc: &Self::Document<'_>, key: &str) -> Maybe<Shape>;
     /// The text `doc` was parsed from with `key` set to `value`, written into
     /// `into`, everything else kept byte for byte. A key not yet in the text is
     /// added where a reader would look for it.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn set(
         doc: &Self::Document<'_>,
         key: &str,
@@ -147,7 +147,7 @@ pub enum Origin {
 
 impl Origin {
     /// The word `config get` prints beside the value.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: a static name. FIXME: port to Str.
+    // lint:allow(no-bare-string, no-bare-static-str) reason: a static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn name(self) -> &'static str {
         match self {
             Origin::Flag => "flag",
