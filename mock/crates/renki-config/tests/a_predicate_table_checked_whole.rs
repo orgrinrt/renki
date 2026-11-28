@@ -24,7 +24,7 @@ fn refused(base: &str, defaults: Option<&str>) -> Maybe<(&'static str, BadPredic
         Some(d) => Maybe::Is(d),
         None => Maybe::Isnt,
     };
-    Predicates::<Toy>::read(base, defaults).err()
+    Predicates::<Toy>::read(*base, defaults.map(|d| *d)).err()
 }
 
 fn refusal(base: &str, defaults: Option<&str>) -> Maybe<BadPredicate<'static>> {
