@@ -85,7 +85,7 @@ fn a_stack_of_an_array_of_tables_over_a_list_of_values_is_refused() {
     let (b, l) = (doc("hooks = [\"a\"]\n"), doc("hooks.0.run = \"b\"\n"));
     let stack = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(
-        Stack::new(&stack).err(),
+        Stack::new(&stack).err().map(|e| e.merge()),
         Maybe::Is(BadMerge::Shapes(Shape::List, Shape::Tables))
     );
     // the control: over an empty list it stands

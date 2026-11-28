@@ -13,7 +13,7 @@ use common::{Toy, doc, one};
 use notko::Maybe;
 use renki_config::{BadPredicate, Predicates};
 
-fn refusal(base: &str, defaults: Option<&str>) -> Maybe<BadPredicate<'static>> {
+fn refused(base: &str, defaults: Option<&str>) -> Maybe<(&'static str, BadPredicate<'static>)> {
     let b = Box::leak(Box::new(doc(Box::leak(base.to_string().into_boxed_str()))));
     let base = Box::leak(Box::new(one("app.toy", b)));
     let defaults = defaults.map(|t| {
@@ -25,6 +25,10 @@ fn refusal(base: &str, defaults: Option<&str>) -> Maybe<BadPredicate<'static>> {
         None => Maybe::Isnt,
     };
     Predicates::<Toy>::read(base, defaults).err()
+}
+
+fn refusal(base: &str, defaults: Option<&str>) -> Maybe<BadPredicate<'static>> {
+    refused(base, defaults).map(|(_, e)| e)
 }
 
 #[test]
@@ -79,4 +83,27 @@ fn the_control_a_sound_table_reads_and_a_name_from_defaults_counts() {
         Maybe::Isnt
     );
     assert_eq!(refusal("port = 1\n", None), Maybe::Isnt);
+}
+
+#[test]
+fn a_refusal_names_the_definition_it_stands_at() {
+    // Must fail first: an undefined name was answered with the name missing and not the definition naming it, so
+    // a reader could not write it at that definition's line. Mutation: the missing name, or the first definition.
+    let t = "meta.predicates.a.env = \"A\"\nmeta.predicates.x.all = [\"a\", \"zed\"]\n";
+    assert_eq!(
+        refused(t, None),
+        Maybe::Is(("x", BadPredicate::Undefined("zed")))
+    );
+    // a malformed one at its own, though another names it first
+    let t = "meta.predicates.x.not = \"y\"\nmeta.predicates.y.env = 1\n";
+    assert_eq!(
+        refused(t, None),
+        Maybe::Is(("y", BadPredicate::Malformed("y")))
+    );
+    // and a loop at the definition that reached back
+    let t = "meta.predicates.p.not = \"q\"\nmeta.predicates.q.not = \"p\"\n";
+    assert_eq!(
+        refused(t, None),
+        Maybe::Is(("q", BadPredicate::Loop("p", "q")))
+    );
 }

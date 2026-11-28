@@ -168,7 +168,7 @@ fn a_name_the_table_does_not_define_is_refused_by_name() {
     let b = doc("meta.predicates.a.not = \"b\"\n");
     let base = one("app.toy", &b);
     assert_eq!(
-        Predicates::read(&base, Maybe::Isnt).err(),
+        Predicates::read(&base, Maybe::Isnt).err().map(|(_, e)| e),
         Maybe::Is(BadPredicate::Undefined("b"))
     );
     // named by a use, it is refused when the use is answered
@@ -189,14 +189,14 @@ fn a_loop_among_not_all_and_any_is_refused_when_the_table_is_read_used_or_not() 
          meta.predicates.c.not = \"a\"\n",
     );
     let base = one("app.toy", &b);
-    let e = Predicates::read(&base, Maybe::Isnt).unwrap_err();
+    let (_, e) = Predicates::read(&base, Maybe::Isnt).unwrap_err();
     assert_eq!(e, BadPredicate::Loop("a", "c"));
     let shown = e.to_string();
     assert!(shown.contains("a") && shown.contains("c"), "{shown}");
     let b = doc("meta.predicates.s.not = \"s\"\n");
     let base = one("app.toy", &b);
     assert_eq!(
-        Predicates::read(&base, Maybe::Isnt).err(),
+        Predicates::read(&base, Maybe::Isnt).err().map(|(_, e)| e),
         Maybe::Is(BadPredicate::Loop("s", "s"))
     );
     // a loop through defaults, which nothing uses, is refused all the same,
@@ -207,7 +207,9 @@ fn a_loop_among_not_all_and_any_is_refused_when_the_table_is_read_used_or_not() 
     );
     let (defaults, base) = (one("app.defaults.toy", &d), one("app.toy", &b));
     assert_eq!(
-        Predicates::read(&base, Maybe::Is(&defaults)).err(),
+        Predicates::read(&base, Maybe::Is(&defaults))
+            .err()
+            .map(|(_, e)| e),
         Maybe::Is(BadPredicate::Loop("x", "y"))
     );
     // the control: a name reached twice by two branches is no loop
@@ -259,7 +261,7 @@ fn a_definition_of_no_known_kind_or_shape_is_refused_by_name() {
         let b = doc(text);
         let base = one("app.toy", &b);
         assert_eq!(
-            Predicates::read(&base, Maybe::Isnt).err(),
+            Predicates::read(&base, Maybe::Isnt).err().map(|(_, e)| e),
             Maybe::Is(BadPredicate::Malformed("p")),
             "{text}"
         );
