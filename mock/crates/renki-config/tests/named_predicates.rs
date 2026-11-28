@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{Said, Toy, ToyList, doc, layer};
+use common::{Said, Toy, ToyList, doc, one};
 use notko::{Maybe, Outcome};
 use renki_config::{BadPredicate, Kind, Predicate, PredicateName, Predicates, holds, truthy};
 
@@ -40,7 +40,7 @@ fn every_truthy_and_falsy_word_in_any_case_and_nothing_else() {
 #[test]
 fn the_table_reads_each_kind_of_definition() {
     let b = doc(BASE);
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     assert_eq!(
         table.get("cloud"),
@@ -68,7 +68,7 @@ fn the_table_reads_each_kind_of_definition() {
 #[test]
 fn an_env_predicate_holds_where_the_variable_is_truthy_and_refuses_another_value() {
     let b = doc(BASE);
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     assert_eq!(
         holds("cloud", &table, &said(&[("CLOUD", "yes")], &[])),
@@ -96,7 +96,7 @@ fn an_env_predicate_holds_where_the_variable_is_truthy_and_refuses_another_value
 #[test]
 fn a_shell_predicate_holds_on_zero_not_on_one_and_refuses_any_other_exit() {
     let b = doc(BASE);
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     assert_eq!(
         holds("built", &table, &said(&[], &[("test -e built", 0)])),
@@ -133,7 +133,7 @@ fn a_shell_predicate_holds_on_zero_not_on_one_and_refuses_any_other_exit() {
 #[test]
 fn not_all_and_any_combine_other_predicates_by_name() {
     let b = doc(BASE);
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     for (cloud, built, local, both, either) in [
         ("1", 0, false, true, true),
@@ -166,14 +166,14 @@ fn not_all_and_any_combine_other_predicates_by_name() {
 fn a_name_the_table_does_not_define_is_refused_by_name() {
     // named by a definition, it is refused when the table is read
     let b = doc("meta.predicates.a.not = \"b\"\n");
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     assert_eq!(
         Predicates::read(&base, Maybe::Isnt).err(),
         Maybe::Is(BadPredicate::Undefined("b"))
     );
     // named by a use, it is refused when the use is answered
     let b = doc("meta.predicates.a.not = \"b\"\nmeta.predicates.b.env = \"B\"\n");
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     assert_eq!(
         holds("zed", &table, &said(&[], &[])).err(),
@@ -188,13 +188,13 @@ fn a_loop_among_not_all_and_any_is_refused_when_the_table_is_read_used_or_not() 
         "meta.predicates.a.all = [\"b\"]\nmeta.predicates.b.any = [\"c\"]\n\
          meta.predicates.c.not = \"a\"\n",
     );
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let e = Predicates::read(&base, Maybe::Isnt).unwrap_err();
     assert_eq!(e, BadPredicate::Loop("a", "c"));
     let shown = e.to_string();
     assert!(shown.contains("a") && shown.contains("c"), "{shown}");
     let b = doc("meta.predicates.s.not = \"s\"\n");
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     assert_eq!(
         Predicates::read(&base, Maybe::Isnt).err(),
         Maybe::Is(BadPredicate::Loop("s", "s"))
@@ -205,14 +205,14 @@ fn a_loop_among_not_all_and_any_is_refused_when_the_table_is_read_used_or_not() 
         doc("meta.predicates.y.not = \"x\"\n"),
         doc("meta.predicates.x.any = [\"y\"]\nmeta.predicates.used.env = \"U\"\n"),
     );
-    let (defaults, base) = (layer("app.defaults.toy", &d), layer("app.toy", &b));
+    let (defaults, base) = (one("app.defaults.toy", &d), one("app.toy", &b));
     assert_eq!(
         Predicates::read(&base, Maybe::Is(&defaults)).err(),
         Maybe::Is(BadPredicate::Loop("x", "y"))
     );
     // the control: a name reached twice by two branches is no loop
     let b = doc("meta.predicates.x.env = \"X\"\nmeta.predicates.d.all = [\"x\", \"x\"]\n");
-    let base = layer("app.toy", &b);
+    let base = one("app.toy", &b);
     let table = Predicates::read(&base, Maybe::Isnt).unwrap();
     assert_eq!(
         holds("d", &table, &said(&[("X", "1")], &[])),
@@ -227,7 +227,7 @@ fn the_table_is_read_from_the_base_and_defaults_and_never_from_an_overlay() {
         doc("meta.predicates.y.env = \"Y\"\n"),
         doc("meta.predicates.z.env = \"Z\"\n"),
     );
-    let (defaults, base) = (layer("app.defaults.toy", &d), layer("app.toy", &b));
+    let (defaults, base) = (one("app.defaults.toy", &d), one("app.toy", &b));
     let table = Predicates::read(&base, Maybe::Is(&defaults)).unwrap();
     let a = said(&[("X", "1"), ("Y", "1"), ("Z", "1")], &[]);
     assert_eq!(
@@ -241,7 +241,7 @@ fn the_table_is_read_from_the_base_and_defaults_and_never_from_an_overlay() {
         "defined in the base"
     );
     // the overlay's definition is not in the table, which has no way to take one
-    let _overlay = layer("app.cloud.toy", &c);
+    let _overlay = one("app.cloud.toy", &c);
     assert_eq!(
         holds("z", &table, &a).err(),
         Maybe::Is(BadPredicate::Undefined("z"))
@@ -257,7 +257,7 @@ fn a_definition_of_no_known_kind_or_shape_is_refused_by_name() {
         "meta.predicates.p.env = \"X\"\nmeta.predicates.p.shell = \"true\"\n",
     ] {
         let b = doc(text);
-        let base = layer("app.toy", &b);
+        let base = one("app.toy", &b);
         assert_eq!(
             Predicates::read(&base, Maybe::Isnt).err(),
             Maybe::Is(BadPredicate::Malformed("p")),

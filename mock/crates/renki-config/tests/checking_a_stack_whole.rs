@@ -12,7 +12,7 @@ mod common;
 
 use common::{doc, layer};
 use notko::Maybe;
-use renki_config::{BadMerge, Shape, Stack};
+use renki_config::{BadMerge, Shape, Stack, stacked};
 
 #[test]
 fn an_unset_of_a_key_no_layer_holds_is_refused_for_a_reader_that_never_asks_it() {
@@ -57,4 +57,37 @@ fn the_controls_a_sound_stack_is_checked_and_handed_back_whole() {
     assert!(core::ptr::eq(checked.layers(), &stack[..]));
     // a stack of none is sound
     assert!(Stack::<common::Toy>::new(&[]).is_ok());
+}
+
+#[test]
+fn a_slot_holding_no_layer_is_passed_over_as_if_it_were_not_there() {
+    // Must fail first: the stack read a slice of layers, and a caller with no allocator lends it slots it
+    // fills as it finds them. Mutation: an empty slot ends the stack, or stands as a layer holding nothing.
+    let (b, l) = (
+        doc("port = 1\nskip = [\"a\"]\n"),
+        doc("meta.unset = [\"skip\"]\nport = 2\n"),
+    );
+    let slots = [
+        Maybe::Isnt,
+        layer("app.toy", &b),
+        Maybe::Isnt,
+        layer("app.local.toy", &l),
+        Maybe::Isnt,
+    ];
+    let checked = Stack::new(&slots).unwrap();
+    assert!(core::ptr::eq(checked.layers(), &slots[..]));
+    let Maybe::Is((by, _)) = stacked(&checked, "port").unwrap() else {
+        panic!("port is held");
+    };
+    assert_eq!(by.label(), "app.local.toy");
+    assert_eq!(stacked(&checked, "skip").unwrap().is(), false);
+    // and an unset whose only lower holder sits past an empty slot still finds it, where none holds it is refused
+    let slots = [layer("app.toy", &b), Maybe::Isnt, layer("app.local.toy", &l)];
+    assert!(Stack::new(&slots).is_ok());
+    let none = doc("port = 1\n");
+    let slots = [layer("app.toy", &none), Maybe::Isnt, layer("app.local.toy", &l)];
+    assert_eq!(Stack::new(&slots).err(), Maybe::Is(BadMerge::Unset("skip")));
+    // every slot empty is a stack of none
+    let empty: [Maybe<renki_config::Layer<'_, common::Toy>>; 3] = [Maybe::Isnt; 3];
+    assert!(Stack::new(&empty).is_ok());
 }
