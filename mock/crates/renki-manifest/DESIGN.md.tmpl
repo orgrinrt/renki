@@ -29,26 +29,19 @@ that wants nothing.
 ## Reading a manifest
 
 One call reads a manifest with everything below: its layers, their includes,
-the predicates that decide which are read, and the merge. A tool writes its
-type, gives the room the text is read into, and wires nothing else; a manifest
-it reads gets layering by default.
+the predicates that decide which are read, and the merge. A tool gives the
+room the text is read into and wires nothing else; a manifest it reads gets
+layering by default.
 
 ```rust
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct App<'a> {
-    name: &'a str,
-    hooks: Hooks<'a>,
-}
-
 let mut rooms = Rooms::<{ 64 * 1024 }, 4096, { 16 * 1024 }, 16>::new();
-let app: App<'_> = renki_manifest::read("app.toml", &mut rooms.room())?;
+let manifest = Manifest::find("app.toml", &mut rooms.room())?;
 ```
 
-`renki_manifest::read::<T>(path, room)` is `Manifest::find(path, room)`
-followed by `Manifest::read::<T>`. The parts are public for a caller that
-wants the dump, the provenance or the stack, and the one call is what every
-other use takes.
+`Manifest::find(path, room)` gives the read manifest, whose view, dump and
+stack are below. A tool reading it into a type of its own takes
+`renki-manifest-serde`, which deserialises the view and depends on this
+crate; this one takes no serde.
 
 ## The room
 
@@ -178,7 +171,7 @@ gate on spawning a process; a manifest that names a shell predicate on a
 build without it is refused by name. `renki`, the launcher, turns it on. `holds` runs every
 time a use site is read; this crate keeps no answer.
 
-## Merging and the schema
+## Merging
 
 The merged view is not built. `Manifest::view` is the checked
 `renki_config::Stack` of read layers,
@@ -187,14 +180,6 @@ key of it is answered by `renki_config::stacked`, which applies `meet`,
 `meta.replace` and `meta.unset` as the rule says and names the layer that
 answered. The view carries no `meta`.
 
-`Manifest::read::<T>` deserialises the view into the tool's own type through
-`serde` with its default features off: a deserializer walks the stack's keys
-and hands each value from the layer `stacked` names, so a list that appends is
-visited layer by layer and nothing is copied. A tool's strings borrow from the
-room; a type that wants owned values owns them through its own allocator,
-never the reader's. A tool's type refuses unknown fields; a refusal from the
-type names the key and the layer and file that hold it, so one schema holds
-across every layer and an unknown key is refused in whichever layer wrote it.
 `Manifest::stack` hands the read layers to `renki_config::resolve` for a
 tool's typed settings, which reads them through the same documents.
 
@@ -217,6 +202,16 @@ document's `<parser>` line. A key and a shape are answered by the index's
 read view and the keys a document holds by walking what it spelled. A list is
 the store's handle on its node, which `items` walks, so an array of tables is
 a list like any other.
+
+A reader walking a document's entries itself, as the dump and
+`renki-manifest-serde` do, takes them as `TomlEntry`s: `Toml::entry(doc, key)`
+answers the entry a dotted key names, and `TomlList::entry` the entry of a
+list, whose children are its elements. A `TomlEntry` is the parser's `Entry`
+with what reading it needs of its document: `TomlEntry::parsed` the parser's
+entry, `TomlEntry::children` and `TomlEntry::child` the entries under it,
+`TomlEntry::string` the text of a string, decoded where it had an escape and
+lent from the text where it had none, and `TomlEntry::line` the line its key
+stands on, counted from 1, which is how a refusal names it.
 
 Its writer takes the document the store read and edits its text at the key's
 value span into a `core::fmt::Write`
