@@ -33,13 +33,6 @@ pub fn manifest(tag: &str, files: &[(&str, &str)]) -> String {
         .to_owned()
 }
 
-/// The directory of the base at `base`, as a refusal joins a layer's name
-/// to it.
-pub fn beside(base: &str, name: &str) -> String {
-    let dir = &base[.. base.rfind('/').expect("a base in a directory") + 1];
-    format!("{dir}{name}")
-}
-
 /// What reading a manifest into `T` answered, with every part of a refusal.
 #[derive(Debug)]
 pub enum Read<T> {

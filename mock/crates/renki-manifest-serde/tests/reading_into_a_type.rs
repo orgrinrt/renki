@@ -37,6 +37,7 @@ fn a_value_a_layer_sets_overrides_the_base() {
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Hooked<'a> {
+    #[serde(borrow)]
     hooks: Hooks<'a>,
 }
 
