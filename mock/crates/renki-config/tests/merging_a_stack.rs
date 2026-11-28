@@ -6,10 +6,16 @@
 //! The merge rule, and a key answered over a stack of layers by it.
 
 mod common;
+#[path = "common/layer.rs"]
+mod layer;
+#[path = "common/sound.rs"]
+mod sound;
 
-use common::{Toy, doc, layer, sound};
+use common::{Toy, doc};
+use layer::layer;
 use notko::{Maybe, Outcome};
 use renki_config::{BadMerge, Layer, Literal, Meet, Shape, Stack, Value, meet, stacked};
+use sound::sound;
 
 #[test]
 fn two_tables_merge_two_lists_append_and_two_scalars_go_over() {

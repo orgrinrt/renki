@@ -21,8 +21,6 @@
 //! - `unreadable FILE`: the file is one the reader may find and not read.
 //! - a line starting `#`, or a blank one, says nothing.
 
-#![allow(dead_code)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 

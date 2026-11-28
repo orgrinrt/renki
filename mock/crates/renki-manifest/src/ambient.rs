@@ -8,6 +8,7 @@
 
 #[cfg(feature = "processes")]
 use core::cell::Cell;
+#[cfg(feature = "processes")]
 use core::ffi::CStr;
 use core::marker::PhantomData;
 
@@ -29,7 +30,7 @@ pub struct Ambient<'r, H: Host> {
     /// set or `0` where it is not, and a NUL.
     vars:   &'r [u8],
     /// The directory a shell runs in.
-    #[cfg_attr(not(feature = "processes"), allow(dead_code))]
+    #[cfg(feature = "processes")]
     dir:    &'r CStr,
     /// The first shell that could not be run, kept for the reader to refuse.
     #[cfg(feature = "processes")]
@@ -38,13 +39,24 @@ pub struct Ambient<'r, H: Host> {
 }
 
 impl<'r, H: Host> Ambient<'r, H> {
-    /// The answers over the records `vars` and the directory `dir`.
+    /// The answers over the records `vars`, a shell running in the directory
+    /// `dir`.
+    #[cfg(feature = "processes")]
     pub(crate) fn new(vars: &'r [u8], dir: &'r CStr) -> Self {
         Ambient {
             vars,
             dir,
-            #[cfg(feature = "processes")]
             failed: Cell::new(Maybe::Isnt),
+            host: PhantomData,
+        }
+    }
+
+    /// The answers over the records `vars`; with no feature `processes` no
+    /// shell runs, so there is no directory to keep.
+    #[cfg(not(feature = "processes"))]
+    pub(crate) fn new(vars: &'r [u8]) -> Self {
+        Ambient {
+            vars,
             host: PhantomData,
         }
     }

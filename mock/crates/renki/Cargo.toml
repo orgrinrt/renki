@@ -11,7 +11,7 @@ license = "MPL-2.0"
 homepage = "https://github.com/orgrinrt/renki"
 repository = "https://github.com/orgrinrt/renki"
 # The repository's readme, which is this crate's: the launcher is what the
-# repository is about, and the two smaller crates carry their own beside them.
+# repository is about, and the four smaller crates carry their own beside them.
 # Cargo copies whatever `readme` names into the package whether or not
 # `include` lists it.
 readme = "README.md"

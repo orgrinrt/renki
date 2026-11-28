@@ -1,0 +1,20 @@
+last_gc = 1764300000
+
+[[consumer]]
+root = "/home/u/proj"
+name = "mock"
+workdir = "/home/u/proj"
+engine_url = "https://github.com/o/engine.git"
+pin_form = "branch"
+pin_value = "dev"
+key = "0123abcd"
+root_exact = true
+last_seen = 1764300100
+
+[[build]]
+key = "0123abcd"
+engine_url = "https://github.com/o/engine.git"
+key_rev = "89ef4567"
+toolchain = "nightly-2026-05-28"
+built_at = 1764200000
+last_used = 1764300100

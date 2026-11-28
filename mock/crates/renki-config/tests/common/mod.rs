@@ -9,25 +9,18 @@
 //! what dotted keys imply: `a.b = 1` makes `a` a table. What the toy store
 //! lacks is the point: a store is the contract and nothing more.
 
-#![allow(dead_code)]
-
 use core::fmt;
 
 use notko::lend::Exhausted;
 use notko::{Maybe, Outcome};
 use renki_config::{
-    Answers,
     BadDocument,
-    EnvKey,
-    Layer,
     Literal,
-    Lookup,
     Part,
     Rendered,
     Shape,
     Shelves,
     ShortShelf,
-    Stack,
     Store,
     StoreShelf,
     TextItems,
@@ -233,66 +226,4 @@ pub fn part(file: &str) -> Part<'_> {
         Outcome::Ok(Maybe::Is(p)) => p,
         other => panic!("{file} is no layer of app: {other:?}"),
     }
-}
-
-/// A stack the test knows to be sound, checked.
-pub fn sound<'a>(layers: &'a [Maybe<Layer<'a, Toy>>]) -> Stack<'a, Toy> {
-    Stack::new(layers).unwrap()
-}
-
-/// A slot holding one read layer of the manifest `app`, from its file name and document.
-pub fn layer<'a>(file: &'a str, doc: &ToyDoc<'a>) -> Maybe<Layer<'a, Toy>> {
-    Maybe::Is(Layer::new(part(file), file, *doc))
-}
-
-/// A flag and a variable answered from two fixed tables.
-pub struct Cli<'a> {
-    pub flags: &'a [(&'a str, &'a str)],
-    pub env:   &'a [(&'a str, &'a str)],
-}
-
-impl Lookup for Cli<'_> {
-    fn flag<'s>(&'s self, key: &str) -> Maybe<&'s str> {
-        match self.flags.iter().find(|(k, _)| *k == key) {
-            Some((_, v)) => Maybe::Is(v),
-            None => Maybe::Isnt,
-        }
-    }
-
-    fn env<'s>(&'s self, name: EnvKey<'_>) -> Maybe<&'s str> {
-        let name = name.to_string();
-        match self.env.iter().find(|(k, _)| *k == name) {
-            Some((_, v)) => Maybe::Is(v),
-            None => Maybe::Isnt,
-        }
-    }
-}
-
-/// A variable and a command's exit answered from two fixed tables; a
-/// command the table does not hold did not start.
-pub struct Said<'a> {
-    pub vars:  &'a [(&'a str, &'a str)],
-    pub exits: &'a [(&'a str, i32)],
-}
-
-impl<'a> Answers<'a> for Said<'a> {
-    fn var(&self, name: &str) -> Maybe<&'a str> {
-        match self.vars.iter().find(|(k, _)| *k == name) {
-            Some((_, v)) => Maybe::Is(v),
-            None => Maybe::Isnt,
-        }
-    }
-
-    fn exit(&self, command: &str) -> Maybe<i32> {
-        match self.exits.iter().find(|(c, _)| *c == command) {
-            Some((_, e)) => Maybe::Is(*e),
-            None => Maybe::Isnt,
-        }
-    }
-}
-
-/// One read layer of the manifest `app`, out of its slot, for a reader that
-/// takes a layer and no stack.
-pub fn one<'a>(file: &'a str, doc: &ToyDoc<'a>) -> Layer<'a, Toy> {
-    Layer::new(part(file), file, *doc)
 }

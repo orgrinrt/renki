@@ -11,7 +11,7 @@ use notko::{Maybe, Outcome};
 use renki_config::{BadLayer, Layer, Order, Part, Predicates, Stack, holds, layer_of};
 
 use crate::ambient::Ambient;
-use crate::paths::{base_of, dir_of, listed_of};
+use crate::paths::{base_of, dir_of};
 use crate::reader::{Reader, about, key_line};
 use crate::room::Slot;
 use crate::{BadRead, Host, Newline, Room, Toml};
@@ -144,9 +144,15 @@ impl<'r, H: Host> Reader<'r, H> {
             },
         };
         let vars = try_!(self.variables(&base, defaults));
-        let bdir = self.bdir;
-        let dir_c = try_!(self.keep_path(&listed_of(bdir, b""), self.base.label));
-        let ambient = Ambient::<H>::new(vars, dir_c);
+        let _bdir = self.bdir;
+        // the directory a shell runs in, kept only where a shell can run
+        #[cfg(feature = "processes")]
+        let ambient = Ambient::<H>::new(
+            vars,
+            try_!(self.keep_path(&listed_of(bdir, b""), self.base.label)),
+        );
+        #[cfg(not(feature = "processes"))]
+        let ambient = Ambient::<H>::new(vars);
         try_!(self.beside(false));
         let defaults_meta = defaults.map(|d| *d.meta());
         let order = match Order::read(base.meta(), defaults_meta.as_ref()) {
