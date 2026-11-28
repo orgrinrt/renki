@@ -479,21 +479,21 @@ impl Store for Toml {
 }
 
 /// `name` as a key segment: bare where it can be, else a basic string.
-pub(crate) fn write_segment(name: &str, into: &mut impl fmt::Write) -> fmt::Result {
+pub fn write_key(name: &str, into: &mut impl fmt::Write) -> fmt::Result {
     if bare(name) {
         return into.write_str(name);
     }
-    write_basic(name, into)
+    write_string(name, into)
 }
 
 /// `text` as a TOML basic string: in double quotes, with `\"`, `\\`, `\n`,
 /// `\t` and `\r`, and every other byte below 0x20 and 0x7f as `\u00XX` in
 /// upper case.
-pub(crate) fn write_basic(text: &str, into: &mut impl fmt::Write) -> fmt::Result {
+pub fn write_string(text: &str, into: &mut impl fmt::Write) -> fmt::Result {
     write_chars(text.chars(), into)
 }
 
-/// `chars` as a TOML basic string, escaped as [`write_basic`] escapes.
+/// `chars` as a TOML basic string, escaped as [`write_string`] escapes.
 pub(crate) fn write_chars(
     chars: impl Iterator<Item = char>,
     into: &mut impl fmt::Write,
