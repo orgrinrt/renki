@@ -78,7 +78,9 @@ refuses.
 `Store` is the backend contract, implemented by marker types. It names the
 format and its extension, and parses text into a borrowed `Document<'a>` over
 the memory the caller gives it, so a store keeps no memory of its own and
-allocates nothing. That memory reaches the store through one contract,
+allocates nothing. A document is `Copy`, a handle on that memory, and what it
+answers, a `Literal` and the keys it holds, borrows the text and the memory
+for `'a` and not the handle, so a document is kept by value wherever it goes. That memory reaches the store through one contract,
 `Shelves`, whose implementation hands out two shelves at once: the index,
 `St::Cell` slots, and the spelling shelf, bytes where the store writes what
 it hands out that is no text of the document as written, a string with its
@@ -178,8 +180,11 @@ hold, or `unset` names that no lower layer holds, is refused.
 ## The stack
 
 A `Layer<'a, St>` is one read layer: its `LayerName` or the base, a label for
-the file it came from, and its document. A stack is a slice of them, lowest
-first, which the caller builds. `Stack::new` checks the slice whole, once:
+the file it came from, and its document, held by value. A stack is a slice of
+slots, each a `Maybe<Layer<'a, St>>`, lowest first, which the caller builds; a
+slot that holds no layer is passed over, so a caller with no allocator lends
+the slots as a shelf of fixed length and fills them as it finds its layers.
+`Stack::new` checks the slice whole, once:
 every `meta.unset` against the layers below it, and at every key each layer
 holds and every table above one, the shape it holds against the layers below
 by `meet`, so a reader that walks the leaves meets the same refusals as one
