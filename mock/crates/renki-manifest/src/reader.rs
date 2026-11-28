@@ -18,7 +18,6 @@ use tomlfuse_parse::Node;
 use crate::bump::Bump;
 use crate::paths::{self, open_of};
 use crate::room::Slot;
-use crate::toml::line_of;
 use crate::{BadRead, Host, Room, Shelf, Toml, TomlDocument, Unread};
 
 /// The longest path the host resolves, and so the buffer a canonical path is
@@ -69,14 +68,8 @@ pub(crate) struct Reader<'r, H: Host> {
 
 /// The line of `doc` that `key` stands on, from 1.
 pub(crate) fn key_line(doc: &TomlDocument<'_>, key: &str) -> usize {
-    let text = Toml::document(doc).text().as_bytes();
     match Toml::entry(doc, key) {
-        Maybe::Is(e) => {
-            match e.key_span().or_else(|| e.value_span()) {
-                Some(span) => line_of(text, span.start),
-                None => 1,
-            }
-        },
+        Maybe::Is(e) => e.line(),
         Maybe::Isnt => 1,
     }
 }

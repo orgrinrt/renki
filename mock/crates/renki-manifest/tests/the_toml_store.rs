@@ -344,13 +344,18 @@ fn an_entry_lends_its_string_decoded_and_says_the_line_its_key_stands_on() {
         panic!("t.list is held");
     };
     assert_eq!(list.line(), 6);
-    let items: Vec<_> = list.children().map(|e| e.string()).collect();
+    let mut walk = list.children();
+    let mut items = Vec::new();
+    while let Maybe::Is(e) = walk.step() {
+        items.push(e.string());
+    }
     assert_eq!(items, [Maybe::Is("x\ny"), Maybe::Isnt]);
     // a list's handle gives the same entry
     let Maybe::Is(Literal::List(handle)) = Toml::get(doc, "t.list") else {
         panic!("t.list is a list");
     };
     assert_eq!(handle.entry().line(), 6);
-    assert_eq!(handle.entry().children().count(), 2);
+    let mut walk = handle.entry().children();
+    assert!(walk.step().is() && walk.step().is() && walk.step().isnt());
     assert!(handle.entry().parsed().key().is_some());
 }

@@ -47,8 +47,8 @@ pub struct TomlDocument<'t> {
 /// tables, by its entry.
 #[derive(Debug, Clone, Copy)]
 pub struct TomlList<'d> {
-    pub(crate) entry: Entry<'d, 'd>,
-    decoded:          &'d [u8],
+    pub(crate) entry:   Entry<'d, 'd>,
+    pub(crate) decoded: &'d [u8],
 }
 
 impl PartialEq for TomlList<'_> {
@@ -310,31 +310,14 @@ impl Toml {
         doc.doc
     }
 
-    /// The entry a dotted key names: each segment a name, or an index into
-    /// an array of tables or an array.
-    pub fn entry<'t>(doc: &TomlDocument<'t>, key: &str) -> Maybe<Entry<'t, 't>> {
-        let mut at = doc.doc.root();
-        for seg in key.split('.') {
-            let next = match at.holds() {
-                Holds::ArrayOfTables | Holds::Array => {
-                    match seg.parse::<usize>() {
-                        Ok(i) => at.children().nth(i),
-                        Err(_) => None,
-                    }
-                },
-                _ => at.child(seg),
-            };
-            match next {
-                Some(e) => at = e,
-                None => return Maybe::Isnt,
-            }
-        }
-        Maybe::Is(at)
+    /// Where the document's escaped strings are decoded.
+    pub(crate) const fn decoded<'t>(doc: &TomlDocument<'t>) -> &'t [u8] {
+        doc.decoded
     }
 
     /// The text a string value lends: its source where decoding changes
     /// nothing, else its decoding in the spelling shelf.
-    fn string<'d>(s: Str<'d>, span: Range<usize>, decoded: &'d [u8]) -> &'d str {
+    pub(crate) fn string<'d>(s: Str<'d>, span: Range<usize>, decoded: &'d [u8]) -> &'d str {
         if let Some(b) = s.as_borrowed() {
             return b;
         }
@@ -446,7 +429,7 @@ impl Store for Toml {
 
     fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Toml>> {
         match Self::entry(doc, key) {
-            Maybe::Is(e) => Self::literal(e, doc.decoded),
+            Maybe::Is(e) => Self::literal(e.parsed(), doc.decoded),
             Maybe::Isnt => Maybe::Isnt,
         }
     }
@@ -465,7 +448,7 @@ impl Store for Toml {
     }
 
     fn shape(doc: &TomlDocument<'_>, key: &str) -> Maybe<Shape> {
-        let Maybe::Is(e) = Self::entry(doc, key) else {
+        let Maybe::Is(e) = Self::entry(doc, key).map(|e| e.parsed()) else {
             return Maybe::Isnt;
         };
         Maybe::Is(match e.holds() {
