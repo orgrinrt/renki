@@ -43,7 +43,7 @@ impl fmt::Display for Shelf {
 }
 
 /// One slot of the room's layer shelf: a layer the read found, or none.
-type Slot<'r> = Maybe<Layer<'r, Toml>>;
+pub(crate) type Slot<'r> = Maybe<Layer<'r, Toml>>;
 
 /// The memory a read uses, five shelves the caller lends: the text, the
 /// spelling shelf, the parser's nodes, the paths and the layer slots. Every

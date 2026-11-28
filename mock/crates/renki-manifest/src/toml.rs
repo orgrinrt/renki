@@ -47,8 +47,8 @@ pub struct TomlDocument<'t> {
 /// tables, by its entry.
 #[derive(Debug, Clone, Copy)]
 pub struct TomlList<'d> {
-    entry:   Entry<'d, 'd>,
-    decoded: &'d [u8],
+    pub(crate) entry: Entry<'d, 'd>,
+    decoded:          &'d [u8],
 }
 
 impl PartialEq for TomlList<'_> {
@@ -79,8 +79,8 @@ const fn short(shelf: StoreShelf, wanted: usize, had: usize) -> ShortShelf {
 }
 
 /// The line of the text the byte `at` stands on, from 1.
-fn line_of(text: &str, at: usize) -> usize {
-    1 + text.as_bytes()[.. at.min(text.len())]
+pub(crate) fn line_of(text: &[u8], at: usize) -> usize {
+    1 + text[.. at.min(text.len())]
         .iter()
         .filter(|b| **b == b'\n')
         .count()
@@ -94,9 +94,9 @@ fn bare(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// What `f` is handed for each key the document holds, dotted: every scalar
-/// and every list, each array of tables' elements by their index, in the
-/// text's order.
+/// What `f` is handed for each key the document holds, dotted: every scalar,
+/// every list and every table that holds nothing, each array of tables'
+/// elements by their index, in the text's order.
 fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
     let mut path: [Seg<'_>; DEPTH] = [Seg::Index(0); DEPTH];
     walk_keys(doc.root(), &mut path, 0, f);
@@ -126,7 +126,14 @@ fn walk_keys<'s>(
             None => Seg::Index(i),
         };
         match child.holds() {
-            Holds::Table | Holds::InlineTable => walk_keys(child, path, depth + 1, f),
+            Holds::Table | Holds::InlineTable => {
+                // a table holding nothing is a key of its own, so the reader
+                // meets it as it meets every other key
+                if child.children().next().is_none() {
+                    f(&path[..= depth]);
+                }
+                walk_keys(child, path, depth + 1, f)
+            },
             Holds::ArrayOfTables => {
                 if child.children().next().is_none() {
                     f(&path[..= depth]);
@@ -213,26 +220,62 @@ impl Toml {
         shelves: &'t mut S,
     ) -> Outcome<TomlDocument<'t>, Unread> {
         let (nodes, spelling) = shelves.shelves();
-        let doc = match tomlfuse_parse::parse(
-            text.as_bytes(),
-            Options::new(Version::V1_1_0),
-            nodes,
-            &mut (),
-        ) {
-            Ok(doc) => doc,
+        Self::read_in(text.as_bytes(), nodes, spelling)
+    }
+
+    /// The parser over `text`, its refusal as the store words it.
+    fn parsed<'t, 'n>(text: &'t [u8], nodes: &'n mut [Node]) -> Outcome<Document<'t, 'n>, Unread> {
+        match tomlfuse_parse::parse(text, Options::new(Version::V1_1_0), nodes, &mut ()) {
+            Ok(doc) => Outcome::Ok(doc),
             Err(e) => {
-                return Outcome::Err(match e.kind {
+                Outcome::Err(match e.kind {
                     ErrorKind::Exhausted(x) => Unread::Short(ShortShelf::new(StoreShelf::Index, x)),
                     kind => Unread::Refused(kind, line_of(text, e.at)),
-                });
+                })
             },
-        };
-        // the whole need: the decoded strings at their places, then the keys
+        }
+    }
+
+    /// The spelling a document needs: its decoded strings at their places,
+    /// then its keys.
+    fn spelling_of(doc: &Document<'_, '_>) -> (usize, usize) {
         let mut region = 0;
         each_escaped(doc.root(), &mut |_, span| region = region.max(span.end));
         let mut keys = 0;
-        each_key(&doc, &mut |path| keys += dotted_len(path) + 1);
-        let need = region + keys;
+        each_key(doc, &mut |path| keys += dotted_len(path) + 1);
+        (region, region + keys)
+    }
+
+    /// How many of `nodes` and how many bytes of spelling a read of `text`
+    /// takes, where `nodes` and `spelling` bytes are enough, so a reader can
+    /// lend it exactly that much and keep the rest.
+    pub(crate) fn measure(
+        text: &[u8],
+        nodes: &mut [Node],
+        spelling: usize,
+    ) -> Outcome<(usize, usize), Unread> {
+        let doc = match Self::parsed(text, nodes) {
+            Outcome::Ok(d) => d,
+            Outcome::Err(e) => return Outcome::Err(e),
+        };
+        let (_, need) = Self::spelling_of(&doc);
+        if need > spelling {
+            return Outcome::Err(Unread::Short(short(StoreShelf::Spelling, need, spelling)));
+        }
+        Outcome::Ok((doc.used(), need))
+    }
+
+    /// `text`, read into the nodes and the spelling bytes given.
+    pub(crate) fn read_in<'t>(
+        text: &'t [u8],
+        nodes: &'t mut [Node],
+        spelling: &'t mut [u8],
+    ) -> Outcome<TomlDocument<'t>, Unread> {
+        let doc = match Self::parsed(text, nodes) {
+            Outcome::Ok(d) => d,
+            Outcome::Err(e) => return Outcome::Err(e),
+        };
+        let (region, need) = Self::spelling_of(&doc);
         if need > spelling.len() {
             return Outcome::Err(Unread::Short(short(
                 StoreShelf::Spelling,
@@ -240,7 +283,6 @@ impl Toml {
                 spelling.len(),
             )));
         }
-        let spelling: &'t mut [u8] = spelling;
         each_escaped(doc.root(), &mut |s, span| {
             let mut at = span.start;
             for c in s.chars() {
@@ -465,8 +507,16 @@ pub(crate) fn write_segment(name: &str, into: &mut impl fmt::Write) -> fmt::Resu
 /// `\t` and `\r`, and every other byte below 0x20 and 0x7f as `\u00XX` in
 /// upper case.
 pub(crate) fn write_basic(text: &str, into: &mut impl fmt::Write) -> fmt::Result {
+    write_chars(text.chars(), into)
+}
+
+/// `chars` as a TOML basic string, escaped as [`write_basic`] escapes.
+pub(crate) fn write_chars(
+    chars: impl Iterator<Item = char>,
+    into: &mut impl fmt::Write,
+) -> fmt::Result {
     into.write_char('"')?;
-    for c in text.chars() {
+    for c in chars {
         match c {
             '"' => into.write_str("\\\"")?,
             '\\' => into.write_str("\\\\")?,

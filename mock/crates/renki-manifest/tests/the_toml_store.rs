@@ -58,8 +58,11 @@ fn every_key_is_spelled_whole_with_its_tables_and_an_array_of_tables_index() {
         "arr.1.k",
         "arr.1.sub.0.m"
     ]);
+    // a table that holds nothing is a key of its own, and one that holds
+    // anything is not
+    assert_eq!(keys(&read("[t]\n[u]\nx = 1\n")), ["t", "u.x"]);
     // the control: a document with no keys spells none
-    assert!(keys(&read("[t]\n")).is_empty());
+    assert!(keys(&read("# nothing\n")).is_empty());
 }
 
 #[test]
