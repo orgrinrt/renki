@@ -240,10 +240,11 @@ fn definition<'d, 'n, St: Store>(
 
 /// What only the caller can answer: a variable's value, and the exit of a
 /// shell command run in the manifest's directory.
-pub trait Answers {
-    /// The value of the variable `name`, where it is set.
+pub trait Answers<'v> {
+    /// The value of the variable `name`, where it is set, borrowed for `'v`
+    /// whatever the borrow of the answers, so a refusal naming it outlives them.
     // lint:allow(no-bare-string) reason: a variable's name and the caller's own text. FIXME: port to Str.
-    fn var<'s>(&'s self, name: &str) -> Maybe<&'s str>;
+    fn var(&self, name: &str) -> Maybe<&'v str>;
     /// The exit of `sh -c <command>` in the manifest's directory, or `Isnt`
     /// where it did not start or ended with no exit.
     // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a command and its exit. FIXME: port to Str and arvo.
@@ -352,10 +353,10 @@ struct Path<'p, 'd> {
 /// others answer. The table was checked for a loop when it was read, so
 /// none is met here.
 // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a predicate's name and its truth. FIXME: port to Str and arvo's Bool.
-pub fn holds<'r, 'd: 'r, St: Store, A: Answers>(
+pub fn holds<'r, 'd: 'r, St: Store, A: Answers<'r>>(
     name: &'r str,
     table: &Predicates<'d, St>,
-    answers: &'r A,
+    answers: &A,
 ) -> Outcome<bool, BadPredicate<'r>> {
     let leaf = |p: Predicate<'d, St>| {
         match p {
