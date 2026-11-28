@@ -99,7 +99,7 @@ pub(crate) fn set(
 ) -> fmt::Result {
     let parsed = Toml::document(doc);
     let text = parsed.text();
-    if let Maybe::Is(e) = Toml::entry(doc, key)
+    if let Maybe::Is(e) = Toml::entry(doc, key).map(|e| e.parsed())
         && let Some(span) = e.value_span()
         && matches!(e.holds(), Holds::Scalar | Holds::Array | Holds::InlineTable)
     {
@@ -128,7 +128,7 @@ pub(crate) fn set(
     let mut split = key.len();
     while let Some(dot) = key[.. split].rfind('.') {
         split = dot;
-        if let Maybe::Is(t) = Toml::entry(doc, &key[.. dot])
+        if let Maybe::Is(t) = Toml::entry(doc, &key[.. dot]).map(|e| e.parsed())
             && t.holds() == Holds::Table
             && let Some(span) = t.value_span()
         {

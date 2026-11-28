@@ -166,6 +166,16 @@ dependencies = [
  "notko",
  "renki-config",
  "renki-manifest",
+ "tomlfuse-parse",
+]
+
+[[package]]
+name = "renki-manifest-serde"
+version = "0.0.1"
+dependencies = [
+ "notko",
+ "renki-config",
+ "renki-manifest",
  "serde",
  "tomlfuse-parse",
 ]

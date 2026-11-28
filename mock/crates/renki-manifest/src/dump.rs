@@ -70,14 +70,23 @@ impl fmt::Write for Path {
 
 /// How many elements a list a layer holds has.
 fn count(list: crate::TomlList<'_>) -> usize {
-    list.entry.children().count()
+    let mut items = list.entry().children();
+    let mut n = 0;
+    while items.step().is() {
+        n += 1;
+    }
+    n
 }
 
 /// Whether every item of a list is a table.
 fn only_tables(list: crate::TomlList<'_>) -> bool {
-    list.entry
-        .children()
-        .all(|e| matches!(e.holds(), Holds::Table | Holds::InlineTable))
+    let mut items = list.entry().children();
+    while let Maybe::Is(e) = items.step() {
+        if !matches!(e.parsed().holds(), Holds::Table | Holds::InlineTable) {
+            return false;
+        }
+    }
+    true
 }
 
 impl<'r> Manifest<'r> {
@@ -134,12 +143,13 @@ impl<'r> Manifest<'r> {
                     into.write_char('[')?;
                     let mut first = true;
                     for list in run {
-                        for item in list.entry.children() {
+                        let mut items = list.entry().children();
+                        while let Maybe::Is(item) = items.step() {
                             if !first {
                                 into.write_str(", ")?;
                             }
                             first = false;
-                            value(item, into)?;
+                            value(item.parsed(), into)?;
                         }
                     }
                     into.write_char(']')?;
@@ -176,7 +186,7 @@ impl<'r> Manifest<'r> {
                     if list == mine {
                         let _ = i;
                         return match Toml::entry(layer.doc(), key) {
-                            Maybe::Is(e) => Maybe::Is(Leaf::Element(offset, e)),
+                            Maybe::Is(e) => Maybe::Is(Leaf::Element(offset, e.parsed())),
                             Maybe::Isnt => Maybe::Isnt,
                         };
                     }
@@ -198,7 +208,7 @@ impl<'r> Manifest<'r> {
         match stacked(&stack, key) {
             Outcome::Ok(Maybe::Is((winner, Value::Stored(_)))) => {
                 match Toml::entry(winner.doc(), key) {
-                    Maybe::Is(e) => Maybe::Is(Leaf::One(e)),
+                    Maybe::Is(e) => Maybe::Is(Leaf::One(e.parsed())),
                     Maybe::Isnt => Maybe::Isnt,
                 }
             },

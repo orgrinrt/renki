@@ -31,6 +31,7 @@ mod ambient;
 mod bump;
 mod checks;
 mod dump;
+mod entry;
 mod host;
 mod include;
 mod layers;
@@ -45,6 +46,7 @@ mod unix;
 mod writer;
 
 pub use ambient::Ambient;
+pub use entry::{TomlChildren, TomlEntry};
 pub use host::Host;
 pub use manifest::Manifest;
 pub use refusal::{BadRead, Newline};
