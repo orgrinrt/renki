@@ -15,9 +15,8 @@ mod access;
 mod node;
 mod refusal;
 
-use notko::{Maybe, Outcome};
-use renki_config::Part;
-use renki_manifest::{Manifest, Room};
+use renki_config::{Part, Stack};
+use renki_manifest::{Manifest, Room, Toml};
 use serde::Deserialize;
 
 use crate::node::Node;
@@ -26,27 +25,22 @@ pub use crate::refusal::{BadManifest, BadSchema, SAID};
 
 /// The manifest whose base is `path` read into `T`: found with every layer
 /// in `room`, then deserialised from its merged view.
-pub fn read<'r, T: Deserialize<'r>>(
-    path: &str,
-    room: &mut Room<'r>,
-) -> Outcome<T, BadManifest<'r>> {
-    match Manifest::find(path, room) {
-        Outcome::Ok(manifest) => {
-            match from_manifest::<T>(&manifest) {
-                Outcome::Ok(t) => Outcome::Ok(t),
-                Outcome::Err(e) => Outcome::Err(BadManifest::Schema(e)),
-            }
-        },
-        Outcome::Err(e) => Outcome::Err(BadManifest::Read(e)),
-    }
+pub fn read<'r, T: Deserialize<'r>>(path: &str, room: &mut Room<'r>) -> Result<T, BadManifest<'r>> {
+    let manifest = Result::from(Manifest::find(path, room)).map_err(BadManifest::Read)?;
+    from_manifest::<T>(&manifest).map_err(BadManifest::Schema)
 }
 
 /// A manifest already found read into `T` from its merged view.
-pub fn from_manifest<'r, T: Deserialize<'r>>(manifest: &Manifest<'r>) -> Outcome<T, BadSchema<'r>> {
-    let view = manifest.view();
+pub fn from_manifest<'r, T: Deserialize<'r>>(manifest: &Manifest<'r>) -> Result<T, BadSchema<'r>> {
+    from_view::<T>(manifest.view())
+}
+
+/// A checked stack the caller built read into `T`, its refusals naming the
+/// file by the base layer's label.
+pub fn from_view<'r, T: Deserialize<'r>>(view: Stack<'r, Toml>) -> Result<T, BadSchema<'r>> {
     let mut base = "";
     for slot in view.layers() {
-        if let Maybe::Is(layer) = slot
+        if let Some(layer) = slot.as_ref().map_or(None, Some)
             && matches!(layer.part(), Part::Base)
         {
             base = layer.label();
@@ -54,23 +48,14 @@ pub fn from_manifest<'r, T: Deserialize<'r>>(manifest: &Manifest<'r>) -> Outcome
     }
     let at = At {
         file:    base,
-        line:    Maybe::Isnt,
-        key:     Maybe::Isnt,
-        element: Maybe::Isnt,
+        line:    None,
+        key:     None,
+        element: None,
     };
     let root = Node::Table {
         view,
-        key: Maybe::Isnt,
+        key: None,
         at,
     };
-    match T::deserialize(root) {
-        Ok(t) => Outcome::Ok(t),
-        Err(e) => {
-            let at = match e.at {
-                Maybe::Is(at) => at,
-                Maybe::Isnt => at,
-            };
-            Outcome::Err(BadSchema::new(at, e.said))
-        },
-    }
+    T::deserialize(root).map_err(|e| BadSchema::new(e.at.unwrap_or(at), e.said))
 }

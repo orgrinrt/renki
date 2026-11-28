@@ -7,7 +7,6 @@
 //! layers, the entries of one layer's table, the elements of a list appended
 //! across the layers or of one layer's list, and an enum's one variant.
 
-use notko::Maybe;
 use renki_config::{ListRun, Stack, Store, Walk};
 use renki_manifest::{Toml, TomlChildren, TomlEntry, TomlList};
 use serde::de::value::{BorrowedStrDeserializer, StrDeserializer};
@@ -23,69 +22,69 @@ const KEY: usize = 256;
 /// byte order; under the root, `meta` left out.
 pub(crate) struct Names<'r> {
     view:    Stack<'r, Toml>,
-    key:     Maybe<&'r str>,
-    last:    Maybe<&'r str>,
-    pending: Maybe<Node<'r>>,
+    key:     Option<&'r str>,
+    last:    Option<&'r str>,
+    pending: Option<Node<'r>>,
 }
 
 impl<'r> Names<'r> {
-    pub(crate) const fn new(view: Stack<'r, Toml>, key: Maybe<&'r str>) -> Self {
+    pub(crate) const fn new(view: Stack<'r, Toml>, key: Option<&'r str>) -> Self {
         Names {
             view,
             key,
-            last: Maybe::Isnt,
-            pending: Maybe::Isnt,
+            last: None,
+            pending: None,
         }
     }
 
     /// The smallest name after the last one, with its dotted key.
-    fn after(&self) -> Maybe<(&'r str, &'r str)> {
-        let mut best: Maybe<(&'r str, &'r str)> = Maybe::Isnt;
+    fn after(&self) -> Option<(&'r str, &'r str)> {
+        let mut best: Option<(&'r str, &'r str)> = None;
         for slot in self.view.layers() {
-            let Maybe::Is(layer) = slot else {
+            let Some(layer) = slot.as_ref().map_or(None, Some) else {
                 continue;
             };
             let mut keys = Toml::keys(layer.doc());
-            while let Maybe::Is(k) = keys.step() {
+            while let Some(k) = keys.step().map_or(None, Some) {
                 let start = match self.key {
-                    Maybe::Is(p) => {
+                    Some(p) => {
                         match k.strip_prefix(p) {
                             Some(rest) if rest.starts_with('.') => p.len() + 1,
                             _ => continue,
                         }
                     },
-                    Maybe::Isnt => 0,
+                    None => 0,
                 };
                 let rest = &k[start ..];
                 let name = &rest[.. rest.find('.').unwrap_or(rest.len())];
-                if self.key.isnt() && name == "meta" {
+                if self.key.is_none() && name == "meta" {
                     continue;
                 }
-                if let Maybe::Is(last) = self.last
+                if let Some(last) = self.last
                     && name <= last
                 {
                     continue;
                 }
-                if let Maybe::Is((b, _)) = best
+                if let Some((b, _)) = best
                     && name >= b
                 {
                     continue;
                 }
-                best = Maybe::Is((name, &k[.. start + name.len()]));
+                best = Some((name, &k[.. start + name.len()]));
             }
         }
         best
     }
 
     /// The next name the merge leaves something at, and that place.
-    pub(crate) fn step(&mut self) -> Answer<'r, Maybe<(&'r str, Node<'r>)>> {
+    pub(crate) fn step(&mut self) -> Answer<'r, Option<(&'r str, Node<'r>)>> {
         loop {
-            let Maybe::Is((name, key)) = self.after() else {
-                return Ok(Maybe::Isnt);
+            let Some((name, key)) = self.after() else {
+                return Ok(None);
             };
-            self.last = Maybe::Is(name);
-            if let Maybe::Is(node) = Node::of(self.view, key)? {
-                return Ok(Maybe::Is((name, node)));
+            self.last = Some(name);
+            if let Some(node) = Node::of(self.view, key)? {
+                return Ok(Some((name, node)));
             }
         }
     }
@@ -95,10 +94,10 @@ impl<'r> de::MapAccess<'r> for Names<'r> {
     type Error = Raised<'r>;
 
     fn next_key_seed<K: DeserializeSeed<'r>>(&mut self, seed: K) -> Next<'r, K::Value> {
-        let Maybe::Is((name, node)) = self.step()? else {
+        let Some((name, node)) = self.step()? else {
             return Ok(None);
         };
-        self.pending = Maybe::Is(node);
+        self.pending = Some(node);
         seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(name))
             .map(Some)
             .map_err(|e| e.at(node.at()))
@@ -106,8 +105,8 @@ impl<'r> de::MapAccess<'r> for Names<'r> {
 
     fn next_value_seed<V: DeserializeSeed<'r>>(&mut self, seed: V) -> Answer<'r, V::Value> {
         match self.pending.take() {
-            Maybe::Is(node) => seed.deserialize(node),
-            Maybe::Isnt => Err(de::Error::custom("a value asked for before its name")),
+            Some(node) => seed.deserialize(node),
+            None => Err(de::Error::custom("a value asked for before its name")),
         }
     }
 }
@@ -133,7 +132,7 @@ fn named<'r, K: DeserializeSeed<'r>>(entry: TomlEntry<'r>, seed: K) -> Answer<'r
 pub(crate) struct Fields<'r> {
     children: TomlChildren<'r>,
     at:       At<'r>,
-    pending:  Maybe<Node<'r>>,
+    pending:  Option<Node<'r>>,
 }
 
 impl<'r> Fields<'r> {
@@ -141,7 +140,7 @@ impl<'r> Fields<'r> {
         Fields {
             children: entry.children(),
             at,
-            pending: Maybe::Isnt,
+            pending: None,
         }
     }
 }
@@ -151,7 +150,7 @@ const fn entry_node<'r>(entry: TomlEntry<'r>, at: At<'r>, line: usize) -> Node<'
     Node::Entry {
         entry,
         at: At {
-            line: Maybe::Is(line),
+            line: Some(line),
             ..at
         },
     }
@@ -161,18 +160,18 @@ impl<'r> de::MapAccess<'r> for Fields<'r> {
     type Error = Raised<'r>;
 
     fn next_key_seed<K: DeserializeSeed<'r>>(&mut self, seed: K) -> Next<'r, K::Value> {
-        let Maybe::Is(child) = self.children.step() else {
+        let Some(child) = self.children.step().map_or(None, Some) else {
             return Ok(None);
         };
         let node = entry_node(child, self.at, child.line());
-        self.pending = Maybe::Is(node);
+        self.pending = Some(node);
         named(child, seed).map(Some).map_err(|e| e.at(node.at()))
     }
 
     fn next_value_seed<V: DeserializeSeed<'r>>(&mut self, seed: V) -> Answer<'r, V::Value> {
         match self.pending.take() {
-            Maybe::Is(node) => seed.deserialize(node),
-            Maybe::Isnt => Err(de::Error::custom("a value asked for before its name")),
+            Some(node) => seed.deserialize(node),
+            None => Err(de::Error::custom("a value asked for before its name")),
         }
     }
 }
@@ -184,7 +183,7 @@ pub(crate) struct Items<'r> {
     run:   ListRun<'r, Toml>,
     key:   &'r str,
     at:    At<'r>,
-    list:  Maybe<(TomlChildren<'r>, &'r str)>,
+    list:  Option<(TomlChildren<'r>, &'r str)>,
     place: usize,
 }
 
@@ -200,7 +199,7 @@ impl<'r> Items<'r> {
             run,
             key,
             at,
-            list: Maybe::Isnt,
+            list: None,
             place: 0,
         }
     }
@@ -208,10 +207,10 @@ impl<'r> Items<'r> {
     /// The next list of the run, with the file of the layer holding it.
     fn open(&mut self, list: TomlList<'r>) {
         let file = match layer_of(self.view, self.key, list) {
-            Maybe::Is(layer) => layer.label(),
-            Maybe::Isnt => self.at.file,
+            Some(layer) => layer.label(),
+            None => self.at.file,
         };
-        self.list = Maybe::Is((list.entry().children(), file));
+        self.list = Some((list.entry().children(), file));
     }
 }
 
@@ -220,14 +219,14 @@ impl<'r> de::SeqAccess<'r> for Items<'r> {
 
     fn next_element_seed<T: DeserializeSeed<'r>>(&mut self, seed: T) -> Next<'r, T::Value> {
         loop {
-            if let Maybe::Is((children, file)) = &mut self.list
-                && let Maybe::Is(entry) = children.step()
+            if let Some((children, file)) = &mut self.list
+                && let Some(entry) = children.step().map_or(None, Some)
             {
                 let at = At {
                     file,
-                    line: Maybe::Is(entry.line()),
-                    key: Maybe::Is(self.key),
-                    element: Maybe::Is(self.place),
+                    line: Some(entry.line()),
+                    key: Some(self.key),
+                    element: Some(self.place),
                 };
                 self.place += 1;
                 let node = Node::Entry {
@@ -263,7 +262,7 @@ impl<'r> de::SeqAccess<'r> for Elements<'r> {
     type Error = Raised<'r>;
 
     fn next_element_seed<T: DeserializeSeed<'r>>(&mut self, seed: T) -> Next<'r, T::Value> {
-        let Maybe::Is(child) = self.children.step() else {
+        let Some(child) = self.children.step().map_or(None, Some) else {
             return Ok(None);
         };
         let node = entry_node(child, self.at, child.line());
@@ -289,7 +288,7 @@ impl<'r> Variant<'r> {
 
 /// The content of the variant an enum names, where it holds any.
 pub(crate) struct Content<'r> {
-    value: Maybe<Node<'r>>,
+    value: Option<Node<'r>>,
 }
 
 impl<'r> de::EnumAccess<'r> for Variant<'r> {
@@ -301,11 +300,11 @@ impl<'r> de::EnumAccess<'r> for Variant<'r> {
             Node::Entry {
                 entry,
                 ..
-            } if entry.string().is() => {
-                let name = entry.string().unwrap_or_default();
+            } if entry.string().map_or(None, Some).is_some() => {
+                let name = entry.string().map_or(None, Some).unwrap_or_default();
                 let v = seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(name))?;
                 Ok((v, Content {
-                    value: Maybe::Isnt,
+                    value: None,
                 }))
             },
             Node::Entry {
@@ -313,12 +312,15 @@ impl<'r> de::EnumAccess<'r> for Variant<'r> {
                 at,
             } => {
                 let mut children = entry.children();
-                let (Maybe::Is(child), Maybe::Isnt) = (children.step(), children.step()) else {
+                let (Some(child), None) = (
+                    children.step().map_or(None, Some),
+                    children.step().map_or(None, Some),
+                ) else {
                     return Err(one_name());
                 };
                 let v = named(child, seed)?;
                 Ok((v, Content {
-                    value: Maybe::Is(entry_node(child, at, child.line())),
+                    value: Some(entry_node(child, at, child.line())),
                 }))
             },
             Node::Table {
@@ -327,12 +329,12 @@ impl<'r> de::EnumAccess<'r> for Variant<'r> {
                 ..
             } => {
                 let mut names = Names::new(view, key);
-                let (Maybe::Is((name, node)), Maybe::Isnt) = (names.step()?, names.step()?) else {
+                let (Some((name, node)), None) = (names.step()?, names.step()?) else {
                     return Err(one_name());
                 };
                 let v = seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(name))?;
                 Ok((v, Content {
-                    value: Maybe::Is(node),
+                    value: Some(node),
                 }))
             },
             Node::Run {
@@ -357,15 +359,15 @@ impl<'r> de::VariantAccess<'r> for Content<'r> {
 
     fn unit_variant(self) -> Answer<'r, ()> {
         match self.value {
-            Maybe::Isnt => Ok(()),
-            Maybe::Is(_) => Err(de::Error::invalid_type(Unexpected::Map, &"a unit variant")),
+            None => Ok(()),
+            Some(_) => Err(de::Error::invalid_type(Unexpected::Map, &"a unit variant")),
         }
     }
 
     fn newtype_variant_seed<T: DeserializeSeed<'r>>(self, seed: T) -> Answer<'r, T::Value> {
         match self.value {
-            Maybe::Is(node) => seed.deserialize(node),
-            Maybe::Isnt => {
+            Some(node) => seed.deserialize(node),
+            None => {
                 Err(de::Error::invalid_type(
                     Unexpected::UnitVariant,
                     &"a newtype variant",
@@ -376,8 +378,8 @@ impl<'r> de::VariantAccess<'r> for Content<'r> {
 
     fn tuple_variant<V: Visitor<'r>>(self, _len: usize, visitor: V) -> Answer<'r, V::Value> {
         match self.value {
-            Maybe::Is(node) => de::Deserializer::deserialize_seq(node, visitor),
-            Maybe::Isnt => {
+            Some(node) => de::Deserializer::deserialize_seq(node, visitor),
+            None => {
                 Err(de::Error::invalid_type(
                     Unexpected::UnitVariant,
                     &"a tuple variant",
@@ -392,8 +394,8 @@ impl<'r> de::VariantAccess<'r> for Content<'r> {
         visitor: V,
     ) -> Answer<'r, V::Value> {
         match self.value {
-            Maybe::Is(node) => de::Deserializer::deserialize_map(node, visitor),
-            Maybe::Isnt => {
+            Some(node) => de::Deserializer::deserialize_map(node, visitor),
+            None => {
                 Err(de::Error::invalid_type(
                     Unexpected::UnitVariant,
                     &"a struct variant",
