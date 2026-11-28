@@ -164,8 +164,8 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
         Maybe::Is(t) => t,
         Maybe::Isnt => String::new(),
     };
-    let mut shelves = super::Shelved::for_text(&existing);
-    let doc = super::parse("user", &existing, &mut shelves)?;
+    let mut shelves = crate::toml::Shelved::for_text(&existing);
+    let doc = crate::toml::parse("the user configuration", &existing, &mut shelves)?;
     let mut out = String::with_capacity(existing.len() + 64);
     Toml::set(&doc, key, rendered, &mut out)
         .map_err(|_| "could not render the file".to_string())?;

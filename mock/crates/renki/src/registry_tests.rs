@@ -534,3 +534,7 @@ fn a_legacy_pin_registers_as_legacy_whatever_its_reference_is() {
 // A superseded build goes when the run that left it is recorded.
 #[path = "registry_tests/superseded.rs"]
 mod superseded;
+
+// The registry written and read back.
+#[path = "registry_tests/written.rs"]
+mod written;

@@ -119,6 +119,7 @@ mod retry;
 mod selfupdate;
 #[cfg(test)]
 mod test_fixtures;
+mod toml;
 mod tool;
 
 use std::ffi::OsString;

@@ -44,15 +44,13 @@ include = [
 keywords = ["launcher", "pinning", "reproducible", "bootstrap", "cli"]
 
 # Kept deliberately small, because every dependency is paid at `cargo install` time by
-# a user who only wanted the tool this launches. The pin header is hand-read
-# (a handful of top-level keys), cargo's own install-root lock and atomic
-# binary install cover concurrency, and the cache key uses a vendored stable
-# FNV. The one structured file the launcher owns, the build registry, is real
-# TOML with several tables, so it uses serde and toml, both pulled with
-# default features off.
+# a user who only wanted the tool this launches. Cargo's own install-root lock and
+# atomic binary install cover concurrency, and the cache key uses a vendored stable
+# FNV. Every TOML file the launcher reads goes through the stack's own parser, so serde
+# is the one dependency from outside it, for the types a file is read into, with
+# its default features off.
 [dependencies]
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
-toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
 # Where the cache and the state go, per platform. Ours, from this repository,
 # and pulled from the registry like anything else so an install of a published
 # renki never reaches for a path. It answers in notko's fallibility types, so
@@ -63,6 +61,7 @@ renki-dirs = { version = "0.0.2", path = "../renki-dirs" }
 # tomlfuse-parse, whose index this crate lends it memory for.
 renki-config = { version = "0.0.2", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
+renki-manifest-serde = { version = "0.0.1", path = "../renki-manifest-serde" }
 tomlfuse-parse = { version = "0.0.1-rc.1", git = "https://github.com/orgrinrt/tomlfuse", rev = "cefd5bddd5489c243e25bd4e89fd07a338f385dd" }
 notko = { version = "0.0.1", default-features = false }
 
