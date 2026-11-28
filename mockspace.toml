@@ -21,7 +21,7 @@ module_crates = []
 layers = [
     "L0 tables",      # renki-dirs, renki-config: no_std, no alloc, contracts and markers
     "L1 reader",      # renki-manifest: no_std, reads a manifest and its layers off the disk
-    "L2 launcher",    # renki: std, reads the environment, execs the engine; renki-manifest-serde, no_std, reads the merged view into a type
+    "L2 on the reader", # renki: std, reads the environment, execs the engine; renki-manifest-serde: no_std, reads the merged view into a type
 ]
 
 [domain_kinds]
