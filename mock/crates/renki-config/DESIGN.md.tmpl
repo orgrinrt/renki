@@ -189,7 +189,11 @@ every `meta.unset` against the layers below it, and at every key each layer
 holds and every table above one, the shape it holds against the layers below
 by `meet`, so a reader that walks the leaves meets the same refusals as one
 that asks a key. It answers the checked `Stack<'a, St>` or the first
-`BadMerge` in the stack's order, and `Stack::layers` gives the slice back.
+`BadMerge` in the stack's order, as a `BadStack` naming the layer it stands at
+and its dotted key, the higher layer's key where one shape meets another and
+`meta.unset` where an unset names what no lower layer holds, so a reader writes
+it at that line; `stacked` refuses the same way. `Stack::layers` gives the
+slice back.
 `stacked` answers a dotted key over a checked stack by `meet`: the highest
 layer holding a scalar wins; for a list it answers `ListRun<'a, St>`, the run
 of each holding layer's list from the lowest that the highest `replace` and
@@ -213,7 +217,10 @@ is refused then, by name. The check takes the definitions in the order the
 base and then `defaults` hold them and follows each one's names depth first in
 the order written, so both readers meet the same refusal first: a loop is
 refused as the first name met again on the path that reached it, with the
-definition that named it.
+definition that named it. A refusal answers with the name of the definition it
+stands at, so a reader writes it at that definition's line: one that is no single
+definition of its shape at its own, a name it does not define at the definition
+naming it, and a loop at the definition that reached back.
 
 `Answers` is what only the caller can give: a variable's value, and a shell
 command's exit, run in the manifest's directory. `holds` evaluates a name over
