@@ -144,12 +144,13 @@ impl<'r, H: Host> Reader<'r, H> {
             },
         };
         let vars = try_!(self.variables(&base, defaults));
-        let _bdir = self.bdir;
         // the directory a shell runs in, kept only where a shell can run
+        #[cfg(feature = "processes")]
+        let bdir = self.bdir;
         #[cfg(feature = "processes")]
         let ambient = Ambient::<H>::new(
             vars,
-            try_!(self.keep_path(&listed_of(bdir, b""), self.base.label)),
+            try_!(self.keep_path(&crate::paths::listed_of(bdir, b""), self.base.label)),
         );
         #[cfg(not(feature = "processes"))]
         let ambient = Ambient::<H>::new(vars);

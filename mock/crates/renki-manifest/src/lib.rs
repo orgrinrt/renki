@@ -8,11 +8,18 @@
 //! The rules are `renki-config`'s; this crate does the reading they need. It
 //! is `#![no_std]` and allocates nothing: a file is read through the C library
 //! into memory the caller gives, and the i/o is a [`Host`], which [`Unix`]
-//! implements over the C library. Every `unsafe` block of the crate is in the
-//! one module `Unix` lives in; the rest of the crate refuses `unsafe`.
+//! implements over the C library.
+//!
+//! # `unsafe`
+//!
+//! The crate uses `unsafe`, and allows it as a whole. Reading a file, listing a
+//! directory, resolving a path, copying an environment variable and, with the
+//! feature `processes`, running a shell all call the C library directly, with
+//! no dependency in between, since the crate has no `std::fs`, and a call
+//! across that boundary is `unsafe` in Rust. Every such call sits in the module
+//! [`Unix`] lives in, which is the one place to read them.
 
 #![no_std]
-#![deny(unsafe_code)]
 
 #[cfg(not(any(
     target_os = "linux",
@@ -41,7 +48,6 @@ mod reader;
 mod refusal;
 mod room;
 mod toml;
-#[allow(unsafe_code)]
 mod unix;
 mod writer;
 
