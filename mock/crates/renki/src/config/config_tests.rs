@@ -291,3 +291,7 @@ fn a_file_whose_stack_does_not_merge_is_refused_naming_the_file() {
     // the control: the same files with nothing unset resolve
     assert!(resolve_all(&T, &c, &texts(Some("skip = []\n"), Some("strict = true\n"))).is_ok());
 }
+
+// `config set` where the key is not on a plain line of its own.
+#[path = "config_writer_tests.rs"]
+mod writer;
