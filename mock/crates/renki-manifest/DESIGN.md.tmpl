@@ -26,6 +26,14 @@ marker and no exemption stand in for that. The one such trait it would meet is
 through the parser's document view and hands the parser `()`, the visitor
 that wants nothing.
 
+The crate uses `unsafe`, and says so at its root. It reads files, lists
+directories, resolves paths, copies environment variables and, with the
+feature `processes`, runs a shell through the C library with no dependency in
+between, since it has no `std::fs`, and every call across that boundary is
+`unsafe` in Rust whatever wraps it. The crate allows `unsafe` as a whole:
+nothing denies it and no module carries an attribute of its own. The calls
+all sit in the `Unix` host's module, which is where to read them.
+
 ## Reading a manifest
 
 One call reads a manifest with everything below: its layers, their includes,
@@ -91,7 +99,8 @@ a NUL-terminated one from the room's path shelf, and a `BadRead` names the
 file by its place there. `Unix` implements it over the C library through the
 `libc` crate with its default features off, for linux, macOS, freebsd,
 netbsd, openbsd and illumos; a target with no implementation does not build.
-Every `unsafe` block of the crate is in this module.
+Every `unsafe` block of the crate is in this module, by where the calls are
+and not by a lint.
 
 A file is opened without blocking and refused with `BadRead::NotAFile` unless
 it is a regular file, so a directory or a FIFO named like a layer is refused
