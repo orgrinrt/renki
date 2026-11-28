@@ -357,7 +357,7 @@ fn find<'a, St: Store, L: Lookup>(
 /// layer that holds it, walked layer by layer in the stack's order. Keys
 /// under `meta` are the reader's and never among them.
 pub struct KeysHeld<'d, St: Store, F> {
-    layers: &'d [Layer<'d, St>],
+    layers: &'d [Maybe<Layer<'d, St>>],
     keys:   Maybe<St::Keys<'d>>,
     keep:   F,
 }
@@ -367,8 +367,12 @@ impl<'d, St: Store, F: FnMut(&str) -> bool> Walk for KeysHeld<'d, St, F> {
 
     fn step(&mut self) -> Maybe<Self::Item> {
         loop {
-            let [layer, rest @ ..] = self.layers else {
+            let [slot, rest @ ..] = self.layers else {
                 return Maybe::Isnt;
+            };
+            let Maybe::Is(layer) = slot else {
+                self.layers = rest;
+                continue;
             };
             let keys = match &mut self.keys {
                 Maybe::Is(keys) => keys,
@@ -394,7 +398,7 @@ impl<'d, St: Store, F: FnMut(&str) -> bool> Walk for KeysHeld<'d, St, F> {
 /// rather than silently being a default.
 pub fn unknown_keys<'d, St: Store>(
     rows: &'d [Declared<'_, St>],
-    stack: &'d [Layer<'d, St>],
+    stack: &'d [Maybe<Layer<'d, St>>],
 ) -> KeysHeld<'d, St, impl FnMut(&str) -> bool + 'd> {
     KeysHeld {
         layers: stack,
@@ -407,7 +411,7 @@ pub fn unknown_keys<'d, St: Store>(
 /// with the layer that holds it, so a clone cannot set somebody's theme.
 pub fn misplaced_keys<'d, St: Store>(
     rows: &'d [Declared<'_, St>],
-    repo: &'d [Layer<'d, St>],
+    repo: &'d [Maybe<Layer<'d, St>>],
 ) -> KeysHeld<'d, St, impl FnMut(&str) -> bool + 'd> {
     KeysHeld {
         layers: repo,

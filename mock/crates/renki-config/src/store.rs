@@ -86,9 +86,9 @@ pub trait Store: Sized + 'static {
     /// The store's handle on a list a document holds, walked by
     /// [`Store::items`].
     type List<'d>: Copy + fmt::Debug + Eq;
-    /// A parsed document, borrowing the text it was parsed from and the index
-    /// it was parsed into.
-    type Document<'t>;
+    /// A parsed document, a handle borrowing the text it was parsed from and
+    /// the index it was parsed into; what it answers borrows those for `'t`.
+    type Document<'t>: Copy;
     /// The keys a document holds, dotted, in the document's order.
     // lint:allow(no-bare-string) reason: borrowed from the document. FIXME: port to Str.
     type Keys<'d>: Walk<Item = &'d str>;
@@ -106,9 +106,9 @@ pub trait Store: Sized + 'static {
     ) -> Outcome<Outcome<Self::Document<'t>, BadDocument>, ShortShelf>;
     /// The value under a dotted key, or `Isnt` where the document has none.
     // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
-    fn get<'d>(doc: &'d Self::Document<'_>, key: &str) -> Maybe<Literal<'d, Self>>;
+    fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Self>>;
     /// Every dotted key the document holds a scalar or a list under.
-    fn keys<'d>(doc: &'d Self::Document<'_>) -> Self::Keys<'d>;
+    fn keys<'t>(doc: &Self::Document<'t>) -> Self::Keys<'t>;
     /// The items of a list this store handed out.
     fn items<'d>(list: Self::List<'d>) -> Self::Items<'d>;
     /// What shape the document holds at a dotted key: a table, a list or a

@@ -118,7 +118,7 @@ impl<'d, St: Store> Meta<'d, St> {
     /// The `meta` table of `doc`, and its first defect for a layer that is
     /// always read and for an overlay: each key in the order the file holds
     /// them, asked for its shape, then its place, then its items.
-    pub fn read(doc: &'d St::Document<'_>) -> Self {
+    pub fn read(doc: &St::Document<'d>) -> Self {
         // the list keys, which list each is, and whether its items are words
         let lists = [
             (INCLUDE, MetaList::Include, false),

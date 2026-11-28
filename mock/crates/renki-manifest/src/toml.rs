@@ -270,7 +270,7 @@ impl Toml {
 
     /// The entry a dotted key names: each segment a name, or an index into
     /// an array of tables or an array.
-    pub fn entry<'d>(doc: &'d TomlDocument<'_>, key: &str) -> Maybe<Entry<'d, 'd>> {
+    pub fn entry<'t>(doc: &TomlDocument<'t>, key: &str) -> Maybe<Entry<'t, 't>> {
         let mut at = doc.doc.root();
         for seg in key.split('.') {
             let next = match at.holds() {
@@ -402,14 +402,14 @@ impl Store for Toml {
         }
     }
 
-    fn get<'d>(doc: &'d TomlDocument<'_>, key: &str) -> Maybe<Literal<'d, Toml>> {
+    fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Toml>> {
         match Self::entry(doc, key) {
             Maybe::Is(e) => Self::literal(e, doc.decoded),
             Maybe::Isnt => Maybe::Isnt,
         }
     }
 
-    fn keys<'d>(doc: &'d TomlDocument<'_>) -> TomlKeys<'d> {
+    fn keys<'t>(doc: &Self::Document<'t>) -> TomlKeys<'t> {
         TomlKeys {
             rest: doc.keys,
         }
