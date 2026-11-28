@@ -74,7 +74,7 @@ fn table() -> [Declared<'static, Toy>; 6] {
 }
 
 /// A file's one-layer stack, the base alone, or no stack where there is no file.
-fn stack<'a>(d: Maybe<&'a ToyDoc<'a>>) -> Vec<Layer<'a, Toy>> {
+fn stack<'a>(d: Maybe<&'a ToyDoc<'a>>) -> Vec<Maybe<Layer<'a, Toy>>> {
     match d {
         Maybe::Is(d) => vec![layer("app.toy", d)],
         Maybe::Isnt => Vec::new(),
@@ -84,8 +84,8 @@ fn stack<'a>(d: Maybe<&'a ToyDoc<'a>>) -> Vec<Layer<'a, Toy>> {
 fn all<'a>(
     rows: &'a [Declared<'static, Toy>],
     cli: &'a Cli<'a>,
-    repo: &'a [Layer<'a, Toy>],
-    user: &'a [Layer<'a, Toy>],
+    repo: &'a [Maybe<Layer<'a, Toy>>],
+    user: &'a [Maybe<Layer<'a, Toy>>],
 ) -> Vec<(&'static str, String, Origin)> {
     // the keys are taken from the static rows, so the answer outlives the stacks
     rows.iter()

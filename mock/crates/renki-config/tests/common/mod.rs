@@ -37,7 +37,7 @@ use renki_config::{
 
 pub struct Toy;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct ToyDoc<'t> {
     text:    &'t str,
     /// Every key, a line each, as the toy spelled them into its spelling shelf.
@@ -128,14 +128,14 @@ impl Store for Toy {
         }))
     }
 
-    fn get<'d>(doc: &'d ToyDoc<'_>, key: &str) -> Maybe<Literal<'d, Toy>> {
+    fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Toy>> {
         match lines(doc.text).find(|(k, _)| *k == key) {
             Some((_, v)) => Maybe::Is(literal(v)),
             None => Maybe::Isnt,
         }
     }
 
-    fn keys<'d>(doc: &'d ToyDoc<'_>) -> ToyKeys<'d> {
+    fn keys<'t>(doc: &Self::Document<'t>) -> ToyKeys<'t> {
         ToyKeys(doc.spelled.lines())
     }
 
@@ -236,13 +236,13 @@ pub fn part(file: &str) -> Part<'_> {
 }
 
 /// A stack the test knows to be sound, checked.
-pub fn sound<'a>(layers: &'a [Layer<'a, Toy>]) -> Stack<'a, Toy> {
+pub fn sound<'a>(layers: &'a [Maybe<Layer<'a, Toy>>]) -> Stack<'a, Toy> {
     Stack::new(layers).unwrap()
 }
 
-/// One read layer of the manifest `app` from its file name and document.
-pub fn layer<'a>(file: &'a str, doc: &'a ToyDoc<'a>) -> Layer<'a, Toy> {
-    Layer::new(part(file), file, doc)
+/// A slot holding one read layer of the manifest `app`, from its file name and document.
+pub fn layer<'a>(file: &'a str, doc: &ToyDoc<'a>) -> Maybe<Layer<'a, Toy>> {
+    Maybe::Is(Layer::new(part(file), file, *doc))
 }
 
 /// A flag and a variable answered from two fixed tables.
@@ -289,4 +289,10 @@ impl Answers for Said<'_> {
             None => Maybe::Isnt,
         }
     }
+}
+
+/// One read layer of the manifest `app`, out of its slot, for a reader that
+/// takes a layer and no stack.
+pub fn one<'a>(file: &'a str, doc: &ToyDoc<'a>) -> Layer<'a, Toy> {
+    Layer::new(part(file), file, *doc)
 }

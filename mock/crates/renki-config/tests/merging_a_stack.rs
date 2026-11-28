@@ -59,7 +59,10 @@ fn a_shape_over_another_that_nothing_replaces_is_refused_naming_both() {
 
 // --- the stack ------------------------------------------------------------
 
-fn winner<'a>(stack: &'a [Layer<'a, Toy>], key: &'a str) -> Maybe<(&'a str, Value<'a, Toy>)> {
+fn winner<'a>(
+    stack: &'a [Maybe<Layer<'a, Toy>>],
+    key: &'a str,
+) -> Maybe<(&'a str, Value<'a, Toy>)> {
     match stacked(&sound(stack), key).unwrap() {
         Maybe::Is((layer, value)) => Maybe::Is((layer.label(), value)),
         Maybe::Isnt => Maybe::Isnt,
@@ -67,7 +70,7 @@ fn winner<'a>(stack: &'a [Layer<'a, Toy>], key: &'a str) -> Maybe<(&'a str, Valu
 }
 
 /// Every item of a list over the stack, lowest layer first.
-fn items<'a>(stack: &'a [Layer<'a, Toy>], key: &'a str) -> Vec<&'a str> {
+fn items<'a>(stack: &'a [Maybe<Layer<'a, Toy>>], key: &'a str) -> Vec<&'a str> {
     let Maybe::Is((_, Value::Run(run))) = winner(stack, key) else {
         panic!("{key} is no list over the stack");
     };

@@ -9,16 +9,16 @@
 
 mod common;
 
-use common::{Toy, doc, layer};
+use common::{Toy, doc, one};
 use notko::Maybe;
 use renki_config::{BadPredicate, Predicates};
 
 fn refusal(base: &str, defaults: Option<&str>) -> Maybe<BadPredicate<'static>> {
     let b = Box::leak(Box::new(doc(Box::leak(base.to_string().into_boxed_str()))));
-    let base = Box::leak(Box::new(layer("app.toy", b)));
+    let base = Box::leak(Box::new(one("app.toy", b)));
     let defaults = defaults.map(|t| {
         let d = Box::leak(Box::new(doc(Box::leak(t.to_string().into_boxed_str()))));
-        &*Box::leak(Box::new(layer("app.defaults.toy", d)))
+        &*Box::leak(Box::new(one("app.defaults.toy", d)))
     });
     let defaults = match defaults {
         Some(d) => Maybe::Is(d),
