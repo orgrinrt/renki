@@ -9,10 +9,17 @@ use core::ffi::CStr;
 
 use notko::{Maybe, Outcome};
 use renki_config::{Layer, Literal, Store, Walk};
+#[cfg(feature = "processes")]
+use renki_config::{Meta, Part};
 
-use crate::paths::{self};
 use crate::reader::{NAME, Reader, key_line};
-use crate::{BadRead, Host, Toml};
+use crate::{BadRead, Host, Toml, paths};
+#[cfg(feature = "processes")]
+use crate::{
+    include::c_path,
+    paths::{base_of, dir_of, listed_of},
+    reader::PATH,
+};
 
 /// The words that must not be tracked: the base's list, else `defaults`'s,
 /// else the default.
