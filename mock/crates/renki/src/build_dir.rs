@@ -24,6 +24,10 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use notko::Maybe;
+use renki_config::{Literal, Store};
+use renki_manifest::Toml;
+
 /// The build directory cargo would use in `root`, `None` where nothing is configured, and
 /// an error naming the file where a configuration file does not parse.
 pub(crate) fn build_dir(root: &Path) -> Result<Option<PathBuf>, String> {
@@ -46,25 +50,22 @@ pub(crate) fn resolve(
             .map(|v| v.to_string_lossy().into_owned())
             .map(|v| (root.to_path_buf(), v))
     };
-    let from_files = |key: &str| {
+    let from_files = |pick: fn(&Build) -> Option<String>| {
         files
             .iter()
-            .find_map(|(base, table)| setting(table, key).map(|v| (base.clone(), v)))
+            .find_map(|(base, build)| pick(build).map(|v| (base.clone(), v)))
     };
     let found = from_var("CARGO_BUILD_BUILD_DIR")
-        .or_else(|| from_files("build-dir"))
+        .or_else(|| from_files(|b| b.build_dir.clone()))
         .or_else(|| from_var("CARGO_TARGET_DIR"))
         .or_else(|| from_var("CARGO_BUILD_TARGET_DIR"))
-        .or_else(|| from_files("target-dir"));
+        .or_else(|| from_files(|b| b.target_dir.clone()));
     Ok(found.and_then(|(base, value)| place(&base, root, &value)))
 }
 
 /// Each configuration file cargo reads in `root`, nearest first, with the directory its
 /// relative paths are taken from. `$CARGO_HOME`'s comes last and only once.
-fn config_files(
-    root: &Path,
-    cargo_home: Option<&Path>,
-) -> Result<Vec<(PathBuf, toml::Table)>, String> {
+fn config_files(root: &Path, cargo_home: Option<&Path>) -> Result<Vec<(PathBuf, Build)>, String> {
     let mut out = Vec::new();
     let mut seen = Vec::new();
     let homes = cargo_home.map(|h| (h.to_path_buf(), h.parent().map(Path::to_path_buf)));
@@ -87,22 +88,29 @@ fn config_files(
         };
         let text = std::fs::read_to_string(&file)
             .map_err(|e| format!("could not read {}: {e}", file.display()))?;
-        let table = text
-            .parse::<toml::Table>()
-            .map_err(|e| format!("could not parse {}: {e}", file.display()))?;
-        out.push((base, table));
+        let what = format!("{}", file.display());
+        let mut shelves = crate::toml::Shelved::for_text(&text);
+        let doc = crate::toml::parse(&what, &text, &mut shelves)
+            .map_err(|e| format!("could not parse {e}"))?;
+        let read = |key: &str| {
+            match Toml::get(&doc, key) {
+                Maybe::Is(Literal::Str(v)) if !v.is_empty() => Some(v.to_owned()),
+                _ => None,
+            }
+        };
+        out.push((base, Build {
+            build_dir:  read("build.build-dir"),
+            target_dir: read("build.target-dir"),
+        }));
     }
     Ok(out)
 }
 
-/// `[build] <key>` as text, where the table sets it.
-fn setting(table: &toml::Table, key: &str) -> Option<String> {
-    table
-        .get("build")?
-        .get(key)?
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .map(str::to_owned)
+/// The two settings of a configuration file's `[build]` table a build directory comes from,
+/// each where the file sets it to text that is not empty.
+struct Build {
+    build_dir:  Option<String>,
+    target_dir: Option<String>,
 }
 
 /// `value` as a directory: `{workspace-root}` read as `root`, made absolute against `base`
