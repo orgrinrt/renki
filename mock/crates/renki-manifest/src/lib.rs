@@ -27,14 +27,27 @@ compile_error!(
      illumos, and has no `Host` for this target"
 );
 
+mod ambient;
+mod bump;
+mod checks;
+mod dump;
 mod host;
+mod include;
+mod layers;
+mod manifest;
+mod paths;
+mod reader;
+mod refusal;
 mod room;
 mod toml;
 #[allow(unsafe_code)]
 mod unix;
 mod writer;
 
-pub use host::{BadRead, Host};
+pub use ambient::Ambient;
+pub use host::Host;
+pub use manifest::Manifest;
+pub use refusal::{BadRead, Newline};
 pub use room::{Room, Rooms, Shelf};
 pub use toml::{Toml, TomlDocument, TomlItems, TomlKeys, TomlList, Unread};
 pub use unix::Unix;

@@ -107,7 +107,8 @@ pub trait Store: Sized + 'static {
     /// The value under a dotted key, or `Isnt` where the document has none.
     // lint:allow(no-bare-string) reason: a dotted key. FIXME: port to Str.
     fn get<'t>(doc: &Self::Document<'t>, key: &str) -> Maybe<Literal<'t, Self>>;
-    /// Every dotted key the document holds a scalar or a list under.
+    /// Every dotted key the document holds a scalar or a list under, and every
+    /// table that holds nothing.
     fn keys<'t>(doc: &Self::Document<'t>) -> Self::Keys<'t>;
     /// The items of a list this store handed out.
     fn items<'d>(list: Self::List<'d>) -> Self::Items<'d>;

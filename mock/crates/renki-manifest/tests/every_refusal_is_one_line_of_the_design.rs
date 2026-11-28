@@ -19,7 +19,7 @@ use std::fs;
 use common::{Fixture, suite};
 use notko::lend::Exhausted;
 use renki_config::{BadLayer, BadMerge, BadPredicate, Got, MetaList, Shape};
-use renki_manifest::{BadRead, Shelf};
+use renki_manifest::{BadRead, Newline, Shelf};
 use tomlfuse_parse::{Node, Options, Version, nodes_for, parse};
 
 const CONTRACTS: &str = "../renki-config/DESIGN.md.tmpl";
@@ -234,10 +234,11 @@ fn the_names_a_refusal_writes_are_the_tables_own() {
     assert_eq!(gots, ["a boolean", "an integer", "a list"]);
 }
 
-/// The line of the reader's tables a refusal of the host is, by variant; no
-/// arm left out.
-fn host_line(e: &BadRead<'_>) -> &'static str {
-    match e {
+/// The line of the reader's tables a refusal of the reader's own is, by
+/// variant, or `None` for one that writes a refusal of the contracts or of
+/// the parser at its place; no arm left out.
+fn host_line(e: &BadRead<'_>) -> Option<&'static str> {
+    Some(match e {
         BadRead::Room {
             ..
         } => "<file>: the room's <shelf> shelf holds <had>, and the read wants at least <wanted>",
@@ -250,14 +251,79 @@ fn host_line(e: &BadRead<'_>) -> &'static str {
         BadRead::Shell {
             ..
         } => "<dir>: no shell could be run there",
-    }
+        BadRead::Layer {
+            ..
+        }
+        | BadRead::Merge {
+            ..
+        }
+        | BadRead::Predicate {
+            ..
+        }
+        | BadRead::Parser {
+            ..
+        } => return None,
+        BadRead::NotNameExt {
+            ..
+        } => "<file>: a manifest is name.ext",
+        BadRead::Unlisted {
+            ..
+        } => "<file>: its directory cannot be listed",
+        BadRead::NoDirectory {
+            ..
+        } => "<file>:<line>: meta.overlays.include names <entry>, which is no directory",
+        BadRead::CannotList {
+            ..
+        } => "<file>:<line>: meta.overlays.include names <entry>, which cannot be listed",
+        BadRead::NoLayer {
+            ..
+        } => "<file>:<line>: meta.overlays.include matches <file>, which is no layer of <file>",
+        BadRead::TwoBases {
+            ..
+        } => "<file> and <file> are both the base",
+        BadRead::OneWord {
+            ..
+        } => "<file> and <file> carry the same layer word <word>",
+        BadRead::DefaultsAway {
+            ..
+        } => "<file>: the defaults layer is read from beside the base only",
+        BadRead::Tracked {
+            ..
+        } => "<file>: the layer <word> is tracked by git and must not be; git rm --cached <file>",
+        BadRead::Newline {
+            at: Newline::Base(notko::Maybe::Is(_)) | Newline::Path(_),
+        } => "<file>: its path holds a newline, which no line can name",
+        BadRead::Newline {
+            at: Newline::Base(notko::Maybe::Isnt),
+        } => "the base: its path holds a newline, which no line can name",
+        BadRead::Newline {
+            at: Newline::Name(_),
+        } => {
+            "<file>: its directory holds a layer whose name holds a newline, which no line can name"
+        },
+        BadRead::Newline {
+            at: Newline::Entry(..),
+        } => {
+            "<file>:<line>: meta.overlays.include names a path holding a newline, which no line can name"
+        },
+        BadRead::Newline {
+            at: Newline::Matched(..),
+        } => {
+            "<file>:<line>: meta.overlays.include matches a path holding a newline, which no line can name"
+        },
+        BadRead::NoShell {
+            ..
+        } => "<file>:<line>: the predicate <name> runs a shell, which this build cannot",
+    })
 }
 
 #[test]
 fn every_display_of_the_host_is_its_line_of_the_table() {
+    use notko::Maybe;
     let (pinned, elsewhere) = reader_tables();
     let file: &CStr = c"app.x.toml";
-    for e in [
+    let named = "app.x.toml";
+    let all = [
         BadRead::Room {
             file,
             shelf: Shelf::Text,
@@ -279,8 +345,70 @@ fn every_display_of_the_host_is_its_line_of_the_table() {
             call:  "posix_spawn",
             errno: 2,
         },
-    ] {
-        let line = host_line(&e);
+        BadRead::NotNameExt {
+            file: named,
+        },
+        BadRead::Unlisted {
+            file: named,
+        },
+        BadRead::NoDirectory {
+            file:  named,
+            line:  3,
+            entry: "conf/",
+        },
+        BadRead::CannotList {
+            file:  named,
+            line:  3,
+            entry: "conf/",
+        },
+        BadRead::NoLayer {
+            file:    named,
+            line:    3,
+            matched: named,
+            base:    named,
+        },
+        BadRead::TwoBases {
+            one:   named,
+            other: named,
+        },
+        BadRead::OneWord {
+            one:   named,
+            other: named,
+            word:  "w0rd",
+        },
+        BadRead::DefaultsAway {
+            file: named,
+        },
+        BadRead::Tracked {
+            file: named,
+            word: "w0rd",
+        },
+        BadRead::Newline {
+            at: Newline::Base(Maybe::Is(named)),
+        },
+        BadRead::Newline {
+            at: Newline::Base(Maybe::Isnt),
+        },
+        BadRead::Newline {
+            at: Newline::Path(named),
+        },
+        BadRead::Newline {
+            at: Newline::Name(named),
+        },
+        BadRead::Newline {
+            at: Newline::Entry(named, 3),
+        },
+        BadRead::Newline {
+            at: Newline::Matched(named, 3),
+        },
+        BadRead::NoShell {
+            file: named,
+            line: 3,
+            name: "n4me",
+        },
+    ];
+    for e in all {
+        let line = host_line(&e).expect("a refusal of the reader's own");
         assert!(
             pinned.iter().chain(&elsewhere).any(|l| l == line),
             "{line} is no line of the reader's table"
@@ -289,9 +417,36 @@ fn every_display_of_the_host_is_its_line_of_the_table() {
             .replace("<shelf>", "text")
             .replace("<had>", "3")
             .replace("<wanted>", "7")
-            .replace("<dir>", "app.x.toml");
+            .replace("<dir>", "app.x.toml")
+            .replace("<line>", "3")
+            .replace("<entry>", "conf/");
         assert_eq!(e.to_string(), filled, "{e:?}");
     }
+    // a refusal of the contracts or of the parser is written at its place
+    let at = BadRead::Merge {
+        file: named,
+        line: 3,
+        bad:  BadMerge::Unset("k"),
+    };
+    assert_eq!(
+        at.to_string(),
+        format!("app.x.toml:3: {}", BadMerge::Unset("k"))
+    );
+    let at = BadRead::Layer {
+        file: Maybe::Is(named),
+        line: Maybe::Isnt,
+        bad:  BadLayer::Unordered("w0rd"),
+    };
+    assert_eq!(
+        at.to_string(),
+        format!("app.x.toml: {}", BadLayer::Unordered("w0rd"))
+    );
+    let at = BadRead::Layer {
+        file: Maybe::Isnt,
+        line: Maybe::Isnt,
+        bad:  BadLayer::TwoWords(named),
+    };
+    assert_eq!(at.to_string(), BadLayer::TwoWords(named).to_string());
 }
 
 /// Whether `text` is an instance of `template`, each placeholder filled with
@@ -320,7 +475,7 @@ fn instance(template: &str, text: &str) -> bool {
 fn fits(hole: &str, held: &str) -> bool {
     match hole {
         "<line>" | "<code>" | "<had>" | "<wanted>" => held.bytes().all(|b| b.is_ascii_digit()),
-        "<shelf>" => ["text", "spelling", "node", "path"].contains(&held),
+        "<shelf>" => ["text", "spelling", "node", "path", "layer"].contains(&held),
         "<higher>" | "<lower>" => SHAPES.iter().any(|s| s.name() == held),
         "<got>" => GOTS.iter().any(|g| g.to_string() == held),
         "<form>" => FORMS.contains(&held),

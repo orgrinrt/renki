@@ -218,6 +218,10 @@ fn definition<'d, 'n, St: Store>(
         let Some(rest) = key.strip_prefix(PREDICATES) else {
             continue;
         };
+        // the definition itself held as a value, or as a table holding nothing
+        if rest == name {
+            return Outcome::Err(BadPredicate::Malformed(name));
+        }
         let Some(kind) = rest.strip_prefix(name).and_then(|r| r.strip_prefix('.')) else {
             continue;
         };
