@@ -9,8 +9,11 @@
 //! that asks the key.
 
 mod common;
+#[path = "common/layer.rs"]
+mod layer;
 
-use common::{doc, layer};
+use common::doc;
+use layer::layer;
 use notko::Maybe;
 use renki_config::{BadMerge, Shape, Stack, stacked};
 

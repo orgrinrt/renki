@@ -6,10 +6,16 @@
 //! Named predicates: their table, the caller's answers, and when one holds.
 
 mod common;
+#[path = "common/one.rs"]
+mod one;
+#[path = "common/said.rs"]
+mod said;
 
-use common::{Said, Toy, ToyList, doc, one};
+use common::{Toy, ToyList, doc};
 use notko::{Maybe, Outcome};
+use one::one;
 use renki_config::{BadPredicate, Kind, Predicate, PredicateName, Predicates, holds, truthy};
+use said::Said;
 
 const BASE: &str = "meta.predicates.cloud.env = \"CLOUD\"\n\
                     meta.predicates.built.shell = \"test -e built\"\n\

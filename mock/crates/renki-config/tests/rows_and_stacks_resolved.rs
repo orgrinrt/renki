@@ -5,9 +5,17 @@
 
 //! A row read at run time, and the resolver over two stacks of layers.
 
+#[path = "common/cli.rs"]
+mod cli;
 mod common;
+#[path = "common/layer.rs"]
+mod layer;
+#[path = "common/sound.rs"]
+mod sound;
 
-use common::{Cli, Toy, doc, layer, part, sound};
+use cli::Cli;
+use common::{Toy, doc, part};
+use layer::layer;
 use notko::Maybe;
 use renki_config::{
     BadTable,
@@ -24,6 +32,7 @@ use renki_config::{
     resolve,
     unknown_keys,
 };
+use sound::sound;
 
 // --- a row by its kind's name ---------------------------------------------
 

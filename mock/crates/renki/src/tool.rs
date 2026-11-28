@@ -760,8 +760,8 @@ impl Tool {
     /// Whether two of the names read out of the repo's config are the same
     /// string.
     ///
-    /// Six names come out of one `toml::Table`: the five pin keys and the
-    /// working directory's. A collision between two of them is not a
+    /// Six names come out of one document of the repo's config: the five pin
+    /// keys and the working directory's. A collision between two of them is not a
     /// duplicated line in a config, it is one line answering two questions,
     /// and which answer wins is decided by the order the reader happens to try
     /// them in rather than by anything a descriptor said.

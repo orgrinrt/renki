@@ -7,9 +7,12 @@
 //! what the type is handed, and nothing else.
 
 mod common;
+#[path = "common/whole.rs"]
+mod whole;
 
-use common::{Read, manifest, read};
+use common::manifest;
 use serde::Deserialize;
+use whole::whole;
 
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -25,9 +28,7 @@ fn a_value_a_layer_sets_overrides_the_base() {
         ("app.toml", "name = \"a\"\nport = 1\n"),
         ("app.local.toml", "port = 2\n"),
     ]);
-    let Read::Ok(got) = read::<Plain<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Plain<'_>>(&base);
     assert_eq!(got, Plain {
         name: "a",
         port: 2,
@@ -55,9 +56,7 @@ fn a_table_holds_what_every_layer_holding_it_holds() {
         ("app.toml", "[hooks]\npre = \"x\"\n"),
         ("app.local.toml", "[hooks]\npost = \"y\"\n"),
     ]);
-    let Read::Ok(got) = read::<Hooked<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Hooked<'_>>(&base);
     assert_eq!(got.hooks, Hooks {
         pre:  "x",
         post: "y",
@@ -71,9 +70,7 @@ fn an_inline_table_is_a_table() {
         ("app.toml", "hooks = { pre = \"x\" }\n"),
         ("app.local.toml", "hooks = { post = \"y\" }\n"),
     ]);
-    let Read::Ok(got) = read::<Hooked<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Hooked<'_>>(&base);
     assert_eq!(got.hooks, Hooks {
         pre:  "x",
         post: "y",
@@ -94,9 +91,7 @@ fn a_list_appends_lowest_layer_first() {
         ("app.toml", "tags = [\"a\", \"b\"]\n"),
         ("app.local.toml", "tags = [\"c\"]\n"),
     ]);
-    let Read::Ok(got) = read::<Tagged<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Tagged<'_>>(&base);
     assert_eq!(got.tags, ["a", "b", "c"]);
 }
 
@@ -119,9 +114,7 @@ fn a_replace_and_an_unset_are_followed() {
         name: Option<&'a str>,
         port: i64,
     }
-    let Read::Ok(got) = read::<Both<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Both<'_>>(&base);
     assert_eq!(got.tags, ["b"]);
     assert_eq!(got.name, None);
     assert_eq!(got.port, 1);
@@ -150,9 +143,7 @@ fn an_array_of_tables_is_indexed_across_the_layers() {
         ),
         ("app.local.toml", "[[job]]\nname = \"c\"\n"),
     ]);
-    let Read::Ok(got) = read::<Jobs<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Jobs<'_>>(&base);
     let names: Vec<&str> = got.job.iter().map(|j| j.name).collect();
     assert_eq!(names, ["a", "b", "c"]);
 }
@@ -161,17 +152,13 @@ fn an_array_of_tables_is_indexed_across_the_layers() {
 fn a_string_borrows_the_room_with_an_escape_and_without() {
     // Mutation: an escaped string is handed as its source, or copied.
     let base = manifest("strings", &[("app.toml", "name = \"plain\"\nport = 1\n")]);
-    let Read::Ok(got) = read::<Plain<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Plain<'_>>(&base);
     assert_eq!(got.name, "plain");
     let base = manifest("escaped", &[(
         "app.toml",
         "name = \"a\\tb\\u00e9\"\nport = 1\n",
     )]);
-    let Read::Ok(got) = read::<Plain<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Plain<'_>>(&base);
     assert_eq!(got.name, "a\tb\u{e9}");
 }
 
@@ -188,9 +175,7 @@ fn a_float_and_a_date_time_are_handed_as_serde_has_them() {
         "app.toml",
         "ratio = 0.5\nat = 1979-05-27T07:32:00.25Z\n",
     )]);
-    let Read::Ok(got) = read::<Timed<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Timed<'_>>(&base);
     assert_eq!(got.ratio, 0.5);
     assert_eq!(got.at, "1979-05-27T07:32:00.25Z");
 }
@@ -205,9 +190,7 @@ fn an_option_left_absent_is_none_and_one_present_is_some() {
         port: Option<i64>,
     }
     let base = manifest("option", &[("app.toml", "port = 3\n")]);
-    let Read::Ok(got) = read::<Maybe<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Maybe<'_>>(&base);
     assert_eq!(got.name, None);
     assert_eq!(got.port, Some(3));
 }
@@ -239,9 +222,7 @@ fn an_enum_is_a_string_or_a_table_of_one_name() {
         "app.toml",
         "a = \"sh\"\nb = { run = \"make\" }\n\n[c.env]\nname = \"HOME\"\n",
     )]);
-    let Read::Ok(got) = read::<Shells<'_>>(&base) else {
-        panic!("the manifest reads");
-    };
+    let got = whole::<Shells<'_>>(&base);
     assert_eq!(got.a, Shell::Sh);
     assert_eq!(got.b, Shell::Run("make"));
     assert_eq!(got.c, Shell::Env {
@@ -259,15 +240,9 @@ fn meta_is_never_handed_to_the_type() {
         ),
         ("app.local.toml", "meta.replace = [\"port\"]\nport = 2\n"),
     ]);
-    let got = read::<Plain<'_>>(&base);
-    assert!(
-        matches!(
-            got,
-            Read::Ok(Plain {
-                port: 2,
-                ..
-            })
-        ),
-        "{got:?}"
-    );
+    let got = whole::<Plain<'_>>(&base);
+    assert_eq!(got, Plain {
+        name: "a",
+        port: 2,
+    });
 }

@@ -538,3 +538,7 @@ mod superseded;
 // The registry written and read back.
 #[path = "registry_tests/written.rs"]
 mod written;
+
+// A registry the previous release wrote.
+#[path = "registry_tests/older.rs"]
+mod older;

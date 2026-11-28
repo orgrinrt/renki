@@ -8,9 +8,12 @@
 //! whether anything uses them or not.
 
 mod common;
+#[path = "common/one.rs"]
+mod one;
 
-use common::{Toy, doc, one};
+use common::{Toy, doc};
 use notko::Maybe;
+use one::one;
 use renki_config::{BadPredicate, Predicates};
 
 fn refused(base: &str, defaults: Option<&str>) -> Maybe<(&'static str, BadPredicate<'static>)> {

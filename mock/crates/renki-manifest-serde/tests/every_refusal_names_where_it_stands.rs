@@ -8,13 +8,15 @@
 //! one line.
 
 mod common;
+#[path = "common/refusal.rs"]
+mod refusal;
 
-use common::{Read, manifest, read};
+use common::manifest;
+use refusal::{Read, read};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Plain<'a> {
     name: &'a str,
     port: u16,
@@ -108,7 +110,6 @@ fn an_unknown_table_is_at_the_highest_layer_holding_it() {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Hooked<'a> {
     #[serde(borrow)]
     hooks: Hooks<'a>,
@@ -116,7 +117,6 @@ struct Hooked<'a> {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Hooks<'a> {
     pre:  &'a str,
     post: &'a str,
@@ -155,7 +155,6 @@ fn a_missing_name_at_the_root_is_about_the_base() {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Jobs<'a> {
     #[serde(borrow)]
     job: Vec<Job<'a>>,
@@ -163,7 +162,6 @@ struct Jobs<'a> {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Job<'a> {
     name: &'a str,
 }
@@ -191,26 +189,54 @@ fn a_refusal_inside_an_element_is_at_its_layer_and_its_place() {
 #[test]
 fn a_long_said_is_cut_at_a_character_boundary() {
     // Mutation: the buffer overruns, or cuts inside a character.
+    /// A type no manifest is ever read into: it refuses whatever it is
+    /// given, at length.
     #[derive(Debug)]
-    #[allow(dead_code)]
-    struct Long;
+    enum Long {}
     impl<'de> Deserialize<'de> for Long {
         fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
             Err(serde::de::Error::custom("ä".repeat(200)))
         }
     }
-    #[derive(Debug, Deserialize)]
-    #[allow(dead_code)]
-    struct Holds {
-        long: Long,
-    }
     let base = manifest("long", &[("app.toml", "long = 1\n")]);
-    let (_, _, _, _, said, _) = refused(read::<Holds>(&base));
+    let (_, _, _, _, said, _) = refused(read::<Long>(&base));
     assert!(said.ends_with("..."), "{said}");
     assert!(said.len() <= renki_manifest_serde::SAID, "{}", said.len());
     let kept = said.trim_end_matches("...");
     assert!(kept.chars().all(|c| c == 'ä'), "{kept}");
     assert_eq!(kept.chars().count(), (renki_manifest_serde::SAID - 3) / 2);
+}
+
+#[test]
+fn every_type_the_refusals_read_takes_a_sound_manifest_whole() {
+    // The control: each type refuses above for what its manifest wrote, not
+    // for what it is. Mutation: a field the reader drops, or a layer's list
+    // not appended.
+    let base = manifest("sound-plain", &[
+        ("app.toml", "name = \"a\"\nport = 1\n"),
+        ("app.local.toml", "port = 2\n"),
+    ]);
+    let Read::Ok(plain) = read::<Plain<'_>>(&base) else {
+        panic!("a sound manifest reads");
+    };
+    assert_eq!((plain.name, plain.port), ("a", 2));
+    let base = manifest("sound-hooks", &[
+        ("app.toml", "[hooks]\npre = \"x\"\npost = \"y\"\n"),
+        ("app.local.toml", "[hooks]\npre = \"z\"\n"),
+    ]);
+    let Read::Ok(hooked) = read::<Hooked<'_>>(&base) else {
+        panic!("a sound manifest reads");
+    };
+    assert_eq!((hooked.hooks.pre, hooked.hooks.post), ("z", "y"));
+    let base = manifest("sound-jobs", &[
+        ("app.toml", "[[job]]\nname = \"a\"\n"),
+        ("app.local.toml", "[[job]]\nname = \"b\"\n"),
+    ]);
+    let Read::Ok(jobs) = read::<Jobs<'_>>(&base) else {
+        panic!("a sound manifest reads");
+    };
+    let names: Vec<&str> = jobs.job.iter().map(|j| j.name).collect();
+    assert_eq!(names, ["a", "b"]);
 }
 
 #[test]

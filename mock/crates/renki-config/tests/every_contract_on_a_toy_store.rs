@@ -9,9 +9,17 @@
 //! the point: a store is the contract and nothing more, and the resolver,
 //! the kinds and the rows run over this one exactly as over TOML.
 
+#[path = "common/cli.rs"]
+mod cli;
 mod common;
+#[path = "common/layer.rs"]
+mod layer;
+#[path = "common/sound.rs"]
+mod sound;
 
-use common::{Cli, Toy, ToyDoc, ToyList, doc, layer, sound};
+use cli::Cli;
+use common::{Toy, ToyDoc, ToyList, doc};
+use layer::layer;
 use notko::lend::{Exhausted, Lend};
 use notko::{Maybe, Outcome};
 use renki_config::{
@@ -46,6 +54,7 @@ use renki_config::{
     resolve,
     unknown_keys,
 };
+use sound::sound;
 
 fn erred<'a>(
     r: Outcome<impl Sized, renki_config::BadConfig<'a>>,
