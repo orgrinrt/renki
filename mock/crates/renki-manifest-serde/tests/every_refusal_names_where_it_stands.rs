@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
 //--------------------------------------------------------------------------------------------------
 
-//! A refusal of the type names the file, the line, the key and, inside a
-//! list, the element that wrote what it refused, in one line.
+//! A refusal of the type names the file as the reader names it, the line,
+//! the key and, inside a list, the element that wrote what it refused, in
+//! one line.
 
 mod common;
 
-use common::{Read, beside, manifest, read};
+use common::{Read, manifest, read};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -51,7 +52,7 @@ fn a_value_of_the_wrong_kind_is_at_the_layer_that_answered() {
         ("app.local.toml", "# a comment\nport = \"x\"\n"),
     ]);
     let (file, line, key, element, said, text) = refused(read::<Plain<'_>>(&base));
-    let layer = beside(&base, "app.local.toml");
+    let layer = "app.local.toml";
     assert_eq!(file, layer);
     assert_eq!(line, Some(2));
     assert_eq!(key.as_deref(), Some("port"));
@@ -65,7 +66,7 @@ fn a_value_out_of_its_range_is_at_its_key() {
     // Mutation: a range refusal is said of the root.
     let base = manifest("range", &[("app.toml", "name = \"a\"\nport = 70000\n")]);
     let (file, line, key, _, said, _) = refused(read::<Plain<'_>>(&base));
-    assert_eq!(file, base);
+    assert_eq!(file, "app.toml");
     assert_eq!(line, Some(2));
     assert_eq!(key.as_deref(), Some("port"));
     assert!(said.contains("70000"), "{said}");
@@ -79,7 +80,7 @@ fn an_unknown_key_is_at_the_layer_that_wrote_it() {
         "name = \"a\"\nport = 1\ncolour = 2\n",
     )]);
     let (file, line, key, _, said, _) = refused(read::<Plain<'_>>(&base));
-    assert_eq!((file.as_str(), line), (base.as_str(), Some(3)));
+    assert_eq!((file.as_str(), line), ("app.toml", Some(3)));
     assert_eq!(key.as_deref(), Some("colour"));
     assert!(said.contains("colour"), "{said}");
     let base = manifest("unknown-layer", &[
@@ -87,7 +88,7 @@ fn an_unknown_key_is_at_the_layer_that_wrote_it() {
         ("app.local.toml", "colour = 2\n"),
     ]);
     let (file, line, key, ..) = refused(read::<Plain<'_>>(&base));
-    assert_eq!(file, beside(&base, "app.local.toml"));
+    assert_eq!(file, "app.local.toml");
     assert_eq!(line, Some(1));
     assert_eq!(key.as_deref(), Some("colour"));
 }
@@ -100,7 +101,7 @@ fn an_unknown_table_is_at_the_highest_layer_holding_it() {
         ("app.local.toml", "\n[extra]\ny = 1\n"),
     ]);
     let (file, line, key, ..) = refused(read::<Plain<'_>>(&base));
-    assert_eq!(file, beside(&base, "app.local.toml"));
+    assert_eq!(file, "app.local.toml");
     assert_eq!(line, Some(2));
     assert_eq!(key.as_deref(), Some("extra"));
 }
@@ -130,7 +131,7 @@ fn a_missing_name_is_at_the_highest_layer_holding_its_table() {
     ]);
     let got = read::<Hooked<'_>>(&base);
     let (file, line, key, _, said, text) = refused(got);
-    let layer = beside(&base, "app.local.toml");
+    let layer = "app.local.toml";
     assert_eq!(file, layer);
     assert_eq!(line, Some(3));
     assert_eq!(key.as_deref(), Some("hooks"));
@@ -146,10 +147,10 @@ fn a_missing_name_at_the_root_is_about_the_base() {
         ("app.local.toml", "name = \"b\"\n"),
     ]);
     let (file, line, key, element, said, text) = refused(read::<Plain<'_>>(&base));
-    assert_eq!(file, base);
+    assert_eq!(file, "app.toml");
     assert_eq!((line, key, element), (None, None, None));
     assert!(said.contains("port"), "{said}");
-    assert_eq!(text, format!("{base}: {said}"));
+    assert_eq!(text, format!("app.toml: {said}"));
 }
 
 #[derive(Debug, Deserialize)]
@@ -178,7 +179,7 @@ fn a_refusal_inside_an_element_is_at_its_layer_and_its_place() {
         ("app.local.toml", "[[job]]\nname = \"c\"\nnice = 1\n"),
     ]);
     let (file, line, key, element, said, text) = refused(read::<Jobs<'_>>(&base));
-    let layer = beside(&base, "app.local.toml");
+    let layer = "app.local.toml";
     assert_eq!(file, layer);
     assert_eq!(line, Some(3));
     assert_eq!(key.as_deref(), Some("job"));
@@ -219,5 +220,5 @@ fn a_refusal_of_the_reader_comes_back_unchanged() {
     let Read::Reader(line) = read::<Plain<'_>>(&base) else {
         panic!("the reader refuses");
     };
-    assert!(line.starts_with(&format!("{base}:1: ")), "{line}");
+    assert!(line.starts_with(&"app.toml:1: "), "{line}");
 }
