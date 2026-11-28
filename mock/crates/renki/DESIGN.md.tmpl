@@ -72,7 +72,10 @@ key as the file wrote it, decoded, and its list read by `TomlEntry::children`
 and `TomlEntry::string`. The
 registry is written as its two tables of rows, each row a table of its fields
 in a fixed order, every key and string spelled by `renki-manifest`'s
-`write_key` and `write_string`, so what it writes the store reads back.
+`write_key` and `write_string`, so what it writes the store reads back. A
+registry the previous release wrote, through the `toml` crate's serializer, is
+read as it is, rows and all, since a file the reader refuses is taken for an
+empty registry and an upgrade would otherwise drop every row in silence.
 The launcher gives `renki-manifest` its room from its own allocator: it reads
 with a room of a first size and, where `BadRead::Room` names a larger one,
 allocates that and reads once more. That retry is written once, in this crate,
