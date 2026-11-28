@@ -22,11 +22,11 @@ use notko::Maybe;
 use renki_config::Rendered;
 use tomlfuse_parse::{Entry, Holds};
 
-use crate::toml::{Toml, TomlDocument, write_basic, write_segment};
+use crate::toml::{Toml, TomlDocument, write_key, write_string};
 
 fn value(v: Rendered<'_>, into: &mut impl fmt::Write) -> fmt::Result {
     match v {
-        Rendered::Text(t) => write_basic(t, into),
+        Rendered::Text(t) => write_string(t, into),
         Rendered::Raw(t) => into.write_str(t),
     }
 }
@@ -37,7 +37,7 @@ fn dotted(path: &str, into: &mut impl fmt::Write) -> fmt::Result {
         if n > 0 {
             into.write_char('.')?;
         }
-        write_segment(seg, into)?;
+        write_key(seg, into)?;
     }
     Ok(())
 }

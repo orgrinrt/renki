@@ -359,3 +359,36 @@ fn an_entry_lends_its_string_decoded_and_says_the_line_its_key_stands_on() {
     assert!(walk.step().is() && walk.step().is() && walk.step().isnt());
     assert!(handle.entry().parsed().key().is_some());
 }
+
+#[test]
+fn a_key_and_a_string_written_by_the_writer_s_spelling_read_back_as_written() {
+    // Mutation: `write_key` writes a name bare whatever it holds, or
+    // `write_string` leaves a quote or a newline unescaped, and the text no
+    // longer parses or reads back as something else.
+    let mut text = String::new();
+    for (name, value) in [
+        ("plain", "a value"),
+        ("with space", "a \"quoted\" value"),
+        ("ünï", "two\nlines\tand a \\ and \u{7f}"),
+    ] {
+        renki_manifest::write_key(name, &mut text).unwrap();
+        text.push_str(" = ");
+        renki_manifest::write_string(value, &mut text).unwrap();
+        text.push('\n');
+    }
+    let doc = read(Box::leak(text.clone().into_boxed_str()));
+    for (key, value) in [
+        ("plain", "a value"),
+        ("with space", "a \"quoted\" value"),
+        ("ünï", "two\nlines\tand a \\ and \u{7f}"),
+    ] {
+        let Maybe::Is(Literal::Str(got)) = Toml::get(&doc, key) else {
+            panic!("{key} reads as no text in {text}");
+        };
+        assert_eq!(got, value, "{text}");
+    }
+    assert!(
+        text.starts_with("plain = "),
+        "a bare name stays bare: {text}"
+    );
+}

@@ -51,5 +51,14 @@ pub use host::Host;
 pub use manifest::Manifest;
 pub use refusal::{BadRead, Newline};
 pub use room::{Room, Rooms, Shelf};
-pub use toml::{Toml, TomlDocument, TomlItems, TomlKeys, TomlList, Unread};
+pub use toml::{
+    Toml,
+    TomlDocument,
+    TomlItems,
+    TomlKeys,
+    TomlList,
+    Unread,
+    write_key,
+    write_string,
+};
 pub use unix::Unix;
