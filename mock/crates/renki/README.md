@@ -2,7 +2,7 @@
 
 [![Crates.io](https://img.shields.io/crates/v/renki)](https://crates.io/crates/renki) [![docs.rs](https://img.shields.io/docsrs/renki)](https://docs.rs/renki)
 
-> A library for building the launcher half of a two-part command line tool. Repo discovery, the version pin, a shared cache, a backend contract and the handover. Unix only, six dependencies, three of them ours.
+> A library for building the launcher half of a two-part command line tool. Repo discovery, the version pin, a shared cache, a backend contract and the handover. Unix only, seven dependencies, six of them ours.
 
 Tools that come in two halves, an engine that does the work and a launcher that finds the repo, reads the version the repo pins, builds that exact engine once into a shared cache and hands over to it, end up with the same second half every time. `renki` is that half, with everything specific to any one tool taken back out of it. A const `Tool` names the config file, the pin keys, the engine crate and a few other things, and the rest comes with it. Anything that is one tool's and nobody else's goes through a named hook.
 
