@@ -23,11 +23,11 @@ use crate::{BadValue, Declared, Kind, ListRun, Literal, Scope, Store};
 /// borrowed value has none.
 #[derive(Debug, Clone, Copy)]
 pub struct Setting<K: Kind, S: Scope> {
-    // lint:allow(no-bare-static-str) reason: a setting's static key. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a setting's static key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:     &'static str,
-    // lint:allow(no-bare-static-str) reason: a setting's static default. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a setting's static default. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     default: &'static str,
-    // lint:allow(no-bare-static-str) reason: a setting's static doc. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a setting's static doc. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     doc:     &'static str,
     _kind:   PhantomData<K>,
     _scope:  PhantomData<S>,
@@ -38,7 +38,7 @@ impl<K: Kind, S: Scope> Setting<K, S> {
     /// sections in the file and underscores in the environment. `default` is
     /// in the kind's text form. `doc` is one sentence, printed by
     /// `config schema`.
-    // lint:allow(no-bare-static-str) reason: the setting's static key, default and doc. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: the setting's static key, default and doc. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn new(key: &'static str, default: &'static str, doc: &'static str) -> Self {
         Setting {
             key,
@@ -58,7 +58,7 @@ impl<K: Kind, S: Scope> Setting<K, S> {
     }
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) fn check_text<'a, K: Kind, S: Store>(text: &'a str) -> Outcome<(), BadValue<'a>> {
     K::from_text::<S>(text).map(|_| ())
 }
@@ -73,7 +73,7 @@ pub(crate) fn check_run<'a, K: Kind, S: Store>(run: ListRun<'a, S>) -> Outcome<(
     K::from_run::<S>(run).map(|_| ())
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) fn render_text<K: Kind, S: Store>(
     text: &str,
     f: &mut fmt::Formatter<'_>,
@@ -109,14 +109,14 @@ pub(crate) fn render_run<K: Kind, S: Store>(
 
 /// `a`, `a_b`, `a.b_c`: identifiers joined by single dots, each starting with
 /// a letter or an underscore. Becomes `A_B_C` in the environment.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME: port to Str and arvo's Bool.
+// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub const fn key_is_wellformed(key: &str) -> bool {
     let b = key.as_bytes();
     if b.is_empty() {
         return false;
     }
     let mut i = 0;
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     let mut at_start = true;
     while i < b.len() {
         let c = b[i];

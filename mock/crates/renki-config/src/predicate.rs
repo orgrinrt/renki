@@ -20,13 +20,13 @@ use crate::{Layer, Literal, Store, Walk};
 /// One definition under `meta.predicates.<name>`.
 pub enum Predicate<'a, St: Store> {
     /// `env = "<NAME>"`: holds where the variable is truthy.
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Env(&'a str),
     /// `shell = "<command>"`: holds where the command exits 0.
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Shell(&'a str),
     /// `not = "<name>"`: holds where the named predicate does not.
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Not(&'a str),
     /// `all = ["<name>", ...]`, as the store's handle on the list: holds
     /// where every named predicate does.
@@ -180,7 +180,7 @@ impl<'d, St: Store> Predicates<'d, St> {
 
     /// The definition of `name`, `Isnt` where neither layer defines it, or a
     /// refusal of one that is no single definition of a known kind and shape.
-    // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn get<'n>(&self, name: &'n str) -> Outcome<Maybe<Predicate<'d, St>>, BadPredicate<'n>> {
         match definition(&self.base, name) {
             Outcome::Ok(Maybe::Isnt) => {},
@@ -197,7 +197,7 @@ impl<'d, St: Store> Predicates<'d, St> {
 /// no single definition of its shape at its own, a loop at the definition that
 /// reached back, and anything else, a name it does not define among them, at
 /// `name`.
-// lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn stands<'d>(name: &'d str, e: BadPredicate<'d>) -> (&'d str, BadPredicate<'d>) {
     let at = match e {
         BadPredicate::Malformed(own) => own,
@@ -207,7 +207,7 @@ fn stands<'d>(name: &'d str, e: BadPredicate<'d>) -> (&'d str, BadPredicate<'d>)
     (at, e)
 }
 
-// lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn definition<'d, 'n, St: Store>(
     layer: &Layer<'d, St>,
     name: &'n str,
@@ -247,11 +247,11 @@ fn definition<'d, 'n, St: Store>(
 pub trait Answers<'v> {
     /// The value of the variable `name`, where it is set, borrowed for `'v`
     /// whatever the borrow of the answers, so a refusal naming it outlives them.
-    // lint:allow(no-bare-string) reason: a variable's name and the caller's own text. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a variable's name and the caller's own text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn var(&self, name: &str) -> Maybe<&'v str>;
     /// The exit of `sh -c <command>` in the manifest's directory, or `Isnt`
     /// where it did not start or ended with no exit.
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a command and its exit. FIXME: port to Str and arvo.
+    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a command and its exit. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     fn exit(&self, command: &str) -> Maybe<i32>;
 }
 
@@ -259,21 +259,21 @@ pub trait Answers<'v> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadPredicate<'a> {
     /// A name the table does not define.
-    // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Undefined(&'a str),
     /// A name reached again while it is being answered: the name, and the
     /// one that reached back to it.
-    // lint:allow(no-bare-string) reason: predicates' names. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: predicates' names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Loop(&'a str, &'a str),
     /// A variable holding a value that is neither truthy nor falsy: the
     /// variable, then the value.
-    // lint:allow(no-bare-string) reason: a variable's name and value. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a variable's name and value. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Value(&'a str, &'a str),
     /// A command whose exit is neither 0 nor 1, or that gave none.
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a command and its exit. FIXME: port to Str and arvo.
+    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a command and its exit. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     Exit(&'a str, Maybe<i32>),
     /// A definition of no known kind, of the wrong shape, or of two kinds.
-    // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Malformed(&'a str),
 }
 
@@ -331,9 +331,9 @@ impl fmt::Display for BadPredicate<'_> {
 
 /// Whether a variable's value is true, `1`, `true`, `yes` or `on`, or false,
 /// empty, `0`, `false`, `no` or `off`, in any case; `Isnt` for anything else.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and its truth. FIXME: port to Str and arvo's Bool.
+// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and its truth. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub fn truthy(value: &str) -> Maybe<bool> {
-    // lint:allow(no-bare-static-str) reason: the static truthy and falsy words. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: the static truthy and falsy words. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     let is = |words: [&'static str; 4]| words.iter().any(|w| w.eq_ignore_ascii_case(value));
     if is(["1", "true", "yes", "on"]) {
         Maybe::Is(true)
@@ -346,7 +346,7 @@ pub fn truthy(value: &str) -> Maybe<bool> {
 
 /// The names being answered, innermost first, held on the call stack.
 struct Path<'p, 'd> {
-    // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     name: &'d str,
     up:   Maybe<&'p Path<'p, 'd>>,
 }
@@ -356,7 +356,7 @@ struct Path<'p, 'd> {
 /// lists is answered, so a refusal anywhere in it is found whatever the
 /// others answer. The table was checked for a loop when it was read, so
 /// none is met here.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a predicate's name and its truth. FIXME: port to Str and arvo's Bool.
+// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a predicate's name and its truth. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub fn holds<'r, 'd: 'r, St: Store, A: Answers<'r>>(
     name: &'r str,
     table: &Predicates<'d, St>,
@@ -397,7 +397,7 @@ pub fn holds<'r, 'd: 'r, St: Store, A: Answers<'r>>(
 /// `table`, `leaf` answering a variable or a command, every name an `all` or
 /// `any` lists walked in the order written, and a name met again on the path
 /// that reached it refused as a loop, with the name that reached it.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a predicate's name and its truth. FIXME: port to Str and arvo's Bool.
+// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a predicate's name and its truth. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 fn answer<'r, 'd: 'r, St: Store, F: Fn(Predicate<'d, St>) -> Outcome<bool, BadPredicate<'r>>>(
     name: &'r str,
     table: &Predicates<'d, St>,

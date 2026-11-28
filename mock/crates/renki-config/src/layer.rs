@@ -23,19 +23,19 @@ use crate::{Got, Literal, Meta, MetaList, Store};
 /// of `[a-z0-9_-]` and never `base`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LayerName<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's file name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     word: &'a str,
 }
 
 impl<'a> LayerName<'a> {
     /// The word itself.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's file name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: borrowed from the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn word(&self) -> &'a str {
         self.word
     }
 
     /// Whether this is `defaults`, the one layer that sits below the base.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a predicate over the word. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a predicate over the word. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn is_defaults(&self) -> bool {
         same(self.word, DEFAULTS)
     }
@@ -52,7 +52,7 @@ pub enum Part<'a> {
 
 impl Part<'_> {
     /// Whether this part is always read, which the base and `defaults` are.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a predicate over the part. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a predicate over the part. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn always_read(&self) -> bool {
         match self {
             Part::Base => true,
@@ -65,22 +65,22 @@ impl Part<'_> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadLayer<'a> {
     /// A file of the manifest's shape with two words, `name.a.b.ext`.
-    // lint:allow(no-bare-string) reason: the caller's file name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     TwoWords(&'a str),
     /// A file whose word is `base`, which names no layer.
-    // lint:allow(no-bare-string) reason: the caller's file name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     NamedBase(&'a str),
     /// A file whose word is empty or holds a byte outside `[a-z0-9_-]`.
-    // lint:allow(no-bare-string) reason: the caller's file name. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     BadWord(&'a str),
     /// A word the order neither names nor covers with a `*`.
-    // lint:allow(no-bare-string) reason: a layer's word. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a layer's word. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Unordered(&'a str),
     /// An order naming `defaults` or `base`, which stay below every overlay.
-    // lint:allow(no-bare-string) reason: a word of the order. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a word of the order. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     OrderNames(&'a str),
     /// An order naming a word, or `*`, twice.
-    // lint:allow(no-bare-string) reason: a word of the order. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a word of the order. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     OrderTwice(&'a str),
     /// An item of `meta.overlays.order` or `meta.overlays.untracked` that is
     /// no word: the list, and what the item holds.
@@ -89,19 +89,19 @@ pub enum BadLayer<'a> {
     /// that is no string: the list, and what the item holds.
     NotAString(MetaList, Got<'a>),
     /// A key under `meta` that is none of the reader's.
-    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     UnknownMeta(&'a str),
     /// A key under `meta` holding a value of the wrong shape.
-    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     MetaShape(&'a str),
     /// A key only the base and `defaults` may hold, held by an overlay.
-    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     AboveBase(&'a str),
     /// A key no layer that is always read may hold, held by one.
-    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     AlwaysRead(&'a str),
     /// A key `meta.replace` names that the layer does not hold.
-    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME: port to Str.
+    // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     ReplaceNotHeld(&'a str),
 }
 
@@ -153,15 +153,15 @@ impl fmt::Display for BadLayer<'_> {
     }
 }
 
-// lint:allow(no-bare-string, no-bare-static-str) reason: the layer word below the base. FIXME: port to Str.
+// lint:allow(no-bare-string, no-bare-static-str) reason: the layer word below the base. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const DEFAULTS: &str = "defaults";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the word no layer may take. FIXME: port to Str.
+// lint:allow(no-bare-string, no-bare-static-str) reason: the word no layer may take. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const BASE: &str = "base";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the order's word for every word it does not name. FIXME: port to Str.
+// lint:allow(no-bare-string, no-bare-static-str) reason: the order's word for every word it does not name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const STAR: &str = "*";
 
 /// Byte equality, usable in a `const fn`.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME: port to Str and arvo's Bool.
+// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub(crate) const fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len() != b.len() {
@@ -181,7 +181,7 @@ pub(crate) const fn same(a: &str, b: &str) -> bool {
 /// base, a layer, or `Isnt` for a file of another name or extension. A file
 /// of the manifest's shape that cannot be a layer is refused: two words, the
 /// word `base`, or a word outside `[a-z0-9_-]`.
-// lint:allow(no-bare-string) reason: the manifest's name and the caller's file name. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: the manifest's name and the caller's file name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub fn layer_of<'a, St: Store>(
     name: &str,
     file: &'a str,
@@ -219,7 +219,7 @@ pub fn layer_of<'a, St: Store>(
     })))
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn after<'a>(text: &'a str, prefix: &str) -> Maybe<&'a str> {
     match text.strip_prefix(prefix) {
         // lint:allow(no-bare-option) reason: `str::strip_prefix` is core's and answers in `Option`; folded here.
@@ -229,7 +229,7 @@ fn after<'a>(text: &'a str, prefix: &str) -> Maybe<&'a str> {
     }
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME: port to Str.
+// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn before<'a>(text: &'a str, suffix: &str) -> Maybe<&'a str> {
     match text.strip_suffix(suffix) {
         // lint:allow(no-bare-option) reason: `str::strip_suffix` is core's and answers in `Option`; folded here.
@@ -263,7 +263,7 @@ impl<St: Store> fmt::Debug for Order<'_, St> {
     }
 }
 
-// lint:allow(no-bare-string, no-bare-static-str) reason: the default order's static words. FIXME: port to Str.
+// lint:allow(no-bare-string, no-bare-static-str) reason: the default order's static words. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const DEFAULT_WORDS: [&str; 4] = ["*", "local", "secret", "private"];
 
 impl<'a, St: Store> Order<'a, St> {
@@ -325,13 +325,13 @@ impl<'a, St: Store> Order<'a, St> {
     /// and then its word, so sorting by it is the order. A word the list does
     /// not name takes the place of the list's `*`, and where the list has
     /// none it is refused, saying to add it or `*` to `meta.overlays.order`.
-    // lint:allow(no-bare-numeric, arvo-types-only, no-bare-string) reason: a position and the word it sorts by. FIXME: port to arvo and Str.
+    // lint:allow(no-bare-numeric, arvo-types-only, no-bare-string) reason: a position and the word it sorts by. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn rank<'w>(&self, name: LayerName<'w>) -> Outcome<(u32, &'w str), BadLayer<'w>> {
-        // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the list. FIXME: port to arvo.
+        // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the list. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
         let mut star: Maybe<u32> = Maybe::Isnt;
-        // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the list. FIXME: port to arvo.
+        // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the list. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
         let mut at: u32 = 0;
-        // lint:allow(no-bare-string) reason: a word of the order. FIXME: port to Str.
+        // lint:allow(no-bare-string) reason: a word of the order. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
         let mut seen = |word: &str| {
             if word == name.word {
                 return true;
