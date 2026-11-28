@@ -63,8 +63,13 @@ dependencies, and no file is parsed two ways. A text read for a few keys, the
 pin header, a `Cargo.toml` and cargo's configuration, is parsed by the store
 into shelves sized for its length and asked through `Store::get` and
 `Store::keys`; a syntax error is the store's refusal, with its line. A text
-read into a type, the descriptor, cargo's record and the registry, is one
-layer over the parsed text, read by `renki-manifest-serde`'s `from_view`. The
+read into a type, the descriptor and the registry, is one layer over the
+parsed text, read by `renki-manifest-serde`'s `from_view`. Cargo's record of
+what it installed is keyed by names that hold dots, `name 1.0.0 (source)`,
+which a dotted key cannot reach, so it is walked by entries:
+`Toml::entry(doc, "v1")` and `TomlEntry::children`, each child named by its
+key as the file wrote it, decoded, and its list read by `TomlEntry::children`
+and `TomlEntry::string`. The
 registry is written as its two tables of rows, each row a table of its fields
 in a fixed order, every key and string spelled by `renki-manifest`'s
 `write_key` and `write_string`, so what it writes the store reads back.
