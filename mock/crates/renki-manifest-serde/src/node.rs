@@ -7,7 +7,6 @@
 //! the layers, a value from the layer the merge named, a list appended
 //! across them, or an entry of one layer inside an element.
 
-use notko::Maybe;
 use renki_config::{Layer, ListRun, Literal, Stack, Store, Value, Walk, stacked};
 use renki_manifest::{Toml, TomlEntry};
 use serde::de::{self, Visitor};
@@ -18,10 +17,10 @@ use crate::refusal::{At, Raised};
 
 /// Core's answer to a serde call, which serde's `Deserializer` and its
 /// accesses fix in every signature.
-pub(crate) type Answer<'r, T> = core::result::Result<T, Raised<'r>>; // lint:allow(no-bare-result) reason: serde's signature.
+pub(crate) type Answer<'r, T> = Result<T, Raised<'r>>;
 
 /// The next of a walk serde steps, which its accesses fix as core's.
-pub(crate) type Next<'r, T> = Answer<'r, core::option::Option<T>>; // lint:allow(no-bare-option) reason: serde's signature.
+pub(crate) type Next<'r, T> = Answer<'r, Option<T>>;
 
 /// What one place of the view is, as the walk hands it over.
 #[derive(Clone, Copy)]
@@ -29,7 +28,7 @@ pub(crate) enum Node<'r> {
     /// A table merged across the layers, the root where it has no key.
     Table {
         view: Stack<'r, Toml>,
-        key:  Maybe<&'r str>,
+        key:  Option<&'r str>,
         at:   At<'r>,
     },
     /// An entry of one layer: a value the merge named, or a place inside an
@@ -66,55 +65,55 @@ impl<'r> Node<'r> {
         }
     }
 
-    /// The place `key` names under the merged view, or `Isnt` where the
+    /// The place `key` names under the merged view, or `None` where the
     /// merge leaves nothing there.
-    pub(crate) fn of(view: Stack<'r, Toml>, key: &'r str) -> Answer<'r, Maybe<Node<'r>>> {
+    pub(crate) fn of(view: Stack<'r, Toml>, key: &'r str) -> Answer<'r, Option<Node<'r>>> {
         let highest = highest(view, key);
-        let Maybe::Is((layer, entry)) = highest else {
-            return Ok(Maybe::Isnt);
+        let Some((layer, entry)) = highest else {
+            return Ok(None);
         };
         let at = At {
             file:    layer.label(),
-            line:    Maybe::Is(entry.line()),
-            key:     Maybe::Is(key),
-            element: Maybe::Isnt,
+            line:    Some(entry.line()),
+            key:     Some(key),
+            element: None,
         };
         if matches!(entry.parsed().holds(), Holds::Table | Holds::InlineTable) {
             return Ok(if table_holds(view, key) {
-                Maybe::Is(Node::Table {
+                Some(Node::Table {
                     view,
-                    key: Maybe::Is(key),
+                    key: Some(key),
                     at,
                 })
             } else {
-                Maybe::Isnt
+                None
             });
         }
-        match stacked(&view, key) {
-            notko::Outcome::Ok(Maybe::Is((winner, Value::Stored(_)))) => {
-                match Toml::entry(winner.doc(), key) {
-                    Maybe::Is(entry) => {
-                        Ok(Maybe::Is(Node::Entry {
+        match Result::from(stacked(&view, key)).map(|m| m.map_or(None, Some)) {
+            Ok(Some((winner, Value::Stored(_)))) => {
+                match Toml::entry(winner.doc(), key).map_or(None, Some) {
+                    Some(entry) => {
+                        Ok(Some(Node::Entry {
                             entry,
                             at: At {
                                 file: winner.label(),
-                                line: Maybe::Is(entry.line()),
+                                line: Some(entry.line()),
                                 ..at
                             },
                         }))
                     },
-                    Maybe::Isnt => Ok(Maybe::Isnt),
+                    None => Ok(None),
                 }
             },
-            notko::Outcome::Ok(Maybe::Is((_, Value::Run(run)))) => {
-                Ok(Maybe::Is(Node::Run {
+            Ok(Some((_, Value::Run(run)))) => {
+                Ok(Some(Node::Run {
                     view,
                     run,
                     key,
                     at,
                 }))
             },
-            _ => Ok(Maybe::Isnt),
+            _ => Ok(None),
         }
     }
 }
@@ -123,13 +122,13 @@ impl<'r> Node<'r> {
 pub(crate) fn highest<'r>(
     view: Stack<'r, Toml>,
     key: &str,
-) -> Maybe<(&'r Layer<'r, Toml>, TomlEntry<'r>)> {
-    let mut found = Maybe::Isnt;
+) -> Option<(&'r Layer<'r, Toml>, TomlEntry<'r>)> {
+    let mut found = None;
     for slot in view.layers() {
-        if let Maybe::Is(layer) = slot
-            && let Maybe::Is(entry) = Toml::entry(layer.doc(), key)
+        if let Some(layer) = slot.as_ref().map_or(None, Some)
+            && let Some(entry) = Toml::entry(layer.doc(), key).map_or(None, Some)
         {
-            found = Maybe::Is((layer, entry));
+            found = Some((layer, entry));
         }
     }
     found
@@ -140,11 +139,11 @@ pub(crate) fn highest<'r>(
 fn table_holds(view: Stack<'_, Toml>, key: &str) -> bool {
     let mut under = false;
     for slot in view.layers() {
-        let Maybe::Is(layer) = slot else {
+        let Some(layer) = slot.as_ref().map_or(None, Some) else {
             continue;
         };
         let mut keys = Toml::keys(layer.doc());
-        while let Maybe::Is(k) = keys.step() {
+        while let Some(k) = keys.step().map_or(None, Some) {
             let Some(rest) = k.strip_prefix(key) else {
                 continue;
             };
@@ -152,7 +151,10 @@ fn table_holds(view: Stack<'_, Toml>, key: &str) -> bool {
                 continue;
             }
             under = true;
-            if matches!(stacked(&view, k), notko::Outcome::Ok(Maybe::Is(_))) {
+            if matches!(
+                Result::from(stacked(&view, k)).map(|m| m.map_or(None, Some)),
+                Ok(Some(_))
+            ) {
                 return true;
             }
         }
@@ -166,16 +168,16 @@ pub(crate) fn layer_of<'r>(
     view: Stack<'r, Toml>,
     key: &str,
     list: renki_manifest::TomlList<'r>,
-) -> Maybe<&'r Layer<'r, Toml>> {
+) -> Option<&'r Layer<'r, Toml>> {
     for slot in view.layers() {
-        if let Maybe::Is(layer) = slot
-            && let Maybe::Is(Literal::List(mine)) = Toml::get(layer.doc(), key)
+        if let Some(layer) = slot.as_ref().map_or(None, Some)
+            && let Some(Literal::List(mine)) = Toml::get(layer.doc(), key).map_or(None, Some)
             && mine == list
         {
-            return Maybe::Is(layer);
+            return Some(layer);
         }
     }
-    Maybe::Isnt
+    None
 }
 
 impl<'de> de::Deserializer<'de> for Node<'de> {
@@ -235,7 +237,7 @@ impl<'de> de::Deserializer<'de> for Node<'de> {
 
 /// A value of one entry handed to `visitor` as serde has its kind.
 fn scalar<'r, V: Visitor<'r>>(entry: TomlEntry<'r>, visitor: V) -> Answer<'r, V::Value> {
-    if let Maybe::Is(s) = entry.string() {
+    if let Some(s) = entry.string().map_or(None, Some) {
         return visitor.visit_borrowed_str(s);
     }
     let parsed = entry.parsed();

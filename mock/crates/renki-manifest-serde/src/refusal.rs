@@ -8,7 +8,6 @@
 
 use core::fmt::{self, Write};
 
-use notko::Maybe;
 use renki_manifest::BadRead;
 
 /// How many bytes of serde's words a refusal keeps.
@@ -79,9 +78,9 @@ impl fmt::Debug for Said {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct At<'r> {
     pub(crate) file:    &'r str,
-    pub(crate) line:    Maybe<usize>,
-    pub(crate) key:     Maybe<&'r str>,
-    pub(crate) element: Maybe<usize>,
+    pub(crate) line:    Option<usize>,
+    pub(crate) key:     Option<&'r str>,
+    pub(crate) element: Option<usize>,
 }
 
 /// A manifest the type refused: where, and what serde said.
@@ -104,19 +103,19 @@ impl<'r> BadSchema<'r> {
         self.at.file
     }
 
-    /// The line its key stands on, from 1; `Isnt` for a refusal of the root.
-    pub const fn line(&self) -> Maybe<usize> {
+    /// The line its key stands on, from 1; `None` for a refusal of the root.
+    pub const fn line(&self) -> Option<usize> {
         self.at.line
     }
 
-    /// The dotted key the merge answered; `Isnt` for a refusal of the root.
-    pub const fn key(&self) -> Maybe<&'r str> {
+    /// The dotted key the merge answered; `None` for a refusal of the root.
+    pub const fn key(&self) -> Option<&'r str> {
         self.at.key
     }
 
     /// The element's place in the appended list, where the refusal is inside
     /// one.
-    pub const fn element(&self) -> Maybe<usize> {
+    pub const fn element(&self) -> Option<usize> {
         self.at.element
     }
 
@@ -129,13 +128,13 @@ impl<'r> BadSchema<'r> {
 impl fmt::Display for BadSchema<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.at.file)?;
-        if let Maybe::Is(line) = self.at.line {
+        if let Some(line) = self.at.line {
             write!(f, ":{line}")?;
         }
         f.write_str(": ")?;
-        if let Maybe::Is(key) = self.at.key {
+        if let Some(key) = self.at.key {
             f.write_str(key)?;
-            if let Maybe::Is(n) = self.at.element {
+            if let Some(n) = self.at.element {
                 write!(f, "[{n}]")?;
             }
             f.write_str(": ")?;
@@ -168,7 +167,7 @@ impl fmt::Display for BadManifest<'_> {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Raised<'r> {
     pub(crate) said: Said,
-    pub(crate) at:   Maybe<At<'r>>,
+    pub(crate) at:   Option<At<'r>>,
 }
 
 impl<'r> Raised<'r> {
@@ -176,11 +175,11 @@ impl<'r> Raised<'r> {
     /// nearer.
     pub(crate) fn at(self, at: At<'r>) -> Self {
         match self.at {
-            Maybe::Is(_) => self,
-            Maybe::Isnt => {
+            Some(_) => self,
+            None => {
                 Raised {
                     said: self.said,
-                    at:   Maybe::Is(at),
+                    at:   Some(at),
                 }
             },
         }
@@ -201,7 +200,7 @@ impl serde::de::Error for Raised<'_> {
         let _ = write!(said, "{msg}");
         Raised {
             said,
-            at: Maybe::Isnt,
+            at: None,
         }
     }
 }

@@ -11,11 +11,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use notko::{Maybe, Outcome};
-use renki_manifest::{Room, Toml};
+use renki_manifest::{Room, Rooms};
 use renki_manifest_serde::{BadManifest, read as read_manifest};
 use serde::Deserialize;
-use tomlfuse_parse::Node;
 
 /// The files of a manifest written under a directory named for `tag`; the
 /// base's path, `app.toml` in it.
@@ -50,30 +48,26 @@ pub enum Read<T> {
 
 /// A room of plenty, lent for the rest of the test.
 pub fn room() -> Room<'static> {
-    let text: &'static mut [u8] = Box::leak(vec![0u8; 16 * 1024].into_boxed_slice());
-    let spelling: &'static mut [u8] = Box::leak(vec![0u8; 16 * 1024].into_boxed_slice());
-    let nodes: &'static mut [Node] = Box::leak(vec![Node::EMPTY; 1024].into_boxed_slice());
-    let path: &'static mut [u8] = Box::leak(vec![0u8; 16 * 1024].into_boxed_slice());
-    let slots: &'static mut [Maybe<renki_config::Layer<'static, Toml>>] =
-        Box::leak(vec![Maybe::Isnt; 16].into_boxed_slice());
-    Room::new(text, spelling, nodes, path, slots)
+    let rooms: &'static mut Rooms<'static, { 16 * 1024 }, 1024, { 16 * 1024 }, 16> =
+        Box::leak(Box::new(Rooms::new()));
+    rooms.room()
 }
 
 /// The manifest at `base` read into `T`.
 pub fn read<T: Deserialize<'static>>(base: &str) -> Read<T> {
     let room: &'static mut Room<'static> = Box::leak(Box::new(room()));
     match read_manifest::<T>(base, room) {
-        Outcome::Ok(t) => Read::Ok(t),
-        Outcome::Err(BadManifest::Schema(e)) => {
+        Ok(t) => Read::Ok(t),
+        Err(BadManifest::Schema(e)) => {
             Read::Schema {
                 file:    e.file().to_owned(),
-                line:    Option::from(e.line()),
-                key:     Option::from(e.key()).map(str::to_owned),
-                element: Option::from(e.element()),
+                line:    e.line(),
+                key:     e.key().map(str::to_owned),
+                element: e.element(),
                 said:    e.said().to_owned(),
                 text:    e.to_string(),
             }
         },
-        Outcome::Err(BadManifest::Read(e)) => Read::Reader(e.to_string()),
+        Err(BadManifest::Read(e)) => Read::Reader(e.to_string()),
     }
 }
