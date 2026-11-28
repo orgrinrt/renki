@@ -319,3 +319,38 @@ fn what_set_writes_parses_back_to_what_was_set() {
     }
     assert_eq!(n, 2);
 }
+
+#[test]
+fn an_entry_lends_its_string_decoded_and_says_the_line_its_key_stands_on() {
+    // Mutation: an escaped string is lent as its source, or the line is the value's.
+    let doc: &'static TomlDocument<'static> = Box::leak(Box::new(read(
+        "# a comment\nplain = \"ab\"\nescaped = \"a\\tb\"\n\n[t]\nlist = [\"x\\ny\", 2]\n",
+    )));
+    let Maybe::Is(plain) = Toml::entry(doc, "plain") else {
+        panic!("plain is held");
+    };
+    assert_eq!(plain.string(), Maybe::Is("ab"));
+    assert_eq!(plain.line(), 2);
+    let Maybe::Is(escaped) = Toml::entry(doc, "escaped") else {
+        panic!("escaped is held");
+    };
+    assert_eq!(escaped.string(), Maybe::Is("a\tb"));
+    assert_eq!(escaped.line(), 3);
+    let Maybe::Is(t) = Toml::entry(doc, "t") else {
+        panic!("t is held");
+    };
+    assert_eq!(t.line(), 5);
+    let Maybe::Is(list) = t.child("list") else {
+        panic!("t.list is held");
+    };
+    assert_eq!(list.line(), 6);
+    let items: Vec<_> = list.children().map(|e| e.string()).collect();
+    assert_eq!(items, [Maybe::Is("x\ny"), Maybe::Isnt]);
+    // a list's handle gives the same entry
+    let Maybe::Is(Literal::List(handle)) = Toml::get(doc, "t.list") else {
+        panic!("t.list is a list");
+    };
+    assert_eq!(handle.entry().line(), 6);
+    assert_eq!(handle.entry().children().count(), 2);
+    assert!(handle.entry().parsed().key().is_some());
+}
