@@ -275,8 +275,8 @@ pub struct Said<'a> {
     pub exits: &'a [(&'a str, i32)],
 }
 
-impl Answers for Said<'_> {
-    fn var<'s>(&'s self, name: &str) -> Maybe<&'s str> {
+impl<'a> Answers<'a> for Said<'a> {
+    fn var(&self, name: &str) -> Maybe<&'a str> {
         match self.vars.iter().find(|(k, _)| *k == name) {
             Some((_, v)) => Maybe::Is(v),
             None => Maybe::Isnt,
