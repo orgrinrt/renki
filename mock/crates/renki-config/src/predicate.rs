@@ -78,8 +78,8 @@ impl<St: Store> fmt::Debug for Predicate<'_, St> {
 /// decides. A name the base defines is the base's whole definition, as a
 /// higher layer's value goes over a lower's.
 pub struct Predicates<'d, St: Store> {
-    base:     &'d Layer<'d, St>,
-    defaults: Maybe<&'d Layer<'d, St>>,
+    base:     Layer<'d, St>,
+    defaults: Maybe<Layer<'d, St>>,
 }
 
 impl<St: Store> Clone for Predicates<'_, St> {
@@ -103,8 +103,8 @@ impl<'d, St: Store> Predicates<'d, St> {
     /// naming what the table does not define, is refused here, with the name
     /// of the definition the refusal stands at (`stands`).
     pub fn read(
-        base: &'d Layer<'d, St>,
-        defaults: Maybe<&'d Layer<'d, St>>,
+        base: Layer<'d, St>,
+        defaults: Maybe<Layer<'d, St>>,
     ) -> Outcome<Self, (&'d str, BadPredicate<'d>)> {
         let table = Predicates {
             base,
@@ -182,12 +182,12 @@ impl<'d, St: Store> Predicates<'d, St> {
     /// refusal of one that is no single definition of a known kind and shape.
     // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
     pub fn get<'n>(&self, name: &'n str) -> Outcome<Maybe<Predicate<'d, St>>, BadPredicate<'n>> {
-        match definition(self.base, name) {
+        match definition(&self.base, name) {
             Outcome::Ok(Maybe::Isnt) => {},
             other => return other,
         }
         match self.defaults {
-            Maybe::Is(d) => definition(d, name),
+            Maybe::Is(d) => definition(&d, name),
             Maybe::Isnt => Outcome::Ok(Maybe::Isnt),
         }
     }
@@ -209,7 +209,7 @@ fn stands<'d>(name: &'d str, e: BadPredicate<'d>) -> (&'d str, BadPredicate<'d>)
 
 // lint:allow(no-bare-string) reason: a predicate's name. FIXME: port to Str.
 fn definition<'d, 'n, St: Store>(
-    layer: &'d Layer<'d, St>,
+    layer: &Layer<'d, St>,
     name: &'n str,
 ) -> Outcome<Maybe<Predicate<'d, St>>, BadPredicate<'n>> {
     let mut found = Maybe::Isnt;
