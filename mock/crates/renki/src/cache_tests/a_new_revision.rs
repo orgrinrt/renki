@@ -442,11 +442,13 @@ fn the_path_units_of_an_install_are_read_by_id_name_directory_and_freshness() {
     );
     assert_eq!(crate::extension::path_units(&messages), vec![
         PathUnit {
+            id:    word.to_owned(),
             name:  "word".to_owned(),
             dir:   PathBuf::from("/h/git/checkouts/r-1/abc/word"),
             fresh: true,
         },
         PathUnit {
+            id:    api.to_owned(),
             name:  "homma-api".to_owned(),
             dir:   PathBuf::from("/h/git/checkouts/r-1/abc/crates/x"),
             fresh: false,
