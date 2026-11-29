@@ -194,8 +194,10 @@ and its dotted key, the higher layer's key where one shape meets another and
 `meta.unset` where an unset names what no lower layer holds, so a reader writes
 it at that line; `stacked` refuses the same way. `Stack::layers` gives the
 slice back.
-`stacked` answers a dotted key over a checked stack by `meet`: the highest
-layer holding a scalar wins; for a list it answers `ListRun<'a, St>`, the run
+`stacked` answers a dotted key over a checked stack by `meet` with a
+`Holding<'a, St>`, the highest layer holding the key and the value it holds,
+or with nothing: the highest layer holding a scalar wins; for a list the value
+is a `ListRun<'a, St>`, the run
 of each holding layer's list from the lowest that the highest `replace` and
 `unset` leave, which the kind walks layer by layer through the store's
 `items`, so an appended list is neither copied nor allocated. `stacked` is
