@@ -150,7 +150,7 @@ const fn entry_node<'r>(entry: TomlEntry<'r>, at: At<'r>, line: usize) -> Node<'
     Node::Entry {
         entry,
         at: At {
-            line: Some(line),
+            line: Some(place(line)),
             ..at
         },
     }
@@ -224,9 +224,9 @@ impl<'r> de::SeqAccess<'r> for Items<'r> {
             {
                 let at = At {
                     file,
-                    line: Some(entry.line()),
+                    line: Some(place(entry.line())),
                     key: Some(self.key),
-                    element: Some(self.place),
+                    element: Some(place(self.place)),
                 };
                 self.place += 1;
                 let node = Node::Entry {

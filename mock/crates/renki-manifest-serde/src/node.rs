@@ -74,7 +74,7 @@ impl<'r> Node<'r> {
         };
         let at = At {
             file:    layer.label(),
-            line:    Some(entry.line()),
+            line:    Some(place(entry.line())),
             key:     Some(key),
             element: None,
         };
@@ -97,7 +97,7 @@ impl<'r> Node<'r> {
                             entry,
                             at: At {
                                 file: winner.label(),
-                                line: Some(entry.line()),
+                                line: Some(place(entry.line())),
                                 ..at
                             },
                         }))
