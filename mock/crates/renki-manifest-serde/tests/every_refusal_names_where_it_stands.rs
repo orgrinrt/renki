@@ -246,5 +246,5 @@ fn a_refusal_of_the_reader_comes_back_unchanged() {
     let Read::Reader(line) = read::<Plain<'_>>(&base) else {
         panic!("the reader refuses");
     };
-    assert!(line.starts_with(&"app.toml:1: "), "{line}");
+    assert!(line.starts_with("app.toml:1: "), "{line}");
 }

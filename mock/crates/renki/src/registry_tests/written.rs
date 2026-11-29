@@ -13,8 +13,10 @@ fn every_field_written_reads_back_as_written_whatever_its_text_holds() {
     // key, or spells a string without escaping its quote, backslash or newline;
     // the load then drops the row or the whole file, and a field reads back as
     // something else.
-    let mut r = Registry::default();
-    r.last_gc = 7;
+    let mut r = Registry {
+        last_gc: 7,
+        ..Registry::default()
+    };
     r.record(&Recording {
         root:       "/home/ö/.work trees/a \"b\"\\c",
         root_exact: false,

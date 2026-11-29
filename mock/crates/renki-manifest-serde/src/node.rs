@@ -13,7 +13,7 @@ use serde::de::{self, Visitor};
 use tomlfuse_parse::{Holds, Scalar};
 
 use crate::access::{Elements, Fields, Items, Names, Variant};
-use crate::refusal::{At, Raised};
+use crate::refusal::{At, Raised, place};
 
 /// Core's answer to a serde call, which serde's `Deserializer` and its
 /// accesses fix in every signature.
@@ -74,7 +74,7 @@ impl<'r> Node<'r> {
         };
         let at = At {
             file:    layer.label(),
-            line:    Some(entry.line()),
+            line:    Some(place(entry.line())),
             key:     Some(key),
             element: None,
         };
@@ -97,7 +97,7 @@ impl<'r> Node<'r> {
                             entry,
                             at: At {
                                 file: winner.label(),
-                                line: Some(entry.line()),
+                                line: Some(place(entry.line())),
                                 ..at
                             },
                         }))

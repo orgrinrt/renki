@@ -10,8 +10,14 @@ use core::fmt::{self, Write};
 
 use renki_manifest::BadRead;
 
-/// How many bytes of serde's words a refusal keeps.
-pub const SAID: usize = 160;
+/// How many bytes of serde's words a refusal keeps: at most 255, as `Said`
+/// counts them in a byte, and few enough that a refusal stays under 128 bytes.
+pub const SAID: usize = 64;
+
+const _: () = assert!(
+    SAID <= u8::MAX as usize,
+    "`Said` counts its bytes in a `u8`"
+);
 
 /// What a refusal ends in where serde's words were cut.
 const CUT: [u8; 3] = *b"...";
@@ -21,10 +27,10 @@ const CUT: [u8; 3] = *b"...";
 #[derive(Clone, Copy)]
 pub(crate) struct Said {
     bytes: [u8; SAID],
-    len:   usize,
+    len:   u8,
     /// Where the words would be cut, the end of the last character that
     /// leaves room for the cut's mark.
-    mark:  usize,
+    mark:  u8,
     cut:   bool,
 }
 
@@ -39,30 +45,34 @@ impl Said {
     }
 
     pub(crate) fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[.. self.len]).unwrap_or_default()
+        core::str::from_utf8(&self.bytes[.. usize::from(self.len)]).unwrap_or_default()
     }
 }
 
 impl fmt::Write for Said {
     fn write_str(&mut self, s: &str) -> fmt::Result {
+        // Counted in `usize` here and kept in a byte, which `SAID` fits by the
+        // assertion beside it, so neither narrowing below can lose a bit.
+        let mut len = usize::from(self.len);
         for c in s.chars() {
             if self.cut {
-                return Ok(());
+                break;
             }
             let n = c.len_utf8();
-            if self.len + n > SAID {
-                self.len = self.mark;
-                self.bytes[self.len .. self.len + CUT.len()].copy_from_slice(&CUT);
-                self.len += CUT.len();
+            if len + n > SAID {
+                len = usize::from(self.mark);
+                self.bytes[len .. len + CUT.len()].copy_from_slice(&CUT);
+                len += CUT.len();
                 self.cut = true;
-                return Ok(());
+                break;
             }
-            c.encode_utf8(&mut self.bytes[self.len .. self.len + n]);
-            self.len += n;
-            if self.len + CUT.len() <= SAID {
-                self.mark = self.len;
+            c.encode_utf8(&mut self.bytes[len .. len + n]);
+            len += n;
+            if len + CUT.len() <= SAID {
+                self.mark = len as u8;
             }
         }
+        self.len = len as u8;
         Ok(())
     }
 }
@@ -78,9 +88,16 @@ impl fmt::Debug for Said {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct At<'r> {
     pub(crate) file:    &'r str,
-    pub(crate) line:    Option<usize>,
+    pub(crate) line:    Option<u32>,
     pub(crate) key:     Option<&'r str>,
-    pub(crate) element: Option<usize>,
+    pub(crate) element: Option<u32>,
+}
+
+/// A line or an element's place as `At` holds it, in 32 bits so a refusal
+/// stays under 128 bytes. No room holds four billion lines; past that it
+/// saturates.
+pub(crate) const fn place(n: usize) -> u32 {
+    if n > u32::MAX as usize { u32::MAX } else { n as u32 }
 }
 
 /// A manifest the type refused: where, and what serde said.
@@ -105,7 +122,10 @@ impl<'r> BadSchema<'r> {
 
     /// The line its key stands on, from 1; `None` for a refusal of the root.
     pub const fn line(&self) -> Option<usize> {
-        self.at.line
+        match self.at.line {
+            Some(n) => Some(n as usize),
+            None => None,
+        }
     }
 
     /// The dotted key the merge answered; `None` for a refusal of the root.
@@ -116,7 +136,10 @@ impl<'r> BadSchema<'r> {
     /// The element's place in the appended list, where the refusal is inside
     /// one.
     pub const fn element(&self) -> Option<usize> {
-        self.at.element
+        match self.at.element {
+            Some(n) => Some(n as usize),
+            None => None,
+        }
     }
 
     /// What serde said, the type's own words.
