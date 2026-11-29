@@ -16,7 +16,7 @@ The deserialiser is the sibling crate `renki-manifest-serde`, which reads the me
 
 ```toml
 [dependencies]
-renki-manifest = "0.0.1"
+renki-manifest = "0.0.1-rc.1"
 notko = { version = "0.0.1", default-features = false }
 ```
 
