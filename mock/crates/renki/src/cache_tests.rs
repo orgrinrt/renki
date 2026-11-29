@@ -640,3 +640,7 @@ mod under_a_build_script;
 // A revision installed from git over a build directory another revision compiled in.
 #[path = "cache_tests/a_new_revision.rs"]
 mod a_new_revision;
+
+// The same over repositories of other shapes, and over a clean that fails.
+#[path = "cache_tests/a_new_revision_shapes.rs"]
+mod a_new_revision_shapes;

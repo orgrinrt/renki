@@ -1,0 +1,215 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! A moved pin over repositories of other shapes than one `[workspace]` of two path packages,
+//! and over a clean that fails. The fixtures and the install are `a_new_revision`'s.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::a_new_revision::{
+    ENGINE_MAIN,
+    LOCK,
+    Layout,
+    StandIn,
+    calls_log,
+    commit_word,
+    fixture_repo,
+    git,
+    install,
+    install_with,
+    key,
+    pinned_channel,
+    unlocked_repo,
+    write,
+};
+use crate::retry::BuildError;
+
+/// A repository with no `[workspace]`: the root package `engine`, on a path `word` under it.
+fn root_package_repo(at: &Path) -> PathBuf {
+    let repo = at.join("origin");
+    write(
+        &repo.join("Cargo.toml"),
+        "[package]\nname = \"engine\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+         [dependencies]\nword = { path = \"word\" }\n",
+    );
+    write(&repo.join("src/main.rs"), ENGINE_MAIN);
+    write(
+        &repo.join("word/Cargo.toml"),
+        "[package]\nname = \"word\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    write(&repo.join("word/src/lib.rs"), "");
+    write(&repo.join("Cargo.lock"), LOCK);
+    git(&repo, &["init", "-q"]);
+    repo
+}
+
+/// [`fixture_repo`] whose `engine` also depends on another package named `word`, from git, so two
+/// packages of that name are in the resolve. Its lockfile is generated, the git source's path
+/// being the test's own.
+fn shared_name_repo(at: &Path) -> PathBuf {
+    let dep = at.join("dep");
+    write(
+        &dep.join("Cargo.toml"),
+        "[package]\nname = \"word\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    write(
+        &dep.join("src/lib.rs"),
+        "pub const OTHER: &str = \"dep\";\n",
+    );
+    git(&dep, &["init", "-q"]);
+    git(&dep, &["add", "-A", "."]);
+    git(&dep, &["commit", "-q", "-m", "dep"]);
+    let repo = unlocked_repo(at);
+    write(
+        &repo.join("engine/Cargo.toml"),
+        &format!(
+            "[package]\nname = \"engine\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\nword = {{ path = \"../word\" }}\n\
+             other = {{ package = \"word\", git = \"file://{}\" }}\n",
+            dep.display()
+        ),
+    );
+    write(
+        &repo.join("engine/src/main.rs"),
+        &ENGINE_MAIN.replace("fn main() {\n", "fn main() {\n    let _ = other::OTHER;\n"),
+    );
+    let out = Command::new("cargo")
+        .arg("generate-lockfile")
+        .env("CARGO_HOME", at.join("home"))
+        .env("RUSTUP_TOOLCHAIN", pinned_channel())
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "generate-lockfile: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    repo
+}
+
+#[test]
+fn a_moved_pin_of_a_root_package_with_a_path_dependency_runs_its_own_sources() {
+    // Mutation: a clean against the first path unit's manifest, the leaf's, matches no `engine`
+    // and the build is refused as stale.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = root_package_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(
+        install_with(
+            tmp.path(),
+            &repo,
+            &two,
+            &build,
+            Layout::Older,
+            StandIn::None
+        ),
+        Ok("two".to_owned())
+    );
+}
+
+#[test]
+fn a_moved_pin_whose_path_package_shares_a_name_runs_its_own_sources() {
+    // Mutation: a spec cargo reads as ambiguous between the path `word` and the git one, or as
+    // matching neither, refuses the build. Cargo 1.97 to 1.100 match a clean's spec by name, so
+    // bare names and ids both pass here.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = shared_name_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(
+        install_with(
+            tmp.path(),
+            &repo,
+            &two,
+            &build,
+            Layout::Older,
+            StandIn::None
+        ),
+        Ok("two".to_owned())
+    );
+}
+
+#[test]
+fn a_clean_that_fails_is_the_error_and_no_second_install_runs() {
+    // Mutation: discarding the clean's exit status runs the install again and refuses it as
+    // stale units, with advice that does not mend it.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+    let arm = |rev: &str| {
+        install_with(
+            tmp.path(),
+            &repo,
+            rev,
+            &build,
+            Layout::Older,
+            StandIn::CleanFails,
+        )
+    };
+
+    assert_eq!(arm(&one).unwrap(), "one");
+    let _ = std::fs::remove_file(calls_log(tmp.path()));
+    let refused = arm(&two).expect_err("a build whose clean failed was reported built");
+    let BuildError::NotStarted(message) = &refused else {
+        panic!("the refusal blames the revision: {refused:?}");
+    };
+    assert!(
+        message.contains("clean") && message.contains("clean refused on purpose"),
+        "the refusal does not say the clean failed, with what it said: {message}"
+    );
+    let calls = std::fs::read_to_string(calls_log(tmp.path())).unwrap();
+    let after_clean = calls
+        .lines()
+        .skip_while(|c| *c != "clean")
+        .skip(1)
+        .collect::<Vec<_>>();
+    assert!(
+        calls.lines().any(|c| c == "clean") && !after_clean.contains(&"install"),
+        "the install ran again after the clean failed: {calls:?}"
+    );
+    let bin = key(tmp.path(), &two).join("bin/engine");
+    assert!(
+        !bin.exists(),
+        "the binary of the install whose units were not forgotten stayed: {}",
+        bin.display()
+    );
+}
+
+#[test]
+fn a_moved_pin_of_a_source_with_no_lockfile_leaves_none_in_its_checkout() {
+    // Mutation: a clean under `--offline` alone writes `Cargo.lock` into the checkout, where a
+    // later install of that revision reads it as the source's own.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = unlocked_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(install(tmp.path(), &repo, &two, &build), "two");
+    let checkouts = tmp.path().join("home/git/checkouts");
+    let written: Vec<PathBuf> = std::fs::read_dir(&checkouts)
+        .unwrap()
+        .flatten()
+        .flat_map(|repo| std::fs::read_dir(repo.path()).unwrap().flatten())
+        .map(|rev| rev.path().join("Cargo.lock"))
+        .filter(|lock| lock.exists())
+        .collect();
+    assert!(
+        written.is_empty(),
+        "a lockfile was written into the checkout: {written:?}"
+    );
+}

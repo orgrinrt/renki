@@ -1,0 +1,26 @@
+toolchain nightly-2026-05-28+new-layout: cargo 1.98.0-nightly (fbb61be30 2026-05-26)
+   with RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_BUILD_DIR_NEW_LAYOUT=true
+== 1. the build directory after `cargo build --release`, directories, hashes masked
+   release
+   release/build
+   release/build/probe-a
+   release/build/probe-a/<h>
+   release/build/probe-a/<h>/fingerprint
+   release/build/probe-a/<h>/out
+   release/build/probe-b
+   release/build/probe-b/<h>
+   release/build/probe-b/<h>/fingerprint
+   release/build/probe-b/<h>/out
+   release/incremental
+== 2. revision one, then two, by --git over one build directory
+   one: prints "one", units [probe-b fresh=false, probe-a fresh=false]
+   two: prints "one", units [probe-b fresh=true, probe-a fresh=true]
+== 3. the old guard: release/.fingerprint/<name>-<hash> removed, two again
+   removed 0 fingerprint directories
+   two: prints "one", units [probe-b fresh=true, probe-a fresh=true]
+== 4. `cargo clean -p probe-a -p probe-b --release` in revision two's checkout, two again
+   directories in the build directory: 11 before, 3 after
+   release
+   release/build
+   release/incremental
+   two: prints "two", units [probe-b fresh=false, probe-a fresh=false]
