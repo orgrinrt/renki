@@ -1,0 +1,29 @@
+[package]
+name = "renki-manifest-serde"
+version = "0.0.1"
+edition = "2024"
+publish = true
+description = "A layered manifest read straight into a tool's own type through serde, borrowing from memory the caller gives. no_std, no alloc, unix."
+license = "MPL-2.0"
+homepage = "https://github.com/orgrinrt/renki"
+repository = "https://github.com/orgrinrt/renki"
+readme = "README.md"
+# The same floor as `renki`, for the same reason: the let-chains.
+rust-version = "1.88"
+categories = ["no-std", "config", "encoding"]
+keywords = ["config", "manifest", "serde", "toml", "layers"]
+include = ["src/**/*.rs", "tests/**/*.rs", "README.md", "LICENSE"]
+
+[dependencies]
+renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
+serde = { version = "1", default-features = false }
+# The parser's entry, which `renki-manifest`'s `TomlEntry` hands over.
+tomlfuse-parse = { version = "0.0.1-rc.1", git = "https://github.com/orgrinrt/tomlfuse", rev = "cefd5bddd5489c243e25bd4e89fd07a338f385dd" }
+
+[dev-dependencies]
+notko = { version = "0.0.1", default-features = false }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
+renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
+tomlfuse-parse = { version = "0.0.1-rc.1", git = "https://github.com/orgrinrt/tomlfuse", rev = "cefd5bddd5489c243e25bd4e89fd07a338f385dd" }

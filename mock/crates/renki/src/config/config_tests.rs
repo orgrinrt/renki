@@ -26,7 +26,7 @@ use crate::tool::Tool;
 
 choices!(Theme = "dark" | "light");
 
-const SETTINGS: &[Declared<Toml>] = &[
+const SETTINGS: &[Declared<'static, Toml>] = &[
     Setting::<Choice<Theme>, User>::new("theme", "dark", "Which look the pages use.").row(),
     Setting::<Int, Either>::new("server.port", "8787", "The port.").row(),
     Setting::<Bool, Repo>::new("strict", "false", "Whether the gate refuses on warnings.").row(),
@@ -277,3 +277,21 @@ fn the_users_file_sits_under_the_config_root_by_the_tools_own_name() {
     let file = user_file(&T).unwrap();
     assert!(file.ends_with("tns/t.toml"), "{}", file.display());
 }
+
+#[test]
+fn a_file_whose_stack_does_not_merge_is_refused_naming_the_file() {
+    let (c, _) = cli(&[], &[]);
+    let e = resolve_all(&T, &c, &texts(Some("meta.unset = [\"skip\"]\n"), None)).unwrap_err();
+    assert!(
+        e.contains("your file") && e.contains("meta.unset names skip"),
+        "{e}"
+    );
+    let e = resolve_all(&T, &c, &texts(None, Some("meta.unset = [\"strict\"]\n"))).unwrap_err();
+    assert!(e.contains("the repository's file"), "{e}");
+    // the control: the same files with nothing unset resolve
+    assert!(resolve_all(&T, &c, &texts(Some("skip = []\n"), Some("strict = true\n"))).is_ok());
+}
+
+// `config set` where the key is not on a plain line of its own.
+#[path = "config_writer_tests.rs"]
+mod writer;

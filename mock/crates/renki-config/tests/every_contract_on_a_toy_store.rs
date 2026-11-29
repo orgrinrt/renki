@@ -9,8 +9,18 @@
 //! the point: a store is the contract and nothing more, and the resolver,
 //! the kinds and the rows run over this one exactly as over TOML.
 
-use core::fmt;
+#[path = "common/cli.rs"]
+mod cli;
+mod common;
+#[path = "common/layer.rs"]
+mod layer;
+#[path = "common/sound.rs"]
+mod sound;
 
+use cli::Cli;
+use common::{Toy, ToyDoc, ToyList, doc};
+use layer::layer;
+use notko::lend::{Exhausted, Lend};
 use notko::{Maybe, Outcome};
 use renki_config::{
     BadDocument,
@@ -23,141 +33,35 @@ use renki_config::{
     Got,
     Int,
     Kind,
+    Layer,
     List,
     Literal,
-    Lookup,
     Origin,
     PathText,
     Rendered,
     Repo,
     Setting,
+    ShortShelf,
     Store,
+    StoreShelf,
     Text,
-    TextItems,
     User,
     Value,
+    Walk,
     choices,
     key_is_wellformed,
     misplaced_keys,
     resolve,
     unknown_keys,
 };
+use sound::sound;
 
-// --- the toy store --------------------------------------------------------
-
-struct Toy;
-
-#[derive(Debug)]
-struct ToyDoc<'t> {
-    text: &'t str,
-}
-
-fn erred<'a, T>(r: Outcome<T, renki_config::BadConfig<'a>>) -> Option<renki_config::BadConfig<'a>> {
+fn erred<'a>(
+    r: Outcome<impl Sized, renki_config::BadConfig<'a>>,
+) -> Option<renki_config::BadConfig<'a>> {
     match r.err() {
         Maybe::Is(e) => Some(e),
         Maybe::Isnt => None,
-    }
-}
-
-/// `key = value` lines, comments stripped, blank lines skipped.
-fn lines(text: &str) -> impl Iterator<Item = (&str, &str)> {
-    text.lines()
-        .map(|l| l.split_once('#').map_or(l, |(a, _)| a).trim())
-        .filter(|l| !l.is_empty())
-        .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim(), v.trim())))
-}
-
-fn literal(raw: &str) -> Literal<'_> {
-    if raw == "true" {
-        Literal::Bool(true)
-    } else if raw == "false" {
-        Literal::Bool(false)
-    } else if let Ok(i) = raw.parse::<i64>() {
-        Literal::Int(i)
-    } else if raw.starts_with('[') {
-        Literal::List(raw)
-    } else {
-        Literal::Str(raw.trim_matches('"'))
-    }
-}
-
-impl Store for Toy {
-    type Document<'t> = ToyDoc<'t>;
-    type Items<'d> = ToyItems<'d>;
-    type Keys<'d> = ToyKeys<'d>;
-
-    const EXTENSION: &'static str = "toy";
-    const NAME: &'static str = "toy";
-
-    fn parse<'t>(text: &'t str) -> Outcome<ToyDoc<'t>, BadDocument> {
-        for (i, l) in text.lines().enumerate() {
-            let l = l.split_once('#').map_or(l, |(a, _)| a).trim();
-            if !l.is_empty() && !l.contains('=') {
-                return Outcome::Err(BadDocument::at(Maybe::Is(i as u32 + 1)));
-            }
-        }
-        Outcome::Ok(ToyDoc {
-            text,
-        })
-    }
-
-    fn get<'d>(doc: &'d ToyDoc<'_>, key: &str) -> Maybe<Literal<'d>> {
-        match lines(doc.text).find(|(k, _)| *k == key) {
-            Some((_, v)) => Maybe::Is(literal(v)),
-            None => Maybe::Isnt,
-        }
-    }
-
-    fn keys<'d>(doc: &'d ToyDoc<'_>) -> ToyKeys<'d> {
-        ToyKeys(Box::new(lines(doc.text).map(|(k, _)| k)))
-    }
-
-    fn items<'d>(list: &'d str) -> ToyItems<'d> {
-        ToyItems(TextItems::over(list).unwrap())
-    }
-
-    fn set(text: &str, key: &str, value: Rendered<'_>, into: &mut impl fmt::Write) -> fmt::Result {
-        let rendered = match value {
-            Rendered::Text(t) => format!("\"{t}\""),
-            Rendered::Raw(t) => t.to_string(),
-        };
-        let mut found = false;
-        for l in text.lines() {
-            let (body, comment) = l.split_once('#').map_or((l, ""), |(a, b)| (a, b));
-            match body.split_once('=') {
-                Some((k, _)) if k.trim() == key => {
-                    found = true;
-                    write!(into, "{key} = {rendered}")?;
-                    if !comment.is_empty() {
-                        write!(into, " #{comment}")?;
-                    }
-                    writeln!(into)?;
-                },
-                _ => writeln!(into, "{l}")?,
-            }
-        }
-        if !found {
-            writeln!(into, "{key} = {rendered}")?;
-        }
-        Ok(())
-    }
-}
-
-struct ToyKeys<'d>(Box<dyn Iterator<Item = &'d str> + 'd>);
-impl<'d> Iterator for ToyKeys<'d> {
-    type Item = &'d str;
-
-    fn next(&mut self) -> Option<&'d str> {
-        self.0.next()
-    }
-}
-
-struct ToyItems<'d>(TextItems<'d>);
-impl<'d> Iterator for ToyItems<'d> {
-    type Item = Literal<'d>;
-
-    fn next(&mut self) -> Option<Literal<'d>> {
-        self.0.next().map(literal)
     }
 }
 
@@ -165,7 +69,7 @@ impl<'d> Iterator for ToyItems<'d> {
 
 choices!(Theme = "dark" | "light");
 
-fn table() -> [Declared<Toy>; 6] {
+fn table() -> [Declared<'static, Toy>; 6] {
     [
         Setting::<Choice<Theme>, User>::new("theme", "dark", "Which look the pages use.").row(),
         Setting::<Int, Either>::new("server.port", "8787", "The port the server listens on.").row(),
@@ -178,42 +82,27 @@ fn table() -> [Declared<Toy>; 6] {
     ]
 }
 
-struct Cli<'a> {
-    flags: &'a [(&'a str, &'a str)],
-    env:   &'a [(&'a str, &'a str)],
-}
-
-impl Lookup for Cli<'_> {
-    fn flag<'s>(&'s self, key: &str) -> Maybe<&'s str> {
-        match self.flags.iter().find(|(k, _)| *k == key) {
-            Some((_, v)) => Maybe::Is(v),
-            None => Maybe::Isnt,
-        }
+/// A file's one-layer stack, the base alone, or no stack where there is no file.
+fn stack<'a>(d: Maybe<&'a ToyDoc<'a>>) -> Vec<Maybe<Layer<'a, Toy>>> {
+    match d {
+        Maybe::Is(d) => vec![layer("app.toy", d)],
+        Maybe::Isnt => Vec::new(),
     }
-
-    fn env<'s>(&'s self, name: EnvKey<'_>) -> Maybe<&'s str> {
-        let name = name.to_string();
-        match self.env.iter().find(|(k, _)| *k == name) {
-            Some((_, v)) => Maybe::Is(v),
-            None => Maybe::Isnt,
-        }
-    }
-}
-
-fn doc(text: &str) -> ToyDoc<'_> {
-    Toy::parse(text).unwrap()
 }
 
 fn all<'a>(
-    rows: &'a [Declared<Toy>],
+    rows: &'a [Declared<'static, Toy>],
     cli: &'a Cli<'a>,
-    repo: Maybe<&'a ToyDoc<'a>>,
-    user: Maybe<&'a ToyDoc<'a>>,
+    repo: &'a [Maybe<Layer<'a, Toy>>],
+    user: &'a [Maybe<Layer<'a, Toy>>],
 ) -> Vec<(&'static str, String, Origin)> {
-    resolve(rows, "widget", cli, repo, user)
-        .map(|r| {
+    // the keys are taken from the static rows, so the answer outlives the stacks
+    rows.iter()
+        .zip(resolve(rows, "widget", cli, sound(repo), sound(user)))
+        .map(|(row, r)| {
             let r = r.unwrap();
-            (r.row().key(), r.to_string(), r.source())
+            assert_eq!(r.row().key(), row.key());
+            (row.key(), r.to_string(), r.source())
         })
         .collect()
 }
@@ -259,7 +148,7 @@ fn every_kind_reads_its_literal_and_refuses_another_shape_by_name() {
     );
     assert_eq!(Text::from_literal::<Toy>(Literal::Str("a")).unwrap(), "a");
     assert_eq!(
-        Text::from_literal::<Toy>(Literal::List("[]"))
+        Text::from_literal::<Toy>(Literal::List(ToyList("[]")))
             .unwrap_err()
             .got(),
         Got::List
@@ -322,7 +211,7 @@ fn a_list_parses_item_by_item_from_text_and_from_a_store() {
     assert_eq!(ints.next().unwrap().unwrap_err().got(), Got::Text("x"));
     assert_eq!(ints.next().unwrap().unwrap(), 3);
     // and from a store's literal, through the store's own walk
-    let items: Vec<i64> = List::<Int>::from_literal::<Toy>(Literal::List("[4, 5]"))
+    let items: Vec<i64> = List::<Int>::from_literal::<Toy>(Literal::List(ToyList("[4, 5]")))
         .unwrap()
         .map(|i| i.unwrap())
         .collect();
@@ -411,7 +300,12 @@ fn every_place_wins_over_the_ones_below_it_and_the_source_says_which() {
         flags: &[("server.port", "3")],
         env:   &[("WIDGET_CFG_THEME", "dark")],
     };
-    let got = all(&rows, &cli, Maybe::Is(&repo), Maybe::Is(&user));
+    let got = all(
+        &rows,
+        &cli,
+        &stack(Maybe::Is(&repo)),
+        &stack(Maybe::Is(&user)),
+    );
     assert_eq!(got, [
         ("theme", "dark".to_string(), Origin::Env),
         ("server.port", "3".to_string(), Origin::Flag),
@@ -427,11 +321,16 @@ fn every_place_wins_over_the_ones_below_it_and_the_source_says_which() {
         flags: &[],
         env:   &[],
     };
-    let got = all(&rows, &cli, Maybe::Is(&repo), Maybe::Is(&user));
+    let got = all(
+        &rows,
+        &cli,
+        &stack(Maybe::Is(&repo)),
+        &stack(Maybe::Is(&user)),
+    );
     assert_eq!(got[0], ("theme", "light".to_string(), Origin::User));
     assert_eq!(got[1], ("server.port", "1".to_string(), Origin::Repo));
     // the control: no files, no flags, every row is its default
-    let got = all(&rows, &cli, Maybe::Isnt, Maybe::Isnt);
+    let got = all(&rows, &cli, &[], &[]);
     assert!(got.iter().all(|(_, _, s)| *s == Origin::Default), "{got:?}");
     assert_eq!(got[5].1, "[]");
 }
@@ -446,29 +345,34 @@ fn a_repo_file_cannot_set_a_persons_setting_and_a_user_file_cannot_set_the_repos
         flags: &[],
         env:   &[],
     };
-    let got = all(&rows, &cli, Maybe::Is(&repo), Maybe::Isnt);
+    let got = all(&rows, &cli, &stack(Maybe::Is(&repo)), &[]);
     assert_eq!(got[0], ("theme", "dark".to_string(), Origin::Default));
-    let misplaced: Vec<&str> = misplaced_keys(&rows, &repo).collect();
+    let repo_stack = stack(Maybe::Is(&repo));
+    let misplaced: Vec<&str> = held(misplaced_keys(&rows, &repo_stack));
     assert_eq!(misplaced, ["theme"]);
     // and the other way: `strict` is the repo's, and a user file naming it is
     // not read for it
     let user = doc("strict = true\n");
-    let got = all(&rows, &cli, Maybe::Isnt, Maybe::Is(&user));
+    let got = all(&rows, &cli, &[], &stack(Maybe::Is(&user)));
     assert_eq!(got[2], ("strict", "false".to_string(), Origin::Default));
     // the control: a key the repo may hold is not misplaced
     let repo = doc("strict = true\nserver.port = 9\n");
-    assert_eq!(misplaced_keys(&rows, &repo).count(), 0);
+    assert_eq!(
+        held(misplaced_keys(&rows, &stack(Maybe::Is(&repo)))).len(),
+        0
+    );
 }
 
 #[test]
 fn a_key_the_schema_does_not_know_is_named() {
     let rows = table();
     let user = doc("theme = \"dark\"\nthme = \"light\"\nserver.prot = 1\n");
-    let unknown: Vec<&str> = unknown_keys(&rows, &user).collect();
+    let user_stack = stack(Maybe::Is(&user));
+    let unknown: Vec<&str> = held(unknown_keys(&rows, &user_stack));
     assert_eq!(unknown, ["thme", "server.prot"]);
     // the control
     let user = doc("theme = \"dark\"\n");
-    assert_eq!(unknown_keys(&rows, &user).count(), 0);
+    assert_eq!(held(unknown_keys(&rows, &stack(Maybe::Is(&user)))).len(), 0);
 }
 
 #[test]
@@ -479,11 +383,12 @@ fn a_value_the_kind_refuses_is_refused_with_its_source_named() {
         flags: &[],
         env:   &[],
     };
-    let bad = resolve(&rows, "widget", &cli, Maybe::Isnt, Maybe::Is(&user))
+    let user_stack = stack(Maybe::Is(&user));
+    let bad = resolve(&rows, "widget", &cli, sound(&[]), sound(&user_stack))
         .find_map(erred)
         .unwrap();
     assert_eq!((bad.key(), bad.source()), ("server.port", Origin::User));
-    assert_eq!(bad.why().got(), Got::Text("eighty"));
+    assert_eq!(bad.why().unwrap().got(), Got::Text("eighty"));
     assert_eq!(
         bad.to_string(),
         "server.port from user: \"eighty\" is not int"
@@ -494,7 +399,7 @@ fn a_value_the_kind_refuses_is_refused_with_its_source_named() {
         flags: &[("theme", "blue")],
         env:   &[],
     };
-    let bad = resolve(&rows, "widget", &cli, Maybe::Isnt, Maybe::Isnt)
+    let bad = resolve(&rows, "widget", &cli, sound(&[]), sound(&[]))
         .find_map(erred)
         .unwrap();
     assert_eq!((bad.key(), bad.source()), ("theme", Origin::Flag));
@@ -507,7 +412,7 @@ fn a_resolved_value_keeps_where_it_was_found_and_prints_canonically() {
         flags: &[("skip", "a, b")],
         env:   &[],
     };
-    let r = resolve(&rows, "widget", &cli, Maybe::Isnt, Maybe::Isnt)
+    let r = resolve(&rows, "widget", &cli, sound(&[]), sound(&[]))
         .map(|r| r.unwrap())
         .find(|r| r.row().key() == "skip")
         .unwrap();
@@ -526,22 +431,89 @@ fn a_resolved_value_keeps_where_it_was_found_and_prints_canonically() {
 fn a_store_writes_one_key_and_keeps_every_other_byte() {
     let text = "# the theme\ntheme = \"dark\" # keep me\nserver.port = 1\n";
     let mut out = String::new();
-    Toy::set(text, "theme", Rendered::Text("light"), &mut out).unwrap();
+    Toy::set(&doc(text), "theme", Rendered::Text("light"), &mut out).unwrap();
     assert_eq!(
         out,
         "# the theme\ntheme = \"light\" # keep me\nserver.port = 1\n"
     );
     let mut out = String::new();
-    Toy::set(text, "strict", Rendered::Raw("true"), &mut out).unwrap();
+    Toy::set(&doc(text), "strict", Rendered::Raw("true"), &mut out).unwrap();
     assert_eq!(out, format!("{text}strict = true\n"));
 }
 
 #[test]
 fn a_document_that_is_not_one_is_refused_at_its_line() {
-    let e = Toy::parse("a = 1\nnot a line\n").unwrap_err();
+    let (mut index, mut spelling) = ([(); 4], [0u8; 16]);
+    let e = Toy::parse("a = 1\nnot a line\n", &mut (&mut index, &mut spelling))
+        .unwrap()
+        .unwrap_err();
     assert_eq!(e.line(), Maybe::Is(2));
     assert_eq!(e.to_string(), "not a document, at line 2");
     assert_eq!(BadDocument::at(Maybe::Isnt).to_string(), "not a document");
+}
+
+#[test]
+fn a_short_shelf_is_refused_naming_it_with_the_whole_need_apart_from_a_wrong_document() {
+    // the toy keeps one cell a key and spells each key with a newline after it
+    let text = "a = 1\nbb = 2\nc = 3\n";
+    let short = |cells: usize, bytes: usize| {
+        let (mut index, mut spelling) = (vec![(); cells], vec![0u8; bytes]);
+        Toy::parse(text, &mut (&mut index[..], &mut spelling[..]))
+            .map(|_| ())
+            .unwrap_err()
+    };
+    let refused = |shelf, wanted, had| {
+        ShortShelf::new(shelf, Exhausted {
+            wanted,
+            had,
+        })
+    };
+    assert_eq!(short(1, 64), refused(StoreShelf::Index, 3, 1));
+    assert_eq!(short(0, 64), refused(StoreShelf::Index, 3, 0));
+    assert_eq!(short(3, 5), refused(StoreShelf::Spelling, 7, 5));
+    // the whole need, given, is enough in one more read
+    let (mut index, mut spelling) = ([(); 3], [0u8; 7]);
+    let mut shelves = (&mut index, &mut spelling);
+    let d = Toy::parse(text, &mut shelves).unwrap().unwrap();
+    assert_eq!(Toy::get(&d, "c"), Maybe::Is(Literal::Int(3)));
+    assert_eq!(short(1, 64).shelf(), StoreShelf::Index);
+    assert_eq!(short(1, 64).exhausted().wanted, 3);
+}
+
+#[test]
+fn any_pair_of_lends_gives_a_store_its_shelves() {
+    struct Tail(Vec<u8>);
+    impl Lend<u8> for Tail {
+        fn lend(&mut self) -> &mut [u8] {
+            &mut self.0[1 ..]
+        }
+    }
+    let text = "a = 1\nb = [1, 2]\n";
+    let (mut array, mut bytes) = ([(); 2], [0u8; 4]);
+    let (mut vec, mut spelled) = (vec![(); 2], vec![0u8; 4]);
+    let mut slice: &mut [()] = vec.as_mut_slice();
+    let (mut more, mut tail) = ([(); 3], Tail(vec![0u8; 5]));
+    let mut first = (&mut array, &mut bytes);
+    let mut second = (&mut slice, &mut spelled[..]);
+    let mut third = (&mut more, &mut tail);
+    let docs = [
+        Toy::parse(text, &mut first).unwrap().unwrap(),
+        Toy::parse(text, &mut second).unwrap().unwrap(),
+        Toy::parse(text, &mut third).unwrap().unwrap(),
+    ];
+    for d in &docs {
+        assert_eq!(
+            Toy::get(d, "b"),
+            Maybe::Is(Literal::List(ToyList("[1, 2]")))
+        );
+        // the keys a store hands out are walked through `Walk`, from what it spelled
+        let mut keys = Toy::keys(d);
+        let mut seen = Vec::new();
+        while let Maybe::Is(k) = keys.step() {
+            seen.push(k);
+        }
+        assert_eq!(seen, ["a", "b"]);
+    }
 }
 
 #[test]
@@ -552,4 +524,13 @@ fn the_source_names_are_the_words_config_get_prints() {
         .collect();
     assert_eq!(names, ["flag", "env", "repo", "user", "default"]);
     assert!(Origin::Flag < Origin::Default, "precedence is the order");
+}
+
+/// The keys a walk of held keys hands out, in its order.
+fn held<'d, W: Walk<Item = (&'d str, &'d Layer<'d, Toy>)>>(mut walk: W) -> Vec<&'d str> {
+    let mut out = Vec::new();
+    while let Maybe::Is((k, _)) = walk.step() {
+        out.push(k);
+    }
+    out
 }

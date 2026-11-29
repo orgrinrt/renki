@@ -1,0 +1,1 @@
+app.toml:9: the predicate a is reached again from b, a loop

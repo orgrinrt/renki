@@ -1,0 +1,1 @@
+app.local.toml:1: an array of tables over a list of values does not merge; name the key in meta.replace to replace it

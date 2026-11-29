@@ -1,0 +1,9 @@
+# renki-manifest-serde
+
+A manifest read straight into a tool's own type. It deserialises the merged
+view `renki-manifest` reads through `serde`, with serde's default features off,
+so a list appended across layers is visited layer by layer, every string
+borrows from the room the manifest was read into, and a refusal of the type
+names the file, the line and the key that wrote what it refused. On
+`renki-manifest`, `renki-config` and `serde`; a tool reading its manifest into
+a type depends on it. `#![no_std]`, no alloc, unix.

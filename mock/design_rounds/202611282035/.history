@@ -1,0 +1,50 @@
+64be675 chore: lock src changelist 202611282036
+9f69ac9 fix: allow `unsafe` at the manifest reader root and build `processes`
+f234109 chore: lock doc changelist 202611282035
+461dcaa docs: say the manifest reader allows `unsafe` at its root
+557aa43 docs: open a topic on allowing unsafe at the crate root
+5b71366 docs: report the second review round
+4c1ba0d chore: close round 202611281934
+74c03d7 chore: lock src changelist 202611281934
+7cf76df fix: remove the dead-code suppressions by their causes
+26aa79b docs: lock the doc changelist
+82ebf94 docs: read a registry the previous release wrote
+a6f7d7c docs: open a round on the suppressions the gate refused
+4dda732 docs: report the serde reader and the last of `toml`
+f38dcf8 chore: regenerate generated docs
+b19a3d4 chore: close design round 202611281755
+5595334 chore: lock src changelist 202611281824
+0ac00ae chore: lock doc changelist 202611281755
+6b7e4b6 docs: count the launcher's dependencies as they are now
+1dd592a fix: edit a key in place where the old writer edited the wrong text
+a4bee75 chore: cite the ticket of every port marker
+820c0ae refactor: read every TOML file through the stack's own parser
+7cb03a1 feat: give the writer's spelling of a key and a string
+78da3ab refactor: read the manifest into a type with no notko
+013cf19 chore: lock doc changelist 202611281755
+781c69f docs: walk cargo's record by entries and give the reader its readme
+184003b chore: lock doc changelist 202611281755
+248c4da docs: design the serde reader without notko and the last of `toml`
+d265639 docs: open a round for the serde reader and the last of `toml`
+b35f74c docs: report the reading of a manifest into a type
+735efc4 chore: close design round 202611272025-b9a2
+9260e58 chore: regenerate generated docs
+f7ffbe5 chore: lock src changelist 202611281447
+e527070 feat: read a manifest into a type through serde
+635dd5b feat: walk a document by `TomlEntry` with its strings and lines
+32df52d test: read a manifest into a type and name where a refusal stands
+9a0f80d docs: open the src changelist of the fourteenth reopening
+962d89d chore: lock doc changelist 202611272025-b9a2
+4132209 docs: read a manifest into a type in a crate of its own
+eba8667 chore: unlock design round, deprecate src and unlock doc
+f091d22 test: refuse a short layer shelf and read stale slots as empty
+f285bb6 fix: keep the imports the untracked check takes where processes run
+1d1659e feat: find a manifest's layers and dump the merged view
+9bd0292 fix: dump the multi-line string fixture with its newline escaped
+a5d56a8 refactor: lend a variable's value for its own lifetime in `Answers`
+5702992 refactor: hold the predicate table's two layers by value
+b9267ef docs: name what the thirteenth src changelist keeps
+e04ce3f feat: say where a refusal of the stack and the table stands
+e65e593 test: refuse a merge and a definition where they stand
+96427d4 docs: open the src changelist of the thirteenth reopening
+b819973 chore: lock doc changelist 202611272025-b9a2

@@ -19,13 +19,13 @@ mod sealed {
 /// A scope, sealed to the three that exist.
 pub trait Scope: sealed::ConfigSealed + Copy + Default + 'static {
     /// What the schema calls it.
-    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME: port to Str.
+    // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     const NAME: &'static str;
     /// Read from the person's file.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     const USER: bool;
     /// Read from the repository's file.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME: port to arvo's Bool.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     const REPO: bool;
 }
 
@@ -49,11 +49,11 @@ macro_rules! scope {
     ($name:ident, $label:literal, user: $user:literal, repo: $repo:literal) => {
         // lint:allow(no-manual-impl) reason: the scope's own table macro; the stack's define macros describe registrable types, which a sealed marker is not.
         impl Scope for $name {
-            // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME: port to Str.
+            // lint:allow(no-bare-static-str) reason: a scope's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             const NAME: &'static str = $label;
-            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME: port to arvo's Bool.
+            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
             const REPO: bool = $repo;
-            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME: port to arvo's Bool.
+            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
             const USER: bool = $user;
         }
     };
