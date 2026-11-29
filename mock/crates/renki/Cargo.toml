@@ -62,7 +62,7 @@ renki-dirs = { version = "0.0.2", path = "../renki-dirs" }
 renki-config = { version = "0.0.2", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 renki-manifest-serde = { version = "0.0.1", path = "../renki-manifest-serde" }
-tomlfuse-parse = { version = "0.0.1-rc.1", git = "https://github.com/orgrinrt/tomlfuse", rev = "cefd5bddd5489c243e25bd4e89fd07a338f385dd" }
+tomlfuse-parse = "=0.0.1-rc.1"
 notko = { version = "0.0.1", default-features = false }
 
 [dev-dependencies]
