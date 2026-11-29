@@ -8,7 +8,8 @@
 //!
 //! These run real `cargo install --git` of a fixture repository on the local disk: two path
 //! packages, `engine` printing `word::WORD`, and only `word` changing between revisions, so a
-//! stale unit of either package shows in what the binary prints.
+//! stale unit of either package shows in what the binary prints. `engine --version` prints the
+//! `RENKI_REVISION` it was compiled with, or `none`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -60,7 +61,9 @@ fn fixture_repo(at: &Path) -> PathBuf {
     .unwrap();
     std::fs::write(
         repo.join("engine/src/main.rs"),
-        "fn main() { println!(\"{}\", word::WORD); }\n",
+        "fn main() {\n    if std::env::args().nth(1).as_deref() == Some(\"--version\") {\n        \
+         println!(\"{}\", option_env!(\"RENKI_REVISION\").unwrap_or(\"none\"));\n    } else {\n        \
+         println!(\"{}\", word::WORD);\n    }\n}\n",
     )
     .unwrap();
     std::fs::write(
@@ -233,6 +236,7 @@ fn a_forgetting_that_reaches_no_unit_refuses_the_build_and_leaves_no_binary() {
 
 #[test]
 fn a_new_revision_over_a_shared_build_dir_runs_its_own_sources() {
+    // Mutation: an install that takes the fresh path units as they come prints "one" twice.
     let tmp = tempfile::tempdir().unwrap();
     let repo = fixture_repo(tmp.path());
     let one = commit_word(&repo, "one");
@@ -249,6 +253,7 @@ fn a_new_revision_over_a_shared_build_dir_runs_its_own_sources() {
 
 #[test]
 fn going_back_to_an_earlier_revision_runs_that_revisions_sources() {
+    // Mutation: an install that takes the fresh path units as they come prints "two" twice.
     let tmp = tempfile::tempdir().unwrap();
     let repo = fixture_repo(tmp.path());
     let one = commit_word(&repo, "one");
@@ -259,8 +264,88 @@ fn going_back_to_an_earlier_revision_runs_that_revisions_sources() {
     assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
 }
 
+/// What `engine --version` of the install at `into` prints.
+fn version_of(into: &Path) -> String {
+    let out = Command::new(into.join("bin/engine"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
 #[test]
-fn the_path_units_of_an_install_are_read_by_name_and_freshness() {
+fn each_install_hands_its_backend_the_revision_its_attempt_names() {
+    // Mutation: without `RENKI_REVISION` set from the attempt, both print "none".
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+    let key = |rev: &str| tmp.path().join("cache/builds").join(&rev[.. 12]);
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(version_of(&key(&one)), one);
+    assert_eq!(install(tmp.path(), &repo, &two, &build), "two");
+    assert_eq!(version_of(&key(&two)), two);
+}
+
+#[test]
+fn a_path_build_is_not_labelled_by_an_inherited_revision() {
+    // Mutation: an attempt naming no revision that leaves the variable alone prints "inherited".
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    commit_word(&repo, "one");
+    let into = tmp.path().join("cache/builds/local");
+    let plan = CargoPlan {
+        attempts:   vec![vec!["--path".into(), repo.join("engine").display().to_string()]],
+        bin:        "engine".into(),
+        crate_name: "engine".into(),
+        target_dir: into.join("target"),
+        build_dir:  Some(tmp.path().join("shared")),
+        dir:        Some(tmp.path().to_path_buf()),
+    };
+    let home = tmp.path().join("home");
+    Cargo::build_with(
+        &plan,
+        &into,
+        || {
+            let mut cmd = Command::new("cargo");
+            cmd.env("CARGO_HOME", &home)
+                .env("RENKI_REVISION", "inherited");
+            cmd
+        },
+        |_| None,
+    )
+    .unwrap();
+    assert_eq!(version_of(&into), "none");
+}
+
+#[test]
+fn the_revision_an_attempt_names_is_read_from_each_selector() {
+    // Mutation: dropping any one selector from `named_revision` fails its row.
+    let attempt = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+    let rows: [(&[&str], Option<&str>); 6] = [
+        (&["--git", "u", "--rev", "abc123", "engine"], Some("abc123")),
+        (&["--git", "u", "--tag", "v0.1.0", "engine"], Some("v0.1.0")),
+        (&["--git", "u", "--branch", "dev", "engine"], Some("dev")),
+        (&["engine", "--version", "0.2.0"], Some("0.2.0")),
+        (&["--path", "/src/engine"], None),
+        (&["--git", "u", "--rev"], None),
+    ];
+    for (args, want) in rows {
+        assert_eq!(
+            crate::extension::named_revision(&attempt(args)),
+            want,
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn the_path_units_of_an_install_are_read_by_name_directory_and_freshness() {
+    // Mutation: reading the name or the directory from the wrong side of `#`, or taking a
+    // registry package as a path one, fails the comparison.
+    use crate::extension::PathUnit;
     let messages = concat!(
         r#"{"reason":"compiler-artifact","package_id":"path+file:///h/git/checkouts/r-1/abc/word#0.0.0","fresh":true}"#,
         "\n",
@@ -273,33 +358,15 @@ fn the_path_units_of_an_install_are_read_by_name_and_freshness() {
         r#"{"reason":"build-finished","success":true}"#,
     );
     assert_eq!(crate::extension::path_units(messages), vec![
-        ("word".to_owned(), true),
-        ("homma-api".to_owned(), false),
+        PathUnit {
+            name:  "word".to_owned(),
+            dir:   PathBuf::from("/h/git/checkouts/r-1/abc/word"),
+            fresh: true,
+        },
+        PathUnit {
+            name:  "homma-api".to_owned(),
+            dir:   PathBuf::from("/h/git/checkouts/r-1/abc/crates/x"),
+            fresh: false,
+        },
     ]);
-}
-
-#[test]
-fn forgetting_units_removes_the_named_packages_release_fingerprints_and_nothing_else() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path();
-    let kept = [
-        "release/.fingerprint/word-extra-0a1b",
-        "release/.fingerprint/serde-0a1b",
-        "debug/.fingerprint/word-0a1b",
-    ];
-    let gone = [
-        "release/.fingerprint/word-0a1b2c3d",
-        "release/.fingerprint/engine-ffee",
-        "x86_64-unknown-linux-gnu/release/.fingerprint/word-0a1b",
-    ];
-    for unit in kept.iter().chain(&gone) {
-        std::fs::create_dir_all(dir.join(unit)).unwrap();
-    }
-    crate::extension::forget_units(dir, &["word".to_owned(), "engine".to_owned()]);
-    for unit in kept {
-        assert!(dir.join(unit).is_dir(), "{unit} was removed");
-    }
-    for unit in gone {
-        assert!(!dir.join(unit).exists(), "{unit} stayed");
-    }
 }

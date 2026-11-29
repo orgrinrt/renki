@@ -99,22 +99,37 @@ pub(crate) fn install_args(attempt: &[String], into: &Path, target_dir: &Path) -
     args
 }
 
-/// Each path package an install's `compiler-artifact` messages name, with whether its unit came
-/// back fresh. A package from the registry or from git as a dependency is not a path package and
-/// is left out.
+/// One path package an install's messages name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PathUnit {
+    /// The package's name, as `cargo clean -p` takes it.
+    pub(crate) name:  String,
+    /// The package's directory, inside the install's checkout for an install from git.
+    pub(crate) dir:   PathBuf,
+    /// Whether cargo took the unit as it was rather than compiling it.
+    pub(crate) fresh: bool,
+}
+
+/// Each path package an install's `compiler-artifact` messages name, with its directory and
+/// whether its unit came back fresh. A package from the registry or from git as a dependency is
+/// not a path package and is left out.
 ///
 /// `cargo install --git` loads its checkout as a path workspace, so the packages of the
 /// repository being installed are the path packages here, and a unit of one hashed by its path
 /// inside the checkout is the same unit for every revision. Cargo does not check the files under
 /// `$CARGO_HOME`, so such a unit coming back fresh may be another revision's.
-// lint:allow(trait-first-signatures) reason: the pairs are read once by `Cargo::build_with`, at the launcher's std boundary.
-pub(crate) fn path_units(messages: &str) -> Vec<(String, bool)> {
+// lint:allow(trait-first-signatures) reason: the units are read once by `Cargo::build_with`, at the launcher's std boundary.
+pub(crate) fn path_units(messages: &str) -> Vec<PathUnit> {
     messages
         .lines()
         .filter(|l| l.contains("\"reason\":\"compiler-artifact\""))
         .filter_map(|l| {
-            let name = path_package_name(json_text(l, "package_id")?)?;
-            Some((name, l.contains("\"fresh\":true")))
+            let (dir, name) = path_package(json_text(l, "package_id")?)?;
+            Some(PathUnit {
+                name,
+                dir,
+                fresh: l.contains("\"fresh\":true"),
+            })
         })
         .collect()
 }
@@ -127,50 +142,76 @@ fn json_text<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     Some(&line[start .. start + len])
 }
 
-/// The package name of a path package id: `path+file://<dir>#<name>@<version>`, or
+/// The directory and package name of a path package id: `path+file://<dir>#<name>@<version>`, or
 /// `path+file://<dir>#<version>` where the name is the directory's own. None for any other source.
-fn path_package_name(id: &str) -> Option<String> {
+fn path_package(id: &str) -> Option<(PathBuf, String)> {
     let (dir, fragment) = id.strip_prefix("path+file://")?.rsplit_once('#')?;
-    match fragment.split_once('@') {
-        Some((name, _)) => Some(name.to_owned()),
-        None => {
-            dir.rsplit('/')
-                .next()
-                .filter(|n| !n.is_empty())
-                .map(str::to_owned)
-        },
-    }
+    let name = match fragment.split_once('@') {
+        Some((name, _)) => name.to_owned(),
+        None => dir.rsplit('/').next().filter(|n| !n.is_empty())?.to_owned(),
+    };
+    Some((PathBuf::from(dir), name))
 }
 
-/// Remove the release fingerprints of `names` from `build_dir`, at `<dir>/release/.fingerprint`
-/// and `<dir>/<triple>/release/.fingerprint` alike, so cargo compiles those packages again.
+/// Have cargo forget the units of the path packages `units` name: `cargo clean --release
+/// --offline -p <name>...` against the manifest of the first one's directory, the install's own
+/// checkout, run through `cmd` in the directory, toolchain, build directory and target directory
+/// of `plan`, as the install was.
 ///
-/// Best-effort: a fingerprint that cannot be removed leaves that unit as it was, and the build
-/// that follows is no worse than it would have been.
-pub(crate) fn forget_units(build_dir: &Path, names: &[String]) {
-    let mut profiles = vec![build_dir.join("release")];
-    if let Ok(entries) = std::fs::read_dir(build_dir) {
-        profiles.extend(entries.flatten().map(|e| e.path().join("release")));
+/// Cargo is asked rather than its directories removed here, because where cargo keeps a unit is
+/// cargo's and has moved: `release/.fingerprint/<name>-<hash>` up to 1.98, and
+/// `release/build/<name>/<hash>/fingerprint` from 1.100.
+///
+/// Best-effort: a clean that fails or reaches nothing leaves the units as they were, and the run
+/// after it says so, since its path units come back fresh again.
+fn forget_units(mut cmd: Command, units: &[PathUnit], plan: &CargoPlan) {
+    let Some(first) = units.first() else {
+        return;
+    };
+    cmd.args(["clean", "--release", "--offline", "--manifest-path"])
+        .arg(first.dir.join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&plan.target_dir);
+    let mut names: Vec<&str> = units.iter().map(|u| u.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    for name in names {
+        cmd.args(["-p", name]);
     }
-    for fingerprints in profiles.iter().map(|p| p.join(".fingerprint")) {
-        let Ok(entries) = std::fs::read_dir(&fingerprints) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let unit = entry.file_name();
-            let unit = unit.to_string_lossy();
-            if names.iter().any(|name| is_unit_of(&unit, name)) {
-                let _ = std::fs::remove_dir_all(entry.path());
-            }
-        }
-    }
+    crate::cache::in_selected_toolchain(&mut cmd, plan.dir.as_deref());
+    set_build_dir(&mut cmd, plan.build_dir.as_deref(), &plan.target_dir);
+    cmd.stdout(Stdio::null()).stderr(Stdio::inherit());
+    let _ = cmd.status();
 }
 
-/// Whether the fingerprint directory `unit` is one of package `name`'s: the name, a dash and a hex hash.
-fn is_unit_of(unit: &str, name: &str) -> bool {
-    unit.strip_prefix(name)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|hash| !hash.is_empty() && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+/// The refusal of an install whose path units `stale` came back fresh after cargo was told to
+/// forget them: this cargo kept another revision's compile in `build_dir`.
+fn stale_units(stale: &[String], build_dir: &Path) -> String {
+    format!(
+        "cargo kept another revision's compile of {} in {} after it was told to forget them, so \
+         the binary it installed is not this revision's and was removed. Remove those packages' \
+         units from that build directory, or the directory, and run again.",
+        stale.join(", "),
+        build_dir.display()
+    )
+}
+
+/// The environment variable a backend's build is handed the revision in, for the backend to
+/// read with `option_env!` and print.
+const REVISION_VAR: &str = "RENKI_REVISION";
+
+/// The revision an attempt names: the value after `--rev`, `--tag`, `--branch` or `--version`.
+/// None for an attempt that names none, a `--path` build among them.
+pub(crate) fn named_revision(attempt: &[String]) -> Option<&str> {
+    attempt
+        .windows(2)
+        .find(|pair| {
+            matches!(
+                pair[0].as_str(),
+                "--rev" | "--tag" | "--branch" | "--version"
+            )
+        })
+        .map(|pair| pair[1].as_str())
 }
 
 impl Cargo {
@@ -204,6 +245,10 @@ impl Cargo {
             cmd.args(install_args(attempt, into, &plan.target_dir));
             crate::cache::in_selected_toolchain(&mut cmd, plan.dir.as_deref());
             set_build_dir(&mut cmd, plan.build_dir.as_deref(), &plan.target_dir);
+            match named_revision(attempt) {
+                Some(revision) => cmd.env(REVISION_VAR, revision),
+                None => cmd.env_remove(REVISION_VAR),
+            };
             cmd.stderr(Stdio::inherit());
             let out = cmd
                 .output()
@@ -217,12 +262,25 @@ impl Cargo {
             let (mut ok, messages) = install(attempt)?;
             // An install from git that took a fresh path unit may have taken another
             // revision's: forget that install's path packages and compile them from this one.
+            // A unit that comes back fresh again was not forgotten, and the binary is not
+            // this revision's.
             if ok && attempt.iter().any(|a| a == "--git") {
                 let units = path_units(&messages);
-                if units.iter().any(|(_, fresh)| *fresh) {
-                    let names: Vec<String> = units.into_iter().map(|(name, _)| name).collect();
-                    forget_units(build_dir, &names);
-                    ok = install(attempt)?.0;
+                if units.iter().any(|u| u.fresh) {
+                    forget_units(cargo(), &units, plan);
+                    let (again, messages) = install(attempt)?;
+                    ok = again;
+                    let mut stale: Vec<String> = path_units(&messages)
+                        .into_iter()
+                        .filter(|u| u.fresh)
+                        .map(|u| u.name)
+                        .collect();
+                    if ok && !stale.is_empty() {
+                        stale.sort_unstable();
+                        stale.dedup();
+                        let _ = std::fs::remove_file(into.join("bin").join(&plan.bin));
+                        return Err(stale_units(&stale, build_dir));
+                    }
                 }
             }
             Ok(if !ok {
