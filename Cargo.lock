@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "renki-dirs"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "notko",
  "trybuild",
