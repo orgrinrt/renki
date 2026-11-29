@@ -145,14 +145,14 @@ dependencies = [
 
 [[package]]
 name = "renki-config"
-version = "0.0.3"
+version = "0.0.3-rc.1"
 dependencies = [
  "notko",
 ]
 
 [[package]]
 name = "renki-dirs"
-version = "0.0.3"
+version = "0.0.3-rc.1"
 dependencies = [
  "notko",
  "trybuild",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "renki-manifest"
-version = "0.0.1"
+version = "0.0.1-rc.1"
 dependencies = [
  "libc",
  "notko",
@@ -171,7 +171,7 @@ dependencies = [
 
 [[package]]
 name = "renki-manifest-serde"
-version = "0.0.1"
+version = "0.0.1-rc.1"
 dependencies = [
  "notko",
  "renki-config",
