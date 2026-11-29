@@ -1,0 +1,50 @@
+126c77d chore: lock src changelist 202611292145
+e91a2fe chore: ship the toml store test and explain the pin in the siblings
+01b6a6c test: name nothing outside the crate in the renki-dirs tests
+17f8929 chore: move renki-dirs to 0.0.3 and explain the exact pin in renki
+ef54f4a chore: lock doc changelist 202611292143
+f908e3f docs: describe renki-manifest as it ships, install renki-dirs 0.0.3
+2a2fae4 docs: file the topic that moves renki-dirs to 0.0.3
+2027881 chore: close design round 202611292128
+cd598ab chore: lock src changelist 202611292129
+34b6481 chore: write the src changelist 202611292129
+c77ef7e chore: lock doc changelist 202611292128
+1565fb7 chore: move renki-config to 0.0.3 for its changed contracts
+a37867a chore: take tomlfuse-parse from the registry
+513ecbb fix: rebuild a moved pin under either build directory layout
+f1039c3 fix: rebuild a moved pin under either build directory layout
+9b5c529 docs: record the second review of a moved pin under any layout
+3f2e3a9 docs: state why the revision label stays without naming anyone
+30ac423 docs: record the findings of the cargo layout sketch
+3763027 chore: regenerate generated docs
+a04a223 chore: close design round 202611292025
+bcb73d5 chore: lock src changelist 202611292027
+3e85b79 fix: clean against the installed package and refuse on a failed clean
+ae0a7ca test: a moved pin over other repository shapes and a failing clean, red
+d10604e chore: lock doc changelist 202611292025
+4aeaddc docs: aim the clean at the installed package and read its exit
+e33007a docs: open a round for forgetting installed packages by their ids
+84f1ce1 docs: add the first review of a moved pin under any layout
+d3bd880 chore: regenerate generated docs
+b260bff chore: close design round 202611291956
+d280831 chore: lock src changelist 202611291957
+a1590da fix: have cargo forget a moved pin's units under any layout
+ecc0fc9 test: a moved pin over cargo's newer build dir layout, red
+ae492a1 chore: lock doc changelist 202611291956
+75170bb docs: forget a moved pin's units through cargo under any layout
+81f6e4a docs: open a round for a moved pin under any cargo layout
+14fdce5 feat: layer manifests in a declared order with a `no_std` reading
+09bdfdf feat: layer manifests in a declared order with a `no_std` reading
+ffe1605 docs: report allowing `unsafe` at the manifest reader root
+23e3e98 chore: close round 202611282035
+cb9d029 chore: lock src changelist 202611282036
+ca4793b fix: allow `unsafe` at the manifest reader root and build `processes`
+9fbabc0 chore: lock doc changelist 202611282035
+9e1a2e4 docs: say the manifest reader allows `unsafe` at its root
+dd6f1cd docs: open a topic on allowing unsafe at the crate root
+4d3835b docs: report the round on the suppressions the gate refused
+7d6a77b chore: close round 202611281934
+2417168 chore: lock src changelist 202611281934
+39119f4 fix: remove the dead-code suppressions by their causes
+7d9e7f8 docs: lock the doc changelist
+da14e5d docs: read a registry the previous release wrote
