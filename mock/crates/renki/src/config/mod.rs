@@ -16,15 +16,15 @@
 //! directory's override, which is why the file's carries the suffix.
 
 pub mod query;
-pub mod toml;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use notko::{Maybe, Outcome};
-use renki_config::{Declared, EnvKey, Lookup, Origin, Store};
+use renki_config::{Declared, EnvKey, Layer, Lookup, Origin, Part, Stack, Walk};
+pub use renki_manifest::Toml;
 
-pub use self::toml::Toml;
+use crate::toml::{Shelved, parse};
 use crate::tool::Tool;
 
 /// The person's file: `<config root>/<config_file>`, so `~/.config/widget/widget.toml`
@@ -221,44 +221,63 @@ pub(crate) fn resolve_all(
     cli: &Cli,
     texts: &Texts,
 ) -> Result<Vec<ResolvedSetting>, String> {
-    fn parse<'t>(which: &str, text: &'t str) -> Result<<Toml as Store>::Document<'t>, String> {
-        match Toml::parse(text) {
-            Outcome::Ok(doc) => Ok(doc),
-            Outcome::Err(e) => Err(format!("the {which} configuration is {e}")),
+    let shelved = |t: &Maybe<String>| {
+        match t {
+            Maybe::Is(t) => Maybe::Is(Shelved::for_text(t)),
+            Maybe::Isnt => Maybe::Isnt,
         }
-    }
-    let user = match &texts.user {
-        Maybe::Is(t) => Maybe::Is(parse("user", t)?),
-        Maybe::Isnt => Maybe::Isnt,
     };
-    let repo = match &texts.repo {
-        Maybe::Is(t) => Maybe::Is(parse("repository", t)?),
-        Maybe::Isnt => Maybe::Isnt,
+    let mut user_shelves = shelved(&texts.user);
+    let mut repo_shelves = shelved(&texts.repo);
+    let user = match (&texts.user, &mut user_shelves) {
+        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the user configuration", t, s)?),
+        _ => Maybe::Isnt,
     };
-    if let Maybe::Is(doc) = &user
-        && let Some(key) = renki_config::unknown_keys(tool.settings, doc).next()
-    {
+    let repo = match (&texts.repo, &mut repo_shelves) {
+        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the repository configuration", t, s)?),
+        _ => Maybe::Isnt,
+    };
+    // Each file is its stack's one layer, the base, until the reader finds a
+    // file's layers itself.
+    let user: Vec<Maybe<Layer<'_, Toml>>> = match &user {
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "user", *doc))],
+        Maybe::Isnt => Vec::new(),
+    };
+    let repo: Vec<Maybe<Layer<'_, Toml>>> = match &repo {
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "repository", *doc))],
+        Maybe::Isnt => Vec::new(),
+    };
+    if let Maybe::Is((key, _)) = renki_config::unknown_keys(tool.settings, &user).step() {
         return Err(format!(
             "the user configuration names {key:?}, which {} has no setting called; `{} config schema` \
              lists them",
             tool.short, tool.short
         ));
     }
-    if let Maybe::Is(doc) = &repo
-        && let Some(key) = renki_config::misplaced_keys(tool.settings, doc).next()
-    {
+    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, &repo).step() {
         return Err(format!(
             "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
              repository file",
             tool.config_file
         ));
     }
+    let (repo, user) = (
+        checked("the repository's file:", &repo)?,
+        checked("your file:", &user)?,
+    );
     let mut out = Vec::with_capacity(tool.settings.len());
-    for r in renki_config::resolve(tool.settings, tool.short, cli, repo.as_ref(), user.as_ref()) {
+    // The key is taken from the static row, so the answer outlives the stacks.
+    for (row, r) in tool.settings.iter().zip(renki_config::resolve(
+        tool.settings,
+        tool.short,
+        cli,
+        repo,
+        user,
+    )) {
         match r {
             Outcome::Ok(r) => {
                 out.push(ResolvedSetting {
-                    key:    r.row().key(),
+                    key:    row.key(),
                     text:   r.to_string(),
                     source: r.source(),
                 })
@@ -293,7 +312,7 @@ pub(crate) fn engine_env(
 }
 
 /// The row for a key, or why there is none.
-pub(crate) fn row_of<'t>(tool: &'t Tool, key: &str) -> Result<&'t Declared<Toml>, String> {
+pub(crate) fn row_of<'t>(tool: &'t Tool, key: &str) -> Result<&'t Declared<'static, Toml>, String> {
     tool.settings
         .iter()
         .find(|r| r.key() == key)
@@ -303,6 +322,14 @@ pub(crate) fn row_of<'t>(tool: &'t Tool, key: &str) -> Result<&'t Declared<Toml>
                 tool.short, tool.short
             )
         })
+}
+
+/// A file's stack, checked whole, or why it does not merge, naming the file.
+fn checked<'a>(file: &str, stack: &'a [Maybe<Layer<'a, Toml>>]) -> Result<Stack<'a, Toml>, String> {
+    match Stack::new(stack) {
+        Outcome::Ok(s) => Ok(s),
+        Outcome::Err(e) => Err(format!("{file} {e}")),
+    }
 }
 
 #[cfg(test)]

@@ -12,7 +12,8 @@ It reads nothing. The caller reads the three environment variables a root depend
 
 ```toml
 [dependencies]
-renki-dirs = "0.0.2"
+renki-dirs = "0.0.3-rc.1"
+notko = { version = "0.0.1", default-features = false }
 ```
 
 ```rust

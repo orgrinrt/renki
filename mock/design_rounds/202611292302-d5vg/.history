@@ -1,0 +1,50 @@
+114aa21 chore: lock src changelist 202611292302-d5vg
+78e0acc fix: name the answer of `stacked` and clear lints in tests
+5d455fd docs: open the source changelist that names the answer of `stacked`
+fdb7601 chore: lock doc changelist 202611292302-d5vg
+00f6f11 docs: name the answer of `stacked` in the `renki-config` design
+491a5a7 docs: open a round that names the answer of `stacked`
+cb61647 chore: take tomlfuse-parse from the registry, ready the members
+06fd2d5 chore: take tomlfuse-parse from the registry, ready the members
+f586c03 chore: close design round 202611292237
+50832b7 chore: lock src changelist 202611292238
+1adac3d test: compile the readme examples of three crates as doctests
+f897c3e chore: lock doc changelist 202611292237
+60829ef docs: open a round so the readmes compile and name notko
+fe70ea2 chore: close design round 202611292219
+90de045 chore: lock src changelist 202611292220
+57064ab test: ship the registry fixture and name no other tool in renki tests
+8116c91 chore: lock doc changelist 202611292219
+f1065b8 docs: open a round so the package ships what its tests read
+91cff62 chore: close design round 202611292203
+3160bf7 chore: lock src changelist 202611292204
+f744075 test: name widget in the two shipped tests that named another tool
+49f8e4a chore: lock doc changelist 202611292203
+c44d02b docs: open a round so the shipped tests name no other tool
+36eec8b chore: close design round 202611292143
+126c77d chore: lock src changelist 202611292145
+e91a2fe chore: ship the toml store test and explain the pin in the siblings
+01b6a6c test: name nothing outside the crate in the renki-dirs tests
+17f8929 chore: move renki-dirs to 0.0.3 and explain the exact pin in renki
+ef54f4a chore: lock doc changelist 202611292143
+f908e3f docs: describe renki-manifest as it ships, install renki-dirs 0.0.3
+2a2fae4 docs: file the topic that moves renki-dirs to 0.0.3
+2027881 chore: close design round 202611292128
+cd598ab chore: lock src changelist 202611292129
+34b6481 chore: write the src changelist 202611292129
+c77ef7e chore: lock doc changelist 202611292128
+1565fb7 chore: move renki-config to 0.0.3 for its changed contracts
+a37867a chore: take tomlfuse-parse from the registry
+513ecbb fix: rebuild a moved pin under either build directory layout
+f1039c3 fix: rebuild a moved pin under either build directory layout
+9b5c529 docs: record the second review of a moved pin under any layout
+3f2e3a9 docs: state why the revision label stays without naming anyone
+30ac423 docs: record the findings of the cargo layout sketch
+3763027 chore: regenerate generated docs
+a04a223 chore: close design round 202611292025
+bcb73d5 chore: lock src changelist 202611292027
+3e85b79 fix: clean against the installed package and refuse on a failed clean
+ae0a7ca test: a moved pin over other repository shapes and a failing clean, red
+d10604e chore: lock doc changelist 202611292025
+4aeaddc docs: aim the clean at the installed package and read its exit
+e33007a docs: open a round for forgetting installed packages by their ids

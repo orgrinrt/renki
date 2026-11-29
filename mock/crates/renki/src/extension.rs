@@ -129,7 +129,7 @@ impl Descriptor {
         struct Outer {
             tool: Descriptor,
         }
-        let d = toml::from_str::<Outer>(text)
+        let d = crate::toml::read_as::<Outer>("tool.toml", text)
             .map(|o| o.tool)
             .map_err(|e| format!("could not read the tool descriptor: {e}"))?;
         d.check()?;
@@ -788,9 +788,9 @@ mod cargo;
 #[cfg(test)]
 pub(crate) use cargo::install_args;
 pub use cargo::{Cargo, CargoPlan};
-pub(crate) use cargo::{drop_target, set_build_dir};
 #[cfg(test)]
-pub(crate) use cargo::{forget_units, path_units};
+pub(crate) use cargo::{PathUnit, named_revision, path_units};
+pub(crate) use cargo::{drop_target, set_build_dir};
 
 /// The file whose timestamp says when a materialised tool was last used.
 ///
