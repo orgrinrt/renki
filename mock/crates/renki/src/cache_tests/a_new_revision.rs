@@ -431,7 +431,7 @@ fn the_path_units_of_an_install_are_read_by_id_name_directory_and_freshness() {
     // but the whole id, or taking a registry package as a path one, fails the comparison.
     use crate::extension::PathUnit;
     let word = "path+file:///h/git/checkouts/r-1/abc/word#0.0.0";
-    let api = "path+file:///h/git/checkouts/r-1/abc/crates/x#homma-api@0.0.1";
+    let api = "path+file:///h/git/checkouts/r-1/abc/crates/x#widget-api@0.0.1";
     let messages = format!(
         "{{\"reason\":\"compiler-artifact\",\"package_id\":\"{word}\",\"fresh\":true}}\n\
          {{\"reason\":\"compiler-artifact\",\"package_id\":\"{api}\",\"fresh\":false}}\n\
@@ -449,7 +449,7 @@ fn the_path_units_of_an_install_are_read_by_id_name_directory_and_freshness() {
         },
         PathUnit {
             id:    api.to_owned(),
-            name:  "homma-api".to_owned(),
+            name:  "widget-api".to_owned(),
             dir:   PathBuf::from("/h/git/checkouts/r-1/abc/crates/x"),
             fresh: false,
         },
