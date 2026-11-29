@@ -81,6 +81,46 @@ fn fixture_repo(at: &Path) -> PathBuf {
 /// Install `rev` of `repo` into its own key over the shared `build`, with a cargo home of the
 /// test's own, and answer what the installed engine prints.
 fn install(tmp: &Path, repo: &Path, rev: &str, build: &Path) -> String {
+    install_with(tmp, repo, rev, build, Layout::Default).unwrap()
+}
+
+/// Which build directory layout the install's cargo is asked for.
+#[derive(Clone, Copy)]
+enum Layout {
+    /// Whatever the default toolchain's cargo uses.
+    Default,
+    /// The layout cargo 1.100 uses by default, `release/build/<name>/<hash>/fingerprint`, asked
+    /// of an older cargo through its unstable `build-dir-new-layout` switch. A cargo that has the
+    /// layout by default leaves it as it is.
+    New,
+    /// The newer layout, and a `cargo` whose `clean` does nothing, so the forgetting reaches no
+    /// unit.
+    NewWithoutClean,
+}
+
+/// A `cargo` that runs every subcommand but `clean`, which it answers with success and nothing
+/// done: a cargo whose units the forgetting does not reach.
+fn cargo_without_clean(tmp: &Path) -> PathBuf {
+    let script = tmp.join("cargo-without-clean");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nif [ \"$1\" = clean ]; then exit 0; fi\nexec cargo \"$@\"\n",
+    )
+    .unwrap();
+    let mut perms = std::fs::metadata(&script).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+    std::fs::set_permissions(&script, perms).unwrap();
+    script
+}
+
+/// [`install`] with the layout asked for, answering the build's error rather than panicking on it.
+fn install_with(
+    tmp: &Path,
+    repo: &Path,
+    rev: &str,
+    build: &Path,
+    layout: Layout,
+) -> Result<String, String> {
     let into = tmp.join("cache/builds").join(&rev[.. 12]);
     let plan = CargoPlan {
         attempts:   vec![vec![
@@ -97,19 +137,98 @@ fn install(tmp: &Path, repo: &Path, rev: &str, build: &Path) -> String {
         dir:        Some(tmp.to_path_buf()),
     };
     let home = tmp.join("home");
+    let program = match layout {
+        Layout::NewWithoutClean => cargo_without_clean(tmp),
+        Layout::Default | Layout::New => PathBuf::from("cargo"),
+    };
     Cargo::build_with(
         &plan,
         &into,
         || {
-            let mut cmd = Command::new("cargo");
+            let mut cmd = Command::new(&program);
             cmd.env("CARGO_HOME", &home);
+            if !matches!(layout, Layout::Default) {
+                cmd.env("RUSTC_BOOTSTRAP", "1")
+                    .env("CARGO_UNSTABLE_BUILD_DIR_NEW_LAYOUT", "true");
+            }
             cmd
         },
         |_| None,
     )
-    .unwrap();
+    .map_err(crate::retry::BuildError::into_message)?;
     let out = Command::new(into.join("bin/engine")).output().unwrap();
-    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// Whether `build` is laid out the way cargo 1.100 lays it out: the engine's unit under
+/// `release/build/engine/<hash>/fingerprint` and no `release/.fingerprint` anywhere.
+fn has_the_newer_layout(build: &Path) -> bool {
+    let units = build.join("release/build/engine");
+    let fingerprinted = std::fs::read_dir(&units)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|unit| unit.path().join("fingerprint").is_dir());
+    fingerprinted && !build.join("release/.fingerprint").exists()
+}
+
+#[test]
+fn a_moved_pin_over_the_newer_cargo_layout_runs_its_own_sources() {
+    // Mutation: a forgetting that removes `release/.fingerprint/<name>-<hash>` only, as 15b1dd2
+    // did, prints "one" for the second revision.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+
+    assert_eq!(
+        install_with(tmp.path(), &repo, &one, &build, Layout::New).unwrap(),
+        "one"
+    );
+    assert!(
+        has_the_newer_layout(&build),
+        "this cargo did not lay the build directory out the newer way, so the test shows nothing \
+         about it: {}",
+        build.display()
+    );
+    assert_eq!(
+        install_with(tmp.path(), &repo, &two, &build, Layout::New).unwrap(),
+        "two",
+        "the second revision ran the first one's units out of the newer layout"
+    );
+}
+
+#[test]
+fn a_forgetting_that_reaches_no_unit_refuses_the_build_and_leaves_no_binary() {
+    // Mutation: without the check after the second run, the build succeeds and the second key
+    // holds a binary printing "one".
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_word(&repo, "two");
+    let build = tmp.path().join("shared");
+
+    assert_eq!(
+        install_with(tmp.path(), &repo, &one, &build, Layout::NewWithoutClean).unwrap(),
+        "one"
+    );
+    let refused = install_with(tmp.path(), &repo, &two, &build, Layout::NewWithoutClean)
+        .expect_err("a build whose path units stayed another revision's was reported built");
+    assert!(
+        refused.contains("engine") && refused.contains("word") && refused.contains("shared"),
+        "the refusal names neither the packages nor the build directory: {refused}"
+    );
+    let bin = tmp
+        .path()
+        .join("cache/builds")
+        .join(&two[.. 12])
+        .join("bin/engine");
+    assert!(
+        !bin.exists(),
+        "the stale binary stayed in the key: {}",
+        bin.display()
+    );
 }
 
 #[test]
