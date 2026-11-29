@@ -18,7 +18,7 @@ include = ["src/**/*.rs", "tests/**/*.rs", "README.md", "LICENSE"]
 renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 serde = { version = "1", default-features = false }
-# The parser's entry, which `renki-manifest`'s `TomlEntry` hands over.
+# The parser's entry, which `renki-manifest`'s `TomlEntry` hands over. Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
 tomlfuse-parse = "=0.0.1-rc.1"
 
 [dev-dependencies]
@@ -26,4 +26,5 @@ notko = { version = "0.0.1", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
+# Exact, for the same reason as above.
 tomlfuse-parse = "=0.0.1-rc.1"

@@ -15,7 +15,7 @@ keywords = ["config", "manifest", "overlays", "toml", "layers"]
 # The writer and host tests read their fixtures, so the fixtures ship with them.
 # The POSIX reader's test reads `posix/` at the repository root, which the
 # package does not carry, so it stays out.
-include = ["src/**/*.rs", "tests/the_c_calls_on_this_host.rs", "tests/the_readme_tells_the_truth_about_the_package.rs", "tests/every_target_unix_names_builds.rs", "tests/writer/*/*", "tests/host/**", "README.md", "LICENSE"]
+include = ["src/**/*.rs", "tests/the_c_calls_on_this_host.rs", "tests/the_toml_store.rs", "tests/the_readme_tells_the_truth_about_the_package.rs", "tests/every_target_unix_names_builds.rs", "tests/writer/*/*", "tests/host/**", "README.md", "LICENSE"]
 
 [dependencies]
 notko = { version = "0.0.1", default-features = false }
