@@ -300,16 +300,12 @@ fn what_set_writes_parses_back_to_what_was_set() {
         let out = set("", "k", Rendered::Text(value));
         let d: &'static TomlDocument<'static> =
             Box::leak(Box::new(read(Box::leak(out.clone().into_boxed_str()))));
-        assert_eq!(
-            Toml::get(&d, "k"),
-            Maybe::Is(Literal::Str(value)),
-            "{out:?}"
-        );
+        assert_eq!(Toml::get(d, "k"), Maybe::Is(Literal::Str(value)), "{out:?}");
     }
     let out = set("", "k", Rendered::Raw("[\"a\", \"b\"]"));
     let d: &'static TomlDocument<'static> =
         Box::leak(Box::new(read(Box::leak(out.clone().into_boxed_str()))));
-    let Maybe::Is(Literal::List(t)) = Toml::get(&d, "k") else {
+    let Maybe::Is(Literal::List(t)) = Toml::get(d, "k") else {
         panic!("not a list")
     };
     let mut walk = Toml::items(t);

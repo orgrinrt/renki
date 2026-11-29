@@ -232,6 +232,10 @@ fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -
     Maybe::Isnt
 }
 
+/// What a key stands as over a stack: the highest layer that holds it, and the
+/// value it holds there, which for a list is the run of every holding layer's.
+pub type Holding<'a, St> = (&'a Layer<'a, St>, Value<'a, St>);
+
 /// A dotted key answered over a checked stack, lowest layer first, by
 /// [`meet`]: the highest layer holding a scalar wins; for a list, the answer
 /// is the [`ListRun`] of every holding layer's list from the lowest one that
@@ -246,7 +250,7 @@ fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -
 pub fn stacked<'a, St: Store>(
     stack: &Stack<'a, St>,
     key: &'a str,
-) -> Outcome<Maybe<(&'a Layer<'a, St>, Value<'a, St>)>, BadStack<'a, St>> {
+) -> Outcome<Maybe<Holding<'a, St>>, BadStack<'a, St>> {
     let stack = stack.layers;
     // the layer that last set the key, with its shape, and where a list's run starts
     // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.

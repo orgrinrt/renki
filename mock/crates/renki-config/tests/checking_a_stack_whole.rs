@@ -86,7 +86,7 @@ fn a_slot_holding_no_layer_is_passed_over_as_if_it_were_not_there() {
         panic!("port is held");
     };
     assert_eq!(by.label(), "app.local.toy");
-    assert_eq!(stacked(&checked, "skip").unwrap().is(), false);
+    assert!(!stacked(&checked, "skip").unwrap().is());
     // and an unset whose only lower holder sits past an empty slot still finds it, where none holds it is refused
     let slots = [layer("app.toy", &b), Maybe::Isnt, layer("app.local.toy", &l)];
     assert!(Stack::new(&slots).is_ok());

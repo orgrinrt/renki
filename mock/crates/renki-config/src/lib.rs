@@ -83,6 +83,6 @@ pub use row::{BadTable, Declared};
 pub use scope::{Either, Repo, Scope, User};
 pub use setting::{Setting, key_is_wellformed};
 pub use shelves::{Shelves, ShortShelf, StoreShelf};
-pub use stack::{BadStack, Layer, ListRun, Stack, stacked};
+pub use stack::{BadStack, Holding, Layer, ListRun, Stack, stacked};
 pub use store::{BadDocument, Origin, Rendered, Store};
 pub use walk::Walk;
