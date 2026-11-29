@@ -1,0 +1,25 @@
+toolchain stable: cargo 1.97.0 (c980f4866 2026-06-30)
+== 1. the build directory after `cargo build --release`, directories, hashes masked
+   release
+   release/.fingerprint
+   release/.fingerprint/probe-a-<h>
+   release/.fingerprint/probe-b-<h>
+   release/build
+   release/deps
+   release/examples
+   release/incremental
+== 2. revision one, then two, by --git over one build directory
+   one: prints "one", units [probe-b fresh=false, probe-a fresh=false]
+   two: prints "one", units [probe-b fresh=true, probe-a fresh=true]
+== 3. the old guard: release/.fingerprint/<name>-<hash> removed, two again
+   removed 2 fingerprint directories
+   two: prints "two", units [probe-b fresh=false, probe-a fresh=false]
+== 4. `cargo clean -p probe-a -p probe-b --release` in revision two's checkout, two again
+   directories in the build directory: 8 before, 6 after
+   release
+   release/.fingerprint
+   release/build
+   release/deps
+   release/examples
+   release/incremental
+   two: prints "two", units [probe-b fresh=false, probe-a fresh=false]

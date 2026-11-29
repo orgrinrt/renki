@@ -1,0 +1,50 @@
+bcb73d5 chore: lock src changelist 202611292027
+3e85b79 fix: clean against the installed package and refuse on a failed clean
+ae0a7ca test: a moved pin over other repository shapes and a failing clean, red
+d10604e chore: lock doc changelist 202611292025
+4aeaddc docs: aim the clean at the installed package and read its exit
+e33007a docs: open a round for forgetting installed packages by their ids
+84f1ce1 docs: add the first review of a moved pin under any layout
+d3bd880 chore: regenerate generated docs
+b260bff chore: close design round 202611291956
+d280831 chore: lock src changelist 202611291957
+a1590da fix: have cargo forget a moved pin's units under any layout
+ecc0fc9 test: a moved pin over cargo's newer build dir layout, red
+ae492a1 chore: lock doc changelist 202611291956
+75170bb docs: forget a moved pin's units through cargo under any layout
+81f6e4a docs: open a round for a moved pin under any cargo layout
+14fdce5 feat: layer manifests in a declared order with a `no_std` reading
+09bdfdf feat: layer manifests in a declared order with a `no_std` reading
+ffe1605 docs: report allowing `unsafe` at the manifest reader root
+23e3e98 chore: close round 202611282035
+cb9d029 chore: lock src changelist 202611282036
+ca4793b fix: allow `unsafe` at the manifest reader root and build `processes`
+9fbabc0 chore: lock doc changelist 202611282035
+9e1a2e4 docs: say the manifest reader allows `unsafe` at its root
+dd6f1cd docs: open a topic on allowing unsafe at the crate root
+4d3835b docs: report the round on the suppressions the gate refused
+7d6a77b chore: close round 202611281934
+2417168 chore: lock src changelist 202611281934
+39119f4 fix: remove the dead-code suppressions by their causes
+7d9e7f8 docs: lock the doc changelist
+da14e5d docs: read a registry the previous release wrote
+d582e44 docs: open a round on the suppressions the gate refused
+2f26c11 docs: report the serde reader and the last of `toml`
+3aa6f37 chore: regenerate generated docs
+d68055c chore: close design round 202611281755
+ad57649 chore: lock src changelist 202611281824
+82d5af6 chore: lock doc changelist 202611281755
+d84e941 docs: count the launcher's dependencies as they are now
+6618c8b fix: edit a key in place where the old writer edited the wrong text
+f91534a chore: cite the ticket of every port marker
+2333b9d refactor: read every TOML file through the stack's own parser
+fd95eef feat: give the writer's spelling of a key and a string
+8db7291 refactor: read the manifest into a type with no notko
+79feea6 chore: lock doc changelist 202611281755
+6a4ac24 docs: walk cargo's record by entries and give the reader its readme
+6e8c6f2 chore: lock doc changelist 202611281755
+89c15f6 docs: design the serde reader without notko and the last of `toml`
+ba680b8 docs: open a round for the serde reader and the last of `toml`
+dcfc5df docs: report the reading of a manifest into a type
+5559f76 chore: close design round 202611272025-b9a2
+30be048 chore: regenerate generated docs
