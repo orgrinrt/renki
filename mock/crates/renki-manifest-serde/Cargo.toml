@@ -15,7 +15,7 @@ keywords = ["config", "manifest", "serde", "toml", "layers"]
 include = ["src/**/*.rs", "tests/**/*.rs", "README.md", "LICENSE"]
 
 [dependencies]
-renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 serde = { version = "1", default-features = false }
 # The parser's entry, which `renki-manifest`'s `TomlEntry` hands over.
@@ -24,6 +24,6 @@ tomlfuse-parse = "=0.0.1-rc.1"
 [dev-dependencies]
 notko = { version = "0.0.1", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
-renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 tomlfuse-parse = "=0.0.1-rc.1"

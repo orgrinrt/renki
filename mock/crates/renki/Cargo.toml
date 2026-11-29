@@ -59,7 +59,7 @@ renki-dirs = { version = "0.0.2", path = "../renki-dirs" }
 # The configuration contracts, the same way: the schema, the store contract
 # and the resolver are theirs; the TOML store is renki-manifest's, over
 # tomlfuse-parse, whose index this crate lends it memory for.
-renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 renki-manifest-serde = { version = "0.0.1", path = "../renki-manifest-serde" }
 tomlfuse-parse = "=0.0.1-rc.1"

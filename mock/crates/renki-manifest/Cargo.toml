@@ -19,7 +19,7 @@ include = ["src/**/*.rs", "tests/the_c_calls_on_this_host.rs", "tests/the_readme
 
 [dependencies]
 notko = { version = "0.0.1", default-features = false }
-renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-config = { version = "0.0.3", path = "../renki-config" }
 # The parser, from the registry at exactly its release candidate.
 tomlfuse-parse = "=0.0.1-rc.1"
 
