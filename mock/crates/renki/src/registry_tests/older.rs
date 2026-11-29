@@ -30,7 +30,7 @@ fn a_registry_the_toml_crate_wrote_is_read_with_every_row() {
         ),
         (
             "/home/u/proj",
-            "mock",
+            "gadget",
             "/home/u/proj",
             "https://github.com/o/engine.git"
         )

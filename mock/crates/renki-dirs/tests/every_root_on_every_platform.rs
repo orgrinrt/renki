@@ -64,8 +64,8 @@ fn the_xdg_defaults_follow_the_specification() {
 
 #[test]
 fn macos_uses_library_and_never_a_dot_directory() {
-    // op's ruling: a cleanup that empties the platform's cache directory has
-    // to find the engines there, and `~/.cache` on a mac is nobody's cache.
+    // A cleanup that empties the platform's cache directory has to find what
+    // a tool cached there, and `~/.cache` on a mac is nobody's cache.
     assert_eq!(defaults::<Cache, MacOs>(), "/home/u/Library/Caches/tns");
     assert_eq!(
         defaults::<State, MacOs>(),
@@ -255,13 +255,13 @@ fn a_short_name_is_one_a_shell_can_export_a_variable_under() {
     // and not ascii: `ÄÖ_CACHE` is not a portable variable name either
     assert_eq!(Short::new("äö").unwrap_err(), BadShort::NotAVariableName);
     // checked at compile time, like a namespace
-    const S: Outcome<Short<'static>, BadShort> = Short::new("homma");
+    const S: Outcome<Short<'static>, BadShort> = Short::new("widget");
     assert!(S.is_ok());
 }
 
 #[test]
 fn a_namespace_is_one_segment_that_names_rather_than_walks() {
-    assert!(Namespace::new("homma").is_ok());
+    assert!(Namespace::new("widget").is_ok());
     assert!(Namespace::new("a.b").is_ok());
     assert_eq!(Namespace::new("").unwrap_err(), BadNamespace::Empty);
     assert_eq!(
@@ -277,7 +277,7 @@ fn a_namespace_is_one_segment_that_names_rather_than_walks() {
     // three dots is a name, however odd
     assert!(Namespace::new("...").is_ok());
     // and it is a const fn, so a tool's namespace is checked at compile time
-    const NS: Outcome<Namespace<'static>, BadNamespace> = Namespace::new("homma");
+    const NS: Outcome<Namespace<'static>, BadNamespace> = Namespace::new("widget");
     assert!(NS.is_ok());
 }
 

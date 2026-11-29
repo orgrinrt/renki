@@ -37,6 +37,7 @@ categories = ["development-tools", "command-line-interface"]
 # which kind a new one is.
 include = [
     "src/**/*.rs",
+    "src/registry_tests/*.toml",
     "tests/the_readme_tells_the_truth_about_the_package.rs",
     "README.md",
     "LICENSE",
@@ -55,14 +56,15 @@ serde = { version = "1", default-features = false, features = ["std", "derive"] 
 # and pulled from the registry like anything else so an install of a published
 # renki never reaches for a path. It answers in notko's fallibility types, so
 # notko comes with it, with the default features off for the stable floor.
-renki-dirs = { version = "0.0.2", path = "../renki-dirs" }
+renki-dirs = { version = "0.0.3", path = "../renki-dirs" }
 # The configuration contracts, the same way: the schema, the store contract
 # and the resolver are theirs; the TOML store is renki-manifest's, over
 # tomlfuse-parse, whose index this crate lends it memory for.
-renki-config = { version = "0.0.2", path = "../renki-config" }
+renki-config = { version = "0.0.3", path = "../renki-config" }
 renki-manifest = { version = "0.0.1", path = "../renki-manifest" }
 renki-manifest-serde = { version = "0.0.1", path = "../renki-manifest-serde" }
-tomlfuse-parse = { version = "0.0.1-rc.1", git = "https://github.com/orgrinrt/tomlfuse", rev = "cefd5bddd5489c243e25bd4e89fd07a338f385dd" }
+# Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
+tomlfuse-parse = "=0.0.1-rc.1"
 notko = { version = "0.0.1", default-features = false }
 
 [dev-dependencies]

@@ -2,7 +2,7 @@ last_gc = 1764300000
 
 [[consumer]]
 root = "/home/u/proj"
-name = "mock"
+name = "gadget"
 workdir = "/home/u/proj"
 engine_url = "https://github.com/o/engine.git"
 pin_form = "branch"
