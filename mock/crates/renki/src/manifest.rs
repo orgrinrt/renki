@@ -15,6 +15,11 @@
 
 use std::path::Path;
 
+use notko::{Maybe, Outcome};
+use renki_config::{Literal, Store, Walk};
+use renki_manifest::Toml;
+
+use crate::toml::{Document, Shelved, parse};
 use crate::tool::Tool;
 
 /// The package a `Cargo.toml` in `dir` declares itself to be.
@@ -40,12 +45,10 @@ use crate::tool::Tool;
 pub fn package_name(dir: &Path) -> Result<String, String> {
     let path = dir.join("Cargo.toml");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let doc: toml::Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    doc.get("package")
-        .and_then(|p| p.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| format!("{} declares no [package] name", path.display()))
+    let what = path.display().to_string();
+    let mut shelves = Shelved::for_text(&text);
+    let doc = parse(&what, &text, &mut shelves)?;
+    text_at(&doc, "package.name").ok_or_else(|| format!("{what} declares no [package] name"))
 }
 
 /// Which revision of an engine a repo pins.
@@ -112,11 +115,12 @@ impl Header {
     /// want different repairs and a reader told to add a key they can see is
     /// already there has been sent the wrong way.
     pub fn parse(tool: &Tool, text: &str) -> Header {
-        let Ok(table) = text.parse::<toml::Table>() else {
+        let mut shelves = Shelved::for_text(text);
+        let Ok(doc) = parse("the config", text, &mut shelves) else {
             return Header::default();
         };
         let keys = &tool.pin_keys;
-        let key = |name: &str| -> Option<String> { table.get(name)?.as_str().map(str::to_string) };
+        let key = |name: &str| text_at(&doc, name);
         // Ordered most specific first, so a config carrying more than one has
         // a defined answer rather than whichever the reader happened to see.
         let pin = key(keys.rev)
@@ -125,12 +129,7 @@ impl Header {
             .or_else(|| key(keys.branch).map(Reference::Branch))
             .or_else(|| key(keys.version).map(Reference::Version));
         Header {
-            workdir: tool
-                .workdir
-                .as_ref()
-                .and_then(|w| table.get(w.key))
-                .and_then(toml::Value::as_str)
-                .map(str::to_string),
+            workdir: tool.workdir.as_ref().and_then(|w| text_at(&doc, w.key)),
             url: key(keys.git),
             pin,
         }
@@ -160,7 +159,26 @@ mod tests;
 /// but one wants the header and does not care, and a `Result` there would put
 /// the question in front of all of them.
 pub(crate) fn syntax_error(text: &str) -> Option<String> {
-    text.parse::<toml::Table>().err().map(|e| e.to_string())
+    let mut shelves = Shelved::for_text(text);
+    match Toml::parse(text, &mut shelves) {
+        Outcome::Ok(Outcome::Ok(_)) => None,
+        Outcome::Ok(Outcome::Err(e)) => Some(e.to_string()),
+        Outcome::Err(short) => {
+            Some(format!(
+                "a text that needs a {} shelf of {}",
+                short.shelf(),
+                short.exhausted().wanted
+            ))
+        },
+    }
+}
+
+/// The text a key of the document holds, where it holds text.
+fn text_at(doc: &Document<'_>, key: &str) -> Option<String> {
+    match Toml::get(doc, key) {
+        Maybe::Is(Literal::Str(s)) => Some(s.to_owned()),
+        _ => None,
+    }
 }
 
 /// A top-level key that looks like it was meant to be a pin key and is not.
@@ -177,7 +195,17 @@ pub(crate) fn syntax_error(text: &str) -> Option<String> {
 /// no way to tell a near miss from any other key the config carries, and this
 /// answers `None` rather than guessing.
 pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
-    let table = text.parse::<toml::Table>().ok()?;
+    let mut shelves = Shelved::for_text(text);
+    let doc = parse("the config", text, &mut shelves).ok()?;
+    // the top-level names, each once, from the dotted keys the document holds
+    let mut names: Vec<&str> = Vec::new();
+    let mut keys = Toml::keys(&doc);
+    while let Maybe::Is(k) = keys.step() {
+        let name = k.split_once('.').map_or(k, |(name, _)| name);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
     let k = &tool.pin_keys;
     let known = [k.version, k.rev, k.tag, k.branch, k.git];
     let prefix = shared_prefix(&known);
@@ -189,10 +217,10 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     if prefix.chars().count() < 2 {
         return None;
     }
-    table
-        .keys()
-        .find(|name| name.starts_with(prefix) && !known.contains(&name.as_str()))
-        .cloned()
+    names
+        .into_iter()
+        .find(|name| name.starts_with(prefix) && !known.contains(name))
+        .map(str::to_owned)
 }
 
 /// The longest prefix every one of `names` begins with.

@@ -129,7 +129,7 @@ impl Descriptor {
         struct Outer {
             tool: Descriptor,
         }
-        let d = toml::from_str::<Outer>(text)
+        let d = crate::toml::read_as::<Outer>("tool.toml", text)
             .map(|o| o.tool)
             .map_err(|e| format!("could not read the tool descriptor: {e}"))?;
         d.check()?;

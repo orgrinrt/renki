@@ -32,7 +32,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::PinSource;
 use crate::manifest::{Pin, Reference};
@@ -77,7 +77,7 @@ impl PinForm {
 /// absence as the shape that came before, which is what it would have had to do
 /// anyway. Unknown keys are ignored on load, so a file written by such a
 /// version still parses here.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub(crate) struct Registry {
     /// Unix seconds of the last GC pass, throttling the next one.
     #[serde(default)]
@@ -100,7 +100,7 @@ pub(crate) struct Registry {
 /// So this is a record, not internal state, and a field is added here when it
 /// answers something a reader would otherwise have to guess. A field nothing
 /// reads and nobody would look for does not belong.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Consumer {
     /// Absolute repo root.
     pub root:       String,
@@ -151,7 +151,7 @@ fn yes() -> bool {
 /// `last_used` is what the collector decides on. The rest, like [`Consumer`]'s,
 /// is for whoever opens the file: which engine and revision a directory of
 /// build output came from, under which toolchain, and when.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Build {
     pub key:        String,
     pub engine_url: String,
@@ -181,11 +181,11 @@ impl Registry {
     pub(crate) fn load(path: &Path) -> Registry {
         std::fs::read_to_string(path)
             .ok()
-            .and_then(|s| toml::from_str(&s).ok())
+            .and_then(|s| crate::toml::read_as::<Registry>("registry.toml", &s).ok())
             .unwrap_or_default()
     }
 
-    /// Serialize and write. Best-effort: a write failure is not worth failing a
+    /// Render and write. Best-effort: a write failure is not worth failing a
     /// run over, since the registry is only an optimisation. The
     /// write is atomic (temp beside the target, then rename) so a concurrent
     /// launcher reading the registry never sees a half-written file.
@@ -193,16 +193,14 @@ impl Registry {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(text) = toml::to_string_pretty(self) {
-            // The pid in the name, because two launchers finishing at the same
-            // moment would otherwise write the same temporary file and rename
-            // whichever half won into place. The registry survives a torn read
-            // by wiping itself, so this is a lost history rather than a
-            // corruption, and it is one call to avoid.
-            let tmp = path.with_extension(format!("toml.{}.tmp", std::process::id()));
-            if std::fs::write(&tmp, &text).is_ok() {
-                let _ = std::fs::rename(&tmp, path);
-            }
+        // The pid in the name, because two launchers finishing at the same
+        // moment would otherwise write the same temporary file and rename
+        // whichever half won into place. The registry survives a torn read
+        // by wiping itself, so this is a lost history rather than a
+        // corruption, and it is one call to avoid.
+        let tmp = path.with_extension(format!("toml.{}.tmp", std::process::id()));
+        if std::fs::write(&tmp, self.render()).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
         }
     }
 
@@ -523,3 +521,6 @@ pub(crate) fn record_and_collect(
 #[cfg(test)]
 #[path = "registry_tests.rs"]
 mod tests;
+
+#[path = "registry_render.rs"]
+mod render;

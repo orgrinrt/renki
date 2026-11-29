@@ -164,8 +164,10 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
         Maybe::Is(t) => t,
         Maybe::Isnt => String::new(),
     };
+    let mut shelves = crate::toml::Shelved::for_text(&existing);
+    let doc = crate::toml::parse("the user configuration", &existing, &mut shelves)?;
     let mut out = String::with_capacity(existing.len() + 64);
-    Toml::set(&existing, key, rendered, &mut out)
+    Toml::set(&doc, key, rendered, &mut out)
         .map_err(|_| "could not render the file".to_string())?;
     // and the file has to parse back with the schema still holding, which is
     // what stops a value carrying a newline from splitting a line in two
@@ -180,7 +182,7 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
 
 /// A value's canonical text through its row, so a list typed as `a, b`
 /// lands in the file as `["a", "b"]`.
-struct Canonical<'a>(&'a renki_config::Declared<Toml>, &'a str);
+struct Canonical<'a>(&'a renki_config::Declared<'static, Toml>, &'a str);
 
 impl core::fmt::Display for Canonical<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

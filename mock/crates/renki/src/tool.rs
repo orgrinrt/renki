@@ -143,7 +143,7 @@ pub struct Tool {
     /// that order, and handed to the engine as `<SHORT>_CFG_<KEY>` variables.
     /// Empty for a tool with nothing to configure, which also leaves the
     /// `config` subcommand to the engine.
-    pub settings:        &'static [renki_config::Declared<crate::config::Toml>],
+    pub settings:        &'static [renki_config::Declared<'static, crate::config::Toml>],
     /// The subcommands this launcher answers itself, beside `locate` and
     /// `config`, for the questions the engine cannot be asked. Tried where
     /// `config` is, before a root is required, so one runs where there is no
@@ -760,8 +760,8 @@ impl Tool {
     /// Whether two of the names read out of the repo's config are the same
     /// string.
     ///
-    /// Six names come out of one `toml::Table`: the five pin keys and the
-    /// working directory's. A collision between two of them is not a
+    /// Six names come out of one document of the repo's config: the five pin
+    /// keys and the working directory's. A collision between two of them is not a
     /// duplicated line in a config, it is one line answering two questions,
     /// and which answer wins is decided by the order the reader happens to try
     /// them in rather than by anything a descriptor said.
