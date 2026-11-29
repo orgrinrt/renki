@@ -10,8 +10,8 @@ A tool that only wants the dump or the stack takes `renki-manifest` alone, and n
 
 ```toml
 [dependencies]
-renki-manifest-serde = "0.0.1"
-renki-manifest = "0.0.1"
+renki-manifest-serde = "0.0.1-rc.1"
+renki-manifest = "0.0.1-rc.1"
 serde = { version = "1", default-features = false, features = ["derive"] }
 ```
 
