@@ -21,11 +21,12 @@ renki-manifest = "0.0.1"
 
 ```rust,no_run
 use renki_manifest::{Host, Unix};
+use notko::Outcome;
 
 let mut text = [0u8; 4096];
 match Unix::read(c"app.toml", &mut text) {
-    Ok(n) => { let _ = &text[.. n]; },
-    Err(refused) => eprintln!("{refused}"),
+    Outcome::Ok(n) => { let _ = &text[.. n]; },
+    Outcome::Err(refused) => eprintln!("{refused}"),
 }
 ```
 
