@@ -20,6 +20,11 @@
 //! [`Unix`] lives in, which is the one place to read them.
 
 #![no_std]
+// The readme's `rust` blocks are compiled as doctests, so the usage a stranger
+// copies is one the crate still accepts. On the crate root rather than on a
+// carrier type, since a type would be one more name the design has to account
+// for.
+#![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
 #[cfg(not(any(
     target_os = "linux",
