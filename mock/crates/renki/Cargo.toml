@@ -37,6 +37,7 @@ categories = ["development-tools", "command-line-interface"]
 # which kind a new one is.
 include = [
     "src/**/*.rs",
+    "src/registry_tests/*.toml",
     "tests/the_readme_tells_the_truth_about_the_package.rs",
     "README.md",
     "LICENSE",

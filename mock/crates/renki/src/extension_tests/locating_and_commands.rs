@@ -147,7 +147,7 @@ fn a_command_is_told_which_workspace_it_is_acting_on() {
     // every child process anybody spawns.
     for (short, ws_var, root_var) in [
         ("renki", "RENKI_WORKSPACE", "RENKI_TOOL_ROOT"),
-        ("mock", "MOCK_WORKSPACE", "MOCK_TOOL_ROOT"),
+        ("gadget", "GADGET_WORKSPACE", "GADGET_TOOL_ROOT"),
     ] {
         let cmd = command(&desc(), &at, "list", short, &ws, &[]).unwrap();
         let envs: Vec<(String, Option<std::ffi::OsString>)> = cmd
@@ -171,7 +171,7 @@ fn a_command_is_told_which_workspace_it_is_acting_on() {
         );
         // And the other host's names are absent, so a derivation that set both
         // spellings would fail here rather than passing twice.
-        for absent in ["WIDGET_WORKSPACE", "RENKI_WORKSPACE", "MOCK_WORKSPACE"] {
+        for absent in ["WIDGET_WORKSPACE", "RENKI_WORKSPACE", "GADGET_WORKSPACE"] {
             if absent != ws_var {
                 assert!(
                     got(absent).is_none(),
