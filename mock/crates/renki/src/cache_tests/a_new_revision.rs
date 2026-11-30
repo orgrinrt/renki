@@ -461,7 +461,7 @@ fn the_path_units_of_an_install_are_read_by_id_name_directory_and_freshness() {
 
 /// Commit a revision whose `word` adds `ADDED` and whose `engine`, its version moved so its unit
 /// changes where `word`'s does not, prints it, and answer the revision.
-fn commit_an_added_item(repo: &Path) -> String {
+pub(super) fn commit_an_added_item(repo: &Path) -> String {
     let word = std::fs::read_to_string(repo.join("word/src/lib.rs")).unwrap();
     write(
         &repo.join("word/src/lib.rs"),
