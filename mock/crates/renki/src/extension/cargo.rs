@@ -353,15 +353,19 @@ impl Cargo {
                 String::from_utf8_lossy(&out.stdout).into_owned(),
             ))
         };
+        // Whether this build has forgotten its path units: after once, every path unit in the
+        // build directory is this revision's, and a retry finding them fresh finds its own.
+        let mut forgotten = false;
         let run = |attempt: &[String]| -> Result<Attempt, String> {
             let (mut ok, messages) = install(attempt)?;
             // An install from git that took a fresh path unit may have taken another
             // revision's, whether it then succeeded or failed to compile against it: forget
             // that install's path packages and compile them from this one. A unit that comes
             // back fresh again was not forgotten, and what was built is not this revision's.
-            if attempt.iter().any(|a| a == "--git") {
+            if !forgotten && attempt.iter().any(|a| a == "--git") {
                 let units = path_units(&messages);
                 if units.iter().any(|u| u.fresh) {
+                    forgotten = true;
                     if let Err(failed) = forget_units(&cargo, &units, plan) {
                         let _ = std::fs::remove_file(into.join("bin").join(&plan.bin));
                         return Err(failed);

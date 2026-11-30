@@ -154,6 +154,8 @@ pub(super) enum StandIn {
     CleanDoesNothing,
     /// A `cargo` whose `clean` fails with `clean refused on purpose`.
     CleanFails,
+    /// A `cargo` that only logs, every subcommand run as cargo runs it.
+    Logged,
 }
 
 /// The `cargo` a stand-in runs as, every call's subcommand logged to `<tmp>/cargo-calls`.
@@ -162,6 +164,7 @@ fn stand_in(tmp: &Path, which: StandIn) -> PathBuf {
         StandIn::None => return PathBuf::from("cargo"),
         StandIn::CleanDoesNothing => "exit 0",
         StandIn::CleanFails => "echo 'clean refused on purpose' >&2; exit 1",
+        StandIn::Logged => ":",
     };
     let script = tmp.join("cargo-stand-in");
     std::fs::write(
