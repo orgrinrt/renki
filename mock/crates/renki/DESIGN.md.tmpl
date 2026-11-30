@@ -274,47 +274,65 @@ revision it had before runs twice, and is correct either way; a fresh path unit
 is the only signal rather than a record of which revision last built a package,
 since a record cannot answer for a build directory it never saw.
 
+The attempt runs again whether the install succeeded or failed. A stale unit
+does not always hand back the old binary: where the new revision adds an item to
+one path package and another uses it, and the other's unit changes for the new
+revision (its version, its dependencies, anything its hash reads) while the
+first's does not, cargo takes the first as it was and compiles the other against
+it, and the compile fails on the missing item. Left there, every later run fails
+the same way, since the build directory keeps the old unit, and the revision is
+blamed for a build it never got. A failed install that took no fresh path unit
+is a failure and runs once. A revision that fails for its own reasons and took a
+fresh path unit runs twice before it is answered as failed, which costs one
+compile of its path packages.
+
 The forgetting does not know where cargo keeps a unit. Cargo has moved that:
 up to 1.98 a release unit's fingerprint is `release/.fingerprint/<name>-<hash>`,
 and from 1.100 it is `release/build/<name>/<hash>/fingerprint`, beside the
 unit's `out/`, with no `.fingerprint` at all. A removal written for one layout
 finds nothing in the other. So `forget_units` runs `cargo clean --release
--p <package id>...` against the manifest of the installed package, in the
-directory the install ran in and with its toolchain, build directory and target
-directory, and cargo removes those packages' units wherever it keeps them. A
-target cargo's configuration selects is the clean's as it is the install's.
+-p <package id>...`, in the directory the install ran in and with its
+toolchain, build directory and target directory, and cargo removes those
+packages' units wherever it keeps them. A target cargo's configuration selects
+is the clean's as it is the install's.
 
-The installed package is the last path unit the install reported, since cargo
-reports a package's artifacts after its dependencies'. Its resolve holds every
-path dependency, where a leaf's need not: in a checkout with no `[workspace]`, a
-path dependency under the root package is a workspace of its own and does not
-know the root. Each package is named by the `package_id` its artifact carried,
-verbatim. Cargo 1.97 to 1.100 matches a clean's spec by name alone, ignoring the
-url and version with a warning, so every unit of that name in the build
-directory goes, a consuming repository's own same-named package's included,
-which that repository then compiles once more. That costs a recompile and never
-a wrong result. The id says which unit is meant, for a cargo that reads it so.
-The clean's standard error is kept rather than shown, and goes into the refusal
-where the clean fails.
+A clean is run against a manifest whose resolve holds every package it names.
+The install's own package is no help there: a failed install reports nothing
+for the package it could not compile, so the last unit it reported is whatever
+compiled last. Each unit's workspace root is asked of `cargo locate-project
+--workspace`, the units are grouped by it, and each group is cleaned against
+its root's manifest. A checkout that is one `[workspace]` is one group and one
+clean. In a checkout with no `[workspace]`, a path dependency under the root
+package is a workspace of its own and does not know the root, so it is cleaned
+in its own group. Each package is named by the `package_id` its artifact
+carried, verbatim. Cargo 1.97 to 1.100 matches a clean's spec by name alone,
+ignoring the url and version with a warning, so every unit of that name in the
+build directory goes, a consuming repository's own same-named package's
+included, which that repository then compiles once more. That costs a recompile
+and never a wrong result. The id says which unit is meant, for a cargo that
+reads it so. The clean's standard error is kept rather than shown, and goes
+into the refusal where the clean fails.
 
-The clean must not write into the checkout. `cargo locate-project --workspace`
-names the checkout's root manifest. Where the root has a `Cargo.lock` the clean
-runs under `--frozen`. Where it has none, as for a source that publishes none,
-`--frozen` refuses to resolve, so the clean runs under `--offline` and the
-`Cargo.lock` it wrote is removed, since a later install of that revision would
-read it as the source's own. The clean waits on the build directory's lock
-while another build holds it, as the install does.
+The clean must not write into the checkout. Where a group's root has a
+`Cargo.lock` the clean runs under `--frozen`. Where it has none, as for a
+source that publishes none, `--frozen` refuses to resolve, so the clean runs
+under `--offline` and the `Cargo.lock` it wrote is removed, since a later
+install of that revision would read it as the source's own. A unit whose root
+cargo cannot name is cleaned against its own manifest under `--frozen`, which
+writes nothing and fails loudly where it must resolve. The clean waits on the
+build directory's lock while another build holds it, as the install does.
 
 A clean that exits non-zero is its own error, `failed_clean`, with the clean's
-standard error: the attempt does not run again, and the install's binary,
-which may be another revision's, is removed. A forgetting that did not reach
-the units is not left silent either. The run after it must compile every path
-unit; one that comes back fresh again means this cargo kept the old revision's
-compile. The install's binary is then removed and the build refused with
-`stale_units`, which names the packages and the build directory. Both are
-`BuildError::NotStarted`: the revision is not blamed, and a branch pin keeps its
-resolution. A refused build costs one run. A stale backend under a new key costs
-every run after it, and nothing would say so.
+standard error: the attempt does not run again, and any binary the install
+left, which may be another revision's, is removed. A forgetting that did not
+reach the units is not left silent either. The run after it must compile every
+path unit; one that comes back fresh again means this cargo kept the old
+revision's compile, whether that run succeeded or failed. Any binary it left is
+then removed and the build refused with `stale_units`, which names the packages
+and the build directory. Both are `BuildError::NotStarted`: the revision is not
+blamed, and a branch pin keeps its resolution. A refused build costs one run. A
+stale backend under a new key costs every run after it, and nothing would say
+so.
 
 ## The revision a backend was built for
 
