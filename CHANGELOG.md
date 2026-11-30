@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.0.5-rc.6 (2026-11-30)
+
+### fix
+
+- fix: forget fresh path units after a git install and run it again `6327f1a`
+- fix: forget a build's path units at most once `1a3a013`
+- fix: forget fresh path units after a failed install too `8005a07`
+
+### docs
+
+- docs: name the shipped version in the readme `ec3e2e5`
+- docs: say the readme round changes no source `41216b0`
+- docs: name the shipped version in the readme again `ae0d543`
+- docs: file the topic on the readme naming the shipped version `a8a1eee`
+- docs: pin the next candidate in the readme `9138e9e`
+- docs: say the readme round changes no source `8140d56`
+- docs: pin rc.6 in the readme ahead of its release `28e6060`
+- docs: file the topic on the readme pinning the next candidate `b21abea`
+- docs: say a build forgets its path units at most once `ba2b658`
+- docs: file the topic on a build forgetting once `2f3171b`
+- docs: forget fresh units after a failed install too `34400b4`
+- docs: open a round for a failed install that took fresh units `e136808`
+
+### chore
+
+- chore: close design round 202611300859 `df9a433`
+- chore: lock src changelist 202611300859 `917d753`
+- chore: lock doc changelist 202611300859 `c4c92d5`
+- chore: close design round 202611300833 `2c354c8`
+- chore: lock src changelist 202611300833 `908684c`
+- chore: lock doc changelist 202611300833 `fb738a0`
+- chore: merge the 0.0.5-rc.5 release back into dev `20d0f3e`
+- chore: close design round 202611300738 `f41d213`
+- chore: lock src changelist 202611300742 `3edd034`
+- chore: lock doc changelist 202611300738 `6a3a5c4`
+- chore: close design round 202611300648 `4e21f05`
+- chore: lock src changelist 202611300650 `a9c2c6a`
+- chore: lock doc changelist 202611300648 `f2f8d50`
+
 ## 0.0.5-rc.5 (2026-11-29)
 
 ### feat
