@@ -455,3 +455,37 @@ fn the_path_units_of_an_install_are_read_by_id_name_directory_and_freshness() {
         },
     ]);
 }
+
+/// Commit a revision whose `word` adds `ADDED` and whose `engine`, its version moved so its unit
+/// changes where `word`'s does not, prints it, and answer the revision.
+fn commit_an_added_item(repo: &Path) -> String {
+    let word = std::fs::read_to_string(repo.join("word/src/lib.rs")).unwrap();
+    write(
+        &repo.join("word/src/lib.rs"),
+        &format!("{word}pub const ADDED: &str = \"added\";\n"),
+    );
+    let main = ENGINE_MAIN.replace("word::WORD", "word::ADDED");
+    write(&repo.join("engine/src/main.rs"), &main);
+    let moved = |text: &str| text.replacen("version = \"0.0.0\"", "version = \"0.0.1\"", 1);
+    let manifest = std::fs::read_to_string(repo.join("engine/Cargo.toml")).unwrap();
+    write(&repo.join("engine/Cargo.toml"), &moved(&manifest));
+    write(&repo.join("Cargo.lock"), &moved(LOCK));
+    git(repo, &["add", "-A", "."]);
+    git(repo, &["commit", "-q", "-m", "added"]);
+    git(repo, &["rev-parse", "HEAD"])
+}
+
+#[test]
+fn a_moved_pin_that_fails_on_a_stale_unit_forgets_it_and_runs_its_own_sources() {
+    // Mutation: forgetting only after a successful install leaves `engine` compiled against the
+    // first revision's `word`, which has no `ADDED`, and every attempt fails the same way.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_an_added_item(&repo);
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    // `install` panics with the refusal where the second revision did not build.
+    assert_eq!(install(tmp.path(), &repo, &two, &build), "added");
+}

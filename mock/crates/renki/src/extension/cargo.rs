@@ -158,52 +158,91 @@ fn path_package(id: &str) -> Option<(PathBuf, String)> {
 }
 
 /// Have cargo forget the units of the path packages `units` name: `cargo clean --release -p
-/// <id>...` against the manifest of the installed package, the last unit, whose resolve holds
-/// every path dependency, run through `cargo` in the directory, toolchain, build directory and
-/// target directory of `plan`, as the install was.
+/// <id>...` once for each workspace root the units belong to, against that root's manifest, whose
+/// resolve holds every package of it, run through `cargo` in the directory, toolchain, build
+/// directory and target directory of `plan`, as the install was.
+///
+/// The roots are asked of cargo rather than taken from the installed package, because a failed
+/// install reports nothing for the package it could not compile, and in a checkout with no
+/// `[workspace]` a path dependency under the root package is a workspace of its own.
 ///
 /// Cargo is asked rather than its directories removed here, because where cargo keeps a unit is
 /// cargo's and has moved: `release/.fingerprint/<name>-<hash>` up to 1.98, and
 /// `release/build/<name>/<hash>/fingerprint` from 1.100.
 ///
-/// The clean writes nothing into the checkout: `--frozen` where its workspace root has a
-/// `Cargo.lock`, and where it has none, `--offline` with the lockfile that clean wrote removed.
-/// A clean that cannot start or exits non-zero is [`failed_clean`].
+/// A clean writes nothing into the checkout: `--frozen` where its root has a `Cargo.lock`, and
+/// where it has none, `--offline` with the lockfile that clean wrote removed. A clean that cannot
+/// start or exits non-zero is [`failed_clean`].
 fn forget_units(
     cargo: &impl Fn() -> Command,
     units: &[PathUnit],
     plan: &CargoPlan,
 ) -> Result<(), String> {
-    let Some(installed) = units.last() else {
-        return Ok(());
-    };
-    let manifest = installed.dir.join("Cargo.toml");
     let in_the_install = |mut cmd: Command| {
         crate::cache::in_selected_toolchain(&mut cmd, plan.dir.as_deref());
         set_build_dir(&mut cmd, plan.build_dir.as_deref(), &plan.target_dir);
         cmd
     };
-    // A lockfile the clean would write, where the root has none. Where the root cannot be
-    // found, `--frozen`, which writes nothing and fails loudly if it must resolve.
-    let written = workspace_lock(in_the_install(cargo()), &manifest).filter(|l| !l.is_file());
-    let mut cmd = in_the_install(cargo());
+    let mut roots: Vec<Root<'_>> = Vec::new();
+    for unit in units {
+        let own = unit.dir.join("Cargo.toml");
+        // Where the root cannot be found, the unit's own manifest under `--frozen`, which writes
+        // nothing and fails loudly if it must resolve.
+        let (manifest, lock) = match workspace_root(in_the_install(cargo()), &own) {
+            Some(root) => {
+                let lock = root.parent().map(|dir| dir.join("Cargo.lock"));
+                (root, lock)
+            },
+            None => (own, None),
+        };
+        match roots.iter_mut().find(|r| r.manifest == manifest) {
+            Some(root) => root.ids.push(&unit.id),
+            None => {
+                roots.push(Root {
+                    manifest,
+                    lock,
+                    ids: vec![&unit.id],
+                })
+            },
+        }
+    }
+    roots.sort_by(|a, b| a.manifest.cmp(&b.manifest));
+    for root in &mut roots {
+        root.ids.sort_unstable();
+        root.ids.dedup();
+        clean(in_the_install(cargo()), root, &plan.target_dir)?;
+    }
+    Ok(())
+}
+
+/// The path units of one workspace root, and the clean that forgets them.
+struct Root<'a> {
+    /// The root's manifest, which the clean is run against.
+    manifest: PathBuf,
+    /// Where the root's `Cargo.lock` belongs, none where cargo could not name the root.
+    lock:     Option<PathBuf>,
+    /// The `package_id`s of the units, each one `-p`.
+    ids:      Vec<&'a str>,
+}
+
+/// Run `cmd` as `cargo clean --release` of `root`'s units into `target_dir`, leaving no lockfile
+/// it wrote.
+fn clean(mut cmd: Command, root: &Root<'_>, target_dir: &Path) -> Result<(), String> {
+    let written = root.lock.as_ref().filter(|l| !l.is_file());
     cmd.args([
         "clean",
         "--release",
         if written.is_some() { "--offline" } else { "--frozen" },
         "--manifest-path",
     ])
-    .arg(&manifest)
+    .arg(&root.manifest)
     .arg("--target-dir")
-    .arg(&plan.target_dir);
-    let mut ids: Vec<&str> = units.iter().map(|u| u.id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    for id in ids {
+    .arg(target_dir);
+    for id in &root.ids {
         cmd.args(["-p", id]);
     }
     let out = cmd.stdin(Stdio::null()).output();
-    if let Some(lock) = &written {
+    if let Some(lock) = written {
         let _ = std::fs::remove_file(lock);
     }
     match out {
@@ -218,15 +257,14 @@ fn forget_units(
     }
 }
 
-/// Where the `Cargo.lock` of the workspace `manifest` belongs, from `cargo locate-project
+/// The root manifest of the workspace `manifest` belongs to, from `cargo locate-project
 /// --workspace`, which resolves nothing and writes nothing. None where cargo cannot say.
-fn workspace_lock(mut cmd: Command, manifest: &Path) -> Option<PathBuf> {
+fn workspace_root(mut cmd: Command, manifest: &Path) -> Option<PathBuf> {
     cmd.args(["locate-project", "--workspace", "--message-format", "plain", "--manifest-path"])
         .arg(manifest)
         .stdin(Stdio::null());
     let out = cmd.output().ok().filter(|o| o.status.success())?;
-    let root = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-    Some(root.parent()?.join("Cargo.lock"))
+    Some(PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
 }
 
 /// The refusal of an install whose clean failed, `status` how and `stderr` what it said.
@@ -240,11 +278,13 @@ fn failed_clean(status: &str, stderr: &str) -> String {
 }
 
 /// The refusal of an install whose path units `stale` came back fresh after cargo was told to
-/// forget them: this cargo kept another revision's compile in `build_dir`.
+/// forget them: this cargo kept another revision's compile in `build_dir`, whether the install
+/// after the forgetting succeeded or failed.
 fn stale_units(stale: &[String], build_dir: &Path) -> String {
     format!(
         "cargo kept another revision's compile of {} in {} after it was told to forget them, so \
-         the binary it installed is not this revision's and was removed. Remove those packages' \
+         what it built is not this revision's, and any binary it installed was removed. Remove \
+         those packages' \
          units from that build directory, or the directory, and run again.",
         stale.join(", "),
         build_dir.display()
@@ -316,10 +356,10 @@ impl Cargo {
         let run = |attempt: &[String]| -> Result<Attempt, String> {
             let (mut ok, messages) = install(attempt)?;
             // An install from git that took a fresh path unit may have taken another
-            // revision's: forget that install's path packages and compile them from this one.
-            // A unit that comes back fresh again was not forgotten, and the binary is not
-            // this revision's.
-            if ok && attempt.iter().any(|a| a == "--git") {
+            // revision's, whether it then succeeded or failed to compile against it: forget
+            // that install's path packages and compile them from this one. A unit that comes
+            // back fresh again was not forgotten, and what was built is not this revision's.
+            if attempt.iter().any(|a| a == "--git") {
                 let units = path_units(&messages);
                 if units.iter().any(|u| u.fresh) {
                     if let Err(failed) = forget_units(&cargo, &units, plan) {
@@ -333,7 +373,7 @@ impl Cargo {
                         .filter(|u| u.fresh)
                         .map(|u| u.name)
                         .collect();
-                    if ok && !stale.is_empty() {
+                    if !stale.is_empty() {
                         stale.sort_unstable();
                         stale.dedup();
                         let _ = std::fs::remove_file(into.join("bin").join(&plan.bin));

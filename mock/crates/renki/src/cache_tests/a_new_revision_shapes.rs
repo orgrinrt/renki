@@ -213,3 +213,65 @@ fn a_moved_pin_of_a_source_with_no_lockfile_leaves_none_in_its_checkout() {
         "a lockfile was written into the checkout: {written:?}"
     );
 }
+
+/// The lockfile of a root package `engine` at `version` on the path packages `more` and `word`.
+fn two_leaves_lock(version: &str) -> String {
+    format!(
+        "version = 4\n\n[[package]]\nname = \"engine\"\nversion = \"{version}\"\ndependencies = \
+         [\n \"more\",\n \"word\",\n]\n\n[[package]]\nname = \"more\"\nversion = \
+         \"0.0.0\"\n\n[[package]]\nname = \"word\"\nversion = \"0.0.0\"\n"
+    )
+}
+
+/// The manifest of a root package `engine` at `version` on `more` and `word` under it.
+fn two_leaves_manifest(version: &str) -> String {
+    format!(
+        "[package]\nname = \"engine\"\nversion = \"{version}\"\nedition = \"2021\"\n\n\
+         [dependencies]\nmore = {{ path = \"more\" }}\nword = {{ path = \"word\" }}\n"
+    )
+}
+
+#[test]
+fn a_moved_pin_of_a_root_package_that_fails_on_two_stale_leaves_runs_its_own_sources() {
+    // Mutation: forgetting after a failure against the last reported unit's manifest, a leaf's,
+    // matches no other leaf, and the clean refuses the build. Forgetting only after a success
+    // leaves every attempt failing on the missing `ADDED`.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = root_package_repo(tmp.path());
+    write(&repo.join("Cargo.toml"), &two_leaves_manifest("0.0.0"));
+    write(
+        &repo.join("more/Cargo.toml"),
+        "[package]\nname = \"more\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    write(&repo.join("more/src/lib.rs"), "");
+    write(&repo.join("Cargo.lock"), &two_leaves_lock("0.0.0"));
+    let one = commit_word(&repo, "one");
+    write(
+        &repo.join("word/src/lib.rs"),
+        "pub const WORD: &str = \"one\";\npub const ADDED: &str = \"added\";\n",
+    );
+    write(&repo.join("more/src/lib.rs"), "pub const MORE: u8 = 1;\n");
+    write(
+        &repo.join("src/main.rs"),
+        &ENGINE_MAIN.replace("word::WORD", "word::ADDED"),
+    );
+    write(&repo.join("Cargo.toml"), &two_leaves_manifest("0.0.1"));
+    write(&repo.join("Cargo.lock"), &two_leaves_lock("0.0.1"));
+    git(&repo, &["add", "-A", "."]);
+    git(&repo, &["commit", "-q", "-m", "added"]);
+    let two = git(&repo, &["rev-parse", "HEAD"]);
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(
+        install_with(
+            tmp.path(),
+            &repo,
+            &two,
+            &build,
+            Layout::Older,
+            StandIn::None
+        ),
+        Ok("added".to_owned())
+    );
+}
