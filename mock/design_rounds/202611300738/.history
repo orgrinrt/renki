@@ -1,0 +1,50 @@
+3edd034 chore: lock src changelist 202611300742
+1a3a013 fix: forget a build's path units at most once
+6a3a5c4 chore: lock doc changelist 202611300738
+ba2b658 docs: say a build forgets its path units at most once
+2f3171b docs: file the topic on a build forgetting once
+4e21f05 chore: close design round 202611300648
+a9c2c6a chore: lock src changelist 202611300650
+8005a07 fix: forget fresh path units after a failed install too
+f2f8d50 chore: lock doc changelist 202611300648
+34400b4 docs: forget fresh units after a failed install too
+e136808 docs: open a round for a failed install that took fresh units
+b0e8751 chore: release 0.0.5-rc.5
+becc836 chore: ship the members as release candidates beside `renki`
+34e1599 chore: close design round 202611292345-apds
+03208e3 chore: lock src changelist 202611292346
+7880be0 chore: ship the members as release candidates beside `renki`
+1e37f85 docs: add the source changelist for the members as candidates
+bb14aef chore: lock doc changelist 202611292345-apds
+e1bb418 docs: name the members as release candidates in the install blocks
+22cfad4 docs: open a round for the members as candidates
+2afd81c fix: clear every clippy finding the release gate refuses
+ec3ef87 chore: close design round 202611292314
+044ce0d chore: lock src changelist 202611292317
+7340142 fix: import the place narrowing where a refusal is built
+a8c73bc fix: keep a refusal of renki-manifest-serde under 128 bytes
+7c7607d chore: lock doc changelist 202611292314
+c6f890e docs: keep a refusal of renki-manifest-serde under 128 bytes
+65a3b7a chore: close design round 202611292302-d5vg
+114aa21 chore: lock src changelist 202611292302-d5vg
+78e0acc fix: name the answer of `stacked` and clear lints in tests
+5d455fd docs: open the source changelist that names the answer of `stacked`
+fdb7601 chore: lock doc changelist 202611292302-d5vg
+00f6f11 docs: name the answer of `stacked` in the `renki-config` design
+491a5a7 docs: open a round that names the answer of `stacked`
+cb61647 chore: take tomlfuse-parse from the registry, ready the members
+06fd2d5 chore: take tomlfuse-parse from the registry, ready the members
+f586c03 chore: close design round 202611292237
+50832b7 chore: lock src changelist 202611292238
+1adac3d test: compile the readme examples of three crates as doctests
+f897c3e chore: lock doc changelist 202611292237
+60829ef docs: open a round so the readmes compile and name notko
+fe70ea2 chore: close design round 202611292219
+90de045 chore: lock src changelist 202611292220
+57064ab test: ship the registry fixture and name no other tool in renki tests
+8116c91 chore: lock doc changelist 202611292219
+f1065b8 docs: open a round so the package ships what its tests read
+91cff62 chore: close design round 202611292203
+3160bf7 chore: lock src changelist 202611292204
+f744075 test: name widget in the two shipped tests that named another tool
+49f8e4a chore: lock doc changelist 202611292203

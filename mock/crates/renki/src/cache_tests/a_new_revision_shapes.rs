@@ -213,3 +213,169 @@ fn a_moved_pin_of_a_source_with_no_lockfile_leaves_none_in_its_checkout() {
         "a lockfile was written into the checkout: {written:?}"
     );
 }
+
+/// The lockfile of a root package `engine` at `version` on the path packages `more` and `word`.
+fn two_leaves_lock(version: &str) -> String {
+    format!(
+        "version = 4\n\n[[package]]\nname = \"engine\"\nversion = \"{version}\"\ndependencies = \
+         [\n \"more\",\n \"word\",\n]\n\n[[package]]\nname = \"more\"\nversion = \
+         \"0.0.0\"\n\n[[package]]\nname = \"word\"\nversion = \"0.0.0\"\n"
+    )
+}
+
+/// The manifest of a root package `engine` at `version` on `more` and `word` under it.
+fn two_leaves_manifest(version: &str) -> String {
+    format!(
+        "[package]\nname = \"engine\"\nversion = \"{version}\"\nedition = \"2021\"\n\n\
+         [dependencies]\nmore = {{ path = \"more\" }}\nword = {{ path = \"word\" }}\n"
+    )
+}
+
+#[test]
+fn a_moved_pin_of_a_root_package_that_fails_on_two_stale_leaves_runs_its_own_sources() {
+    // Mutation: forgetting after a failure against the last reported unit's manifest, a leaf's,
+    // matches no other leaf, and the clean refuses the build. Forgetting only after a success
+    // leaves every attempt failing on the missing `ADDED`.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = root_package_repo(tmp.path());
+    write(&repo.join("Cargo.toml"), &two_leaves_manifest("0.0.0"));
+    write(
+        &repo.join("more/Cargo.toml"),
+        "[package]\nname = \"more\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    );
+    write(&repo.join("more/src/lib.rs"), "");
+    write(&repo.join("Cargo.lock"), &two_leaves_lock("0.0.0"));
+    let one = commit_word(&repo, "one");
+    write(
+        &repo.join("word/src/lib.rs"),
+        "pub const WORD: &str = \"one\";\npub const ADDED: &str = \"added\";\n",
+    );
+    write(&repo.join("more/src/lib.rs"), "pub const MORE: u8 = 1;\n");
+    write(
+        &repo.join("src/main.rs"),
+        &ENGINE_MAIN.replace("word::WORD", "word::ADDED"),
+    );
+    write(&repo.join("Cargo.toml"), &two_leaves_manifest("0.0.1"));
+    write(&repo.join("Cargo.lock"), &two_leaves_lock("0.0.1"));
+    git(&repo, &["add", "-A", "."]);
+    git(&repo, &["commit", "-q", "-m", "added"]);
+    let two = git(&repo, &["rev-parse", "HEAD"]);
+    let build = tmp.path().join("shared");
+
+    assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
+    assert_eq!(
+        install_with(
+            tmp.path(),
+            &repo,
+            &two,
+            &build,
+            Layout::Older,
+            StandIn::None
+        ),
+        Ok("added".to_owned())
+    );
+}
+
+/// Commit a revision whose `engine` reads `word::MISSING`, which no revision has, `word` left as
+/// it was, so the install takes `word`'s unit fresh and fails on `engine` for the revision's own
+/// reasons. Answer the revision.
+fn commit_a_broken_engine(repo: &Path) -> String {
+    write(
+        &repo.join("engine/src/main.rs"),
+        &ENGINE_MAIN.replace("word::WORD", "word::MISSING"),
+    );
+    git(repo, &["add", "-A", "."]);
+    git(repo, &["commit", "-q", "-m", "broken"]);
+    git(repo, &["rev-parse", "HEAD"])
+}
+
+/// How many times the stand-in was run with `subcommand`.
+fn calls_of(tmp: &Path, subcommand: &str) -> usize {
+    std::fs::read_to_string(calls_log(tmp))
+        .unwrap()
+        .lines()
+        .filter(|c| *c == subcommand)
+        .count()
+}
+
+#[test]
+fn a_revision_that_fails_for_its_own_reasons_is_refused_after_one_forgetting() {
+    // Mutation: forgetting on every run that takes a fresh unit installs four times and cleans
+    // twice, the retry's clean undoing a compile of this revision's own; a clean failing there
+    // would answer the revision as a build that never started.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_a_broken_engine(&repo);
+    let build = tmp.path().join("shared");
+    let arm = |rev: &str| {
+        install_with(
+            tmp.path(),
+            &repo,
+            rev,
+            &build,
+            Layout::Older,
+            StandIn::Logged,
+        )
+    };
+
+    assert_eq!(arm(&one).unwrap(), "one");
+    let _ = std::fs::remove_file(calls_log(tmp.path()));
+    let refused = arm(&two).expect_err("a revision that does not compile was reported built");
+    let BuildError::Refused(message) = &refused else {
+        panic!("a revision that does not compile was not blamed for it: {refused:?}");
+    };
+    assert!(
+        !message.contains("kept another revision's compile"),
+        "the revision's own failure was answered as stale units: {message}"
+    );
+    assert_eq!(
+        (
+            calls_of(tmp.path(), "install"),
+            calls_of(tmp.path(), "clean")
+        ),
+        (3, 1),
+        "the install, the install after the forgetting and the retry's, with one clean: {:?}",
+        std::fs::read_to_string(calls_log(tmp.path())).unwrap()
+    );
+}
+
+#[test]
+fn a_forgetting_that_reaches_no_unit_is_refused_as_stale_after_a_failed_run_too() {
+    // Mutation: checking for a unit fresh again only after a successful run answers the broken
+    // revision as refused, blaming it for a build whose path units were another revision's.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_a_broken_engine(&repo);
+    let build = tmp.path().join("shared");
+    let arm = |rev: &str| {
+        install_with(
+            tmp.path(),
+            &repo,
+            rev,
+            &build,
+            Layout::Older,
+            StandIn::CleanDoesNothing,
+        )
+    };
+
+    assert_eq!(arm(&one).unwrap(), "one");
+    let refused = arm(&two).expect_err("a revision that does not compile was reported built");
+    let BuildError::NotStarted(message) = &refused else {
+        panic!("a forgetting that reached no unit blamed the revision: {refused:?}");
+    };
+    assert!(
+        message.contains("kept another revision's compile")
+            && message.contains("word")
+            && message.contains("shared"),
+        "the refusal is not the stale units', naming the package and the build directory: \
+         {message}"
+    );
+    let bin = key(tmp.path(), &two).join("bin/engine");
+    assert!(
+        !bin.exists(),
+        "a binary stayed in the key: {}",
+        bin.display()
+    );
+}
