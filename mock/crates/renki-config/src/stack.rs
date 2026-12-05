@@ -14,7 +14,7 @@ use core::fmt;
 use notko::{Maybe, Outcome};
 
 use crate::meta::{UNSET, is_meta};
-use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, meet};
+use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, dotted, meet};
 
 /// One read layer: which part of the manifest it is, a label for the file it
 /// came from, its document, held by value, and the `meta` table read out of
@@ -221,9 +221,7 @@ fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -
     let mut walk_items = St::items(list);
     while let Maybe::Is(item) = walk_items.step() {
         if let Literal::Str(named) = item {
-            let under = key
-                .strip_prefix(named)
-                .is_some_and(|rest| rest.starts_with('.'));
+            let under = dotted::below(key, named).is();
             if (!within && named == key) || (within && under) {
                 return Maybe::Is(named);
             }

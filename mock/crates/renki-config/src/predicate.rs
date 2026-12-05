@@ -15,7 +15,7 @@ use core::fmt::{self, Write};
 use notko::{Maybe, Outcome};
 
 use crate::meta::PREDICATES;
-use crate::{Layer, Literal, Store, Walk};
+use crate::{Layer, Literal, Store, Walk, dotted};
 
 /// One definition under `meta.predicates.<name>`.
 pub enum Predicate<'a, St: Store> {
@@ -127,10 +127,10 @@ impl<'d, St: Store> Predicates<'d, St> {
         }) {
             let mut walk_keys = St::keys(layer.doc());
             while let Maybe::Is(key) = walk_keys.step() {
-                let Some(rest) = key.strip_prefix(PREDICATES) else {
+                let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
                     continue;
                 };
-                let name = rest.split_once('.').map_or(rest, |(name, _)| name);
+                let (name, _) = dotted::split(rest);
                 let named = match table.get(name) {
                     Outcome::Ok(Maybe::Is(Predicate::Not(other))) => Maybe::Is(other),
                     Outcome::Ok(Maybe::Is(Predicate::All(list) | Predicate::Any(list))) => {
@@ -166,10 +166,10 @@ impl<'d, St: Store> Predicates<'d, St> {
         }) {
             let mut walk_keys = St::keys(layer.doc());
             while let Maybe::Is(key) = walk_keys.step() {
-                let Some(rest) = key.strip_prefix(PREDICATES) else {
+                let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
                     continue;
                 };
-                let name = rest.split_once('.').map_or(rest, |(name, _)| name);
+                let (name, _) = dotted::split(rest);
                 if let Outcome::Err(e) = answer(name, &table, &quiet, Maybe::Isnt) {
                     return Outcome::Err(stands(name, e));
                 }
@@ -215,15 +215,14 @@ fn definition<'d, 'n, St: Store>(
     let mut found = Maybe::Isnt;
     let mut walk_keys = St::keys(layer.doc());
     while let Maybe::Is(key) = walk_keys.step() {
-        let Some(rest) = key.strip_prefix(PREDICATES) else {
+        let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
             continue;
         };
-        // the definition itself held as a value, or as a table holding nothing
-        if rest == name {
-            return Outcome::Err(BadPredicate::Malformed(name));
-        }
-        let Some(kind) = rest.strip_prefix(name).and_then(|r| r.strip_prefix('.')) else {
-            continue;
+        let kind = match dotted::under(rest, name) {
+            // the definition itself held as a value, or as a table holding nothing
+            Maybe::Is("") => return Outcome::Err(BadPredicate::Malformed(name)),
+            Maybe::Is(kind) => kind,
+            Maybe::Isnt => continue,
         };
         let value = St::get(layer.doc(), key);
         let one = match (kind, value) {

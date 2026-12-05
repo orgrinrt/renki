@@ -17,7 +17,7 @@ use notko::Maybe;
 
 use crate::kind::got_of;
 use crate::walk::{self, Walk};
-use crate::{BadLayer, Literal, Part, Shape, Store};
+use crate::{BadLayer, Literal, Part, Shape, Store, dotted};
 
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const INCLUDE: &str = "meta.overlays.include";
@@ -32,13 +32,13 @@ const REPLACE: &str = "meta.replace";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const UNSET: &str = "meta.unset";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-pub(crate) const PREDICATES: &str = "meta.predicates.";
+pub(crate) const PREDICATES: &str = "meta.predicates";
 
 /// Whether a dotted key is `meta` or under it, and so the reader's and no
 /// tool's.
 // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
-pub(crate) fn is_meta(key: &str) -> bool {
-    key == "meta" || key.starts_with("meta.")
+pub(crate) const fn is_meta(key: &str) -> bool {
+    dotted::under(key, "meta").is()
 }
 
 /// One of the lists the `meta` table holds, which a refusal of an item of it
@@ -143,7 +143,7 @@ impl<'d, St: Store> Meta<'d, St> {
                         Maybe::Is(BadLayer::MetaShape(key)),
                     )
                 }
-            } else if key.starts_with(PREDICATES) {
+            } else if dotted::below(key, PREDICATES).is() {
                 // the definitions are `Predicates`' to check, where they may stand
                 (Maybe::Isnt, Maybe::Is(BadLayer::AboveBase(key)))
             } else if key == WHEN {
@@ -157,10 +157,7 @@ impl<'d, St: Store> Meta<'d, St> {
                 }
             } else if let Some(leaf) = [WHEN, INCLUDE, ORDER, UNTRACKED, REPLACE, UNSET]
                 .into_iter()
-                .find(|leaf| {
-                    key.strip_prefix(leaf)
-                        .is_some_and(|rest| rest.starts_with('.'))
-                })
+                .find(|leaf| dotted::below(key, leaf).is())
             {
                 // a value under a key the reader holds as a leaf
                 (

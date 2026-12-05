@@ -7,7 +7,7 @@
 //! layers, the entries of one layer's table, the elements of a list appended
 //! across the layers or of one layer's list, and an enum's one variant.
 
-use renki_config::{ListRun, Stack, Store, Walk};
+use renki_config::{ListRun, Stack, Store, Walk, dotted};
 use renki_manifest::{Toml, TomlChildren, TomlEntry, TomlList};
 use serde::de::value::{BorrowedStrDeserializer, StrDeserializer};
 use serde::de::{self, DeserializeSeed, Unexpected, Visitor};
@@ -46,17 +46,17 @@ impl<'r> Names<'r> {
             };
             let mut keys = Toml::keys(layer.doc());
             while let Some(k) = keys.step().map_or(None, Some) {
-                let start = match self.key {
+                let rest = match self.key {
                     Some(p) => {
-                        match k.strip_prefix(p) {
-                            Some(rest) if rest.starts_with('.') => p.len() + 1,
-                            _ => continue,
+                        match dotted::below(k, p).map_or(None, Some) {
+                            Some(rest) => rest,
+                            None => continue,
                         }
                     },
-                    None => 0,
+                    None => k,
                 };
-                let rest = &k[start ..];
-                let name = &rest[.. rest.find('.').unwrap_or(rest.len())];
+                let start = k.len() - rest.len();
+                let (name, _) = dotted::split(rest);
                 if self.key.is_none() && name == "meta" {
                     continue;
                 }

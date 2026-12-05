@@ -45,6 +45,7 @@
 // name the design has to account for.
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
+pub mod dotted;
 mod kind;
 mod layer;
 mod list;
