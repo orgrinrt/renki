@@ -45,6 +45,8 @@
 // name the design has to account for.
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
+pub mod dotted;
+mod held;
 mod kind;
 mod layer;
 mod list;
@@ -61,6 +63,7 @@ mod stack;
 mod store;
 mod walk;
 
+pub use held::{FirstHeld, Naming};
 pub use kind::{Bool, Choice, Choices, Int, Kind, List, PathText, PredicateName, Text};
 pub use layer::{BadLayer, LayerName, Order, Part, layer_of};
 pub use list::{ListValue, TextItems};

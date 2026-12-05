@@ -7,7 +7,7 @@
 //! the layers, a value from the layer the merge named, a list appended
 //! across them, or an entry of one layer inside an element.
 
-use renki_config::{Layer, ListRun, Literal, Stack, Store, Value, Walk, stacked};
+use renki_config::{Layer, ListRun, Literal, Stack, Store, Value, Walk, dotted, stacked};
 use renki_manifest::{Toml, TomlEntry};
 use serde::de::{self, Visitor};
 use tomlfuse_parse::{Holds, Scalar};
@@ -144,10 +144,7 @@ fn table_holds(view: Stack<'_, Toml>, key: &str) -> bool {
         };
         let mut keys = Toml::keys(layer.doc());
         while let Some(k) = keys.step().map_or(None, Some) {
-            let Some(rest) = k.strip_prefix(key) else {
-                continue;
-            };
-            if !rest.starts_with('.') {
+            if dotted::below(k, key).isnt() {
                 continue;
             }
             under = true;

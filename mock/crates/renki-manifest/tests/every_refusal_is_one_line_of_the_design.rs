@@ -151,6 +151,7 @@ fn merge_id(e: &BadMerge<'_>) -> &'static str {
     match e {
         BadMerge::Shapes(..) => "BadMerge::Shapes",
         BadMerge::Unset(_) => "BadMerge::Unset",
+        BadMerge::Empty(_) => "BadMerge::Empty",
     }
 }
 
@@ -184,7 +185,11 @@ fn contract_samples() -> Vec<(&'static str, String)> {
         BadLayer::AlwaysRead(key),
         BadLayer::ReplaceNotHeld(key),
     ];
-    let merges = [BadMerge::Shapes(Shape::List, Shape::Tables), BadMerge::Unset(key)];
+    let merges = [
+        BadMerge::Shapes(Shape::List, Shape::Tables),
+        BadMerge::Unset(key),
+        BadMerge::Empty(MetaList::Replace),
+    ];
     let predicates = [
         BadPredicate::Undefined("n4me"),
         BadPredicate::Loop("n4me", "fr0m"),

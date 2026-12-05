@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Literal, Store, Walk};
+use renki_config::{Literal, Store, Walk, dotted};
 use renki_manifest::Toml;
 
 use crate::toml::{Document, Shelved, parse};
@@ -201,7 +201,7 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     let mut names: Vec<&str> = Vec::new();
     let mut keys = Toml::keys(&doc);
     while let Maybe::Is(k) = keys.step() {
-        let name = k.split_once('.').map_or(k, |(name, _)| name);
+        let (name, _) = dotted::split(k);
         if !names.contains(&name) {
             names.push(name);
         }

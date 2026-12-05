@@ -9,7 +9,7 @@
 use core::fmt::{self, Write};
 
 use notko::{Maybe, Outcome};
-use renki_config::{Layer, ListRun, Store, Value, Walk, stacked};
+use renki_config::{Layer, ListRun, Store, Value, Walk, dotted, stacked};
 use tomlfuse_parse::{Entry, Holds, Offset, Scalar};
 
 use crate::reader::PATH;
@@ -110,7 +110,7 @@ impl<'r> Manifest<'r> {
                 };
                 let mut keys = Toml::keys(layer.doc());
                 while let Maybe::Is(key) = keys.step() {
-                    if key == "meta" || key.starts_with("meta.") {
+                    if dotted::under(key, "meta").is() {
                         continue;
                     }
                     let Maybe::Is(leaf) = self.leaf(layer, key) else {
