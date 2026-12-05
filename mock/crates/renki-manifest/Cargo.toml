@@ -20,7 +20,7 @@ include = ["src/**/*.rs", "tests/the_c_calls_on_this_host.rs", "tests/the_toml_s
 [dependencies]
 notko = { version = "0.0.1", default-features = false }
 # Exact while it is a release candidate whose types sit in the public API; a caret on `0.0.3` once that ships.
-renki-config = { version = "=0.0.3-rc.1", path = "../renki-config" }
+renki-config = { version = "=0.0.3-rc.2", path = "../renki-config" }
 # Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
 tomlfuse-parse = "=0.0.1-rc.1"
 

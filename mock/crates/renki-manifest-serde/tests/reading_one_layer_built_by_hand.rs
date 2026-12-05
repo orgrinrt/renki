@@ -95,3 +95,34 @@ fn a_table_whose_names_hold_dots_reads_as_a_map_of_its_keys() {
     assert_eq!(v1["a 1.0.0"], ["a", "a2"]);
     assert_eq!(v1["b 0.1.0 (git+https://x?branch=dev#abc)"], ["b"]);
 }
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Siblings {
+    a:  Inner,
+    ab: Inner,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Inner {
+    x: i64,
+}
+
+#[test]
+fn a_table_s_names_leave_out_a_sibling_sharing_its_bytes() {
+    // `Names` reads the names under `a` through `dotted::below`, so `ab.x`
+    // is no name of `a`, and `table_holds` finds `a` and `ab` each held.
+    let view = one_layer("tool.toml", "a.x = 1\nab.x = 2\n");
+    assert_eq!(
+        from_view::<Siblings>(view).map_err(|e| e.to_string()),
+        Ok(Siblings {
+            a:  Inner {
+                x: 1,
+            },
+            ab: Inner {
+                x: 2,
+            },
+        })
+    );
+}

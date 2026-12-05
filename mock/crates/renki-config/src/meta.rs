@@ -28,7 +28,7 @@ const UNTRACKED: &str = "meta.overlays.untracked";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const WHEN: &str = "meta.when";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-const REPLACE: &str = "meta.replace";
+pub(crate) const REPLACE: &str = "meta.replace";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const UNSET: &str = "meta.unset";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.

@@ -10,10 +10,8 @@
 //! each key it walks. Each answer here is a `const fn` over the key's bytes
 //! that borrows the key and composes nothing. Every dot is a separator: a
 //! segment the store spells holding a dot reads as two, as it does in the
-//! dotted spelling itself.
-//!
-//! Every `&str` and `usize` here is marked for the port to
-//! `hilavitkutin_str::Str` and arvo's numeric types, which is a later unit.
+//! dotted spelling itself. The empty head is the root, which every key sits
+//! under.
 
 use notko::Maybe;
 

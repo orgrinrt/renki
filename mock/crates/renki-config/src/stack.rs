@@ -13,8 +13,22 @@ use core::fmt;
 
 use notko::{Maybe, Outcome};
 
-use crate::meta::{UNSET, is_meta};
-use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, dotted, meet};
+use crate::meta::{REPLACE, UNSET, is_meta};
+use crate::{
+    BadMerge,
+    Literal,
+    Meet,
+    Meta,
+    MetaList,
+    Part,
+    Shape,
+    Store,
+    Value,
+    Walk,
+    dotted,
+    meet,
+    walk,
+};
 
 /// One read layer: which part of the manifest it is, a label for the file it
 /// came from, its document, held by value, and the `meta` table read out of
@@ -127,6 +141,17 @@ impl<'a, St: Store> Stack<'a, St> {
             layers,
         };
         for layer in held(layers) {
+            // an empty name in `meta.replace` names no key, and the merge
+            // would read it as the root every key sits under
+            if let Maybe::Is(Literal::List(list)) = layer.meta.replace()
+                && walk::find(St::items(list), |i| matches!(i, Literal::Str(""))).is()
+            {
+                return Outcome::Err(BadStack {
+                    layer,
+                    key: REPLACE,
+                    merge: BadMerge::Empty(MetaList::Replace),
+                });
+            }
             if let Maybe::Is(Literal::List(list)) = layer.meta.unset() {
                 let mut walk_items = St::items(list);
                 while let Maybe::Is(item) = walk_items.step() {
@@ -142,7 +167,11 @@ impl<'a, St: Store> Stack<'a, St> {
                 if is_meta(key) {
                     continue;
                 }
-                let tables = key.match_indices('.').map(|(at, _)| &key[.. at]);
+                // every table above the key, its first segment, its first two,
+                // and so on short of the key itself
+                let tables = (1 ..)
+                    .map(|segments| dotted::first(key, segments))
+                    .take_while(|table| table.len() < key.len());
                 for asked in tables.chain(core::iter::once(key)) {
                     if let Outcome::Err(e) = stacked(&stack, asked) {
                         return Outcome::Err(e);

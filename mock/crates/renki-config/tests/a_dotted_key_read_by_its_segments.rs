@@ -103,3 +103,33 @@ fn every_answer_is_given_at_compile_time() {
     assert_eq!(SPLIT, ("a", "b.c"));
     assert_eq!(FIRST, "a.b");
 }
+
+#[test]
+fn a_key_ending_in_a_dot_is_under_its_head_with_an_empty_rest() {
+    assert_eq!(under("git.", "git"), Maybe::Is(""));
+    assert_eq!(below("git.", "git"), Maybe::Isnt);
+    assert_eq!(split("git."), ("git", ""));
+    assert_eq!(first("git.", 1), "git");
+}
+
+#[test]
+fn a_doubled_dot_reads_as_an_empty_segment() {
+    assert_eq!(split("a..b"), ("a", ".b"));
+    assert_eq!(under("a..b", "a"), Maybe::Is(".b"));
+    assert_eq!(below("a..b", "a."), Maybe::Is("b"));
+    assert_eq!(first("a..b", 1), "a");
+    assert_eq!(first("a..b", 2), "a.");
+}
+
+#[test]
+fn below_the_empty_head_is_every_key_but_the_empty_one() {
+    assert_eq!(below("git.pre-commit", ""), Maybe::Is("git.pre-commit"));
+    assert_eq!(below("git", ""), Maybe::Is("git"));
+    assert_eq!(below("", ""), Maybe::Isnt);
+}
+
+#[test]
+fn a_key_with_a_leading_dot_is_under_no_named_head() {
+    assert_eq!(under(".git", "git"), Maybe::Isnt);
+    assert_eq!(split(".git"), ("", "git"));
+}

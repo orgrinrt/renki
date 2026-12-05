@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "renki-config"
-version = "0.0.3-rc.1"
+version = "0.0.3-rc.2"
 dependencies = [
  "notko",
 ]
