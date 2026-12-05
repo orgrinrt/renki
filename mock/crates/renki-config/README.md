@@ -13,7 +13,7 @@ Nothing here reads a file or the environment, allocates, or names `std`. The rea
 
 ```toml
 [dependencies]
-renki-config = "0.0.3-rc.2"
+renki-config = "0.0.3-rc.1"
 ```
 
 A tool declares its settings as a static table of rows, each built from a typed setting for the store it keeps its file in:
