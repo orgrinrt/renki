@@ -224,7 +224,10 @@ impl Toml {
     }
 
     /// The parser over `text`, its refusal as the store words it.
-    fn parsed<'t, 'n>(text: &'t [u8], nodes: &'n mut [Node]) -> Outcome<Document<'t, 'n>, Unread> {
+    pub(crate) fn parsed<'t, 'n>(
+        text: &'t [u8],
+        nodes: &'n mut [Node],
+    ) -> Outcome<Document<'t, 'n>, Unread> {
         match tomlfuse_parse::parse(text, Options::new(Version::V1_1_0), nodes, &mut ()) {
             Ok(doc) => Outcome::Ok(doc),
             Err(e) => {
@@ -238,7 +241,7 @@ impl Toml {
 
     /// The spelling a document needs: its decoded strings at their places,
     /// then its keys.
-    fn spelling_of(doc: &Document<'_, '_>) -> (usize, usize) {
+    pub(crate) fn spelling_of(doc: &Document<'_, '_>) -> (usize, usize) {
         let mut region = 0;
         each_escaped(doc.root(), &mut |_, span| region = region.max(span.end));
         let mut keys = 0;
