@@ -82,9 +82,9 @@ the spelling shelf's is the whole need of the documents read so far, and the
 node shelf's the parser's, one more than it held, the least the read is known
 to want. The layer shelf's is the count of layers found when it fell short,
 read or not, the least the read is known to want, since an include followed
-later can find more. `tomlfuse_parse::nodes_for` answers how many nodes a text of a given
+later can find more. `Toml::nodes_for` answers how many nodes a text of a given
 length can need at most, so a caller with an allocator gives a text shelf of
-the `wanted` it was told, a node shelf of `nodes_for` of that and a spelling
+the `wanted` it was told, a node shelf of `Toml::nodes_for` of that and a spelling
 shelf of the `wanted` it was told, and reads again; a layer read only on the
 second read can ask once more, by the same numbers.
 
@@ -211,6 +211,29 @@ document's `<parser>` line. A key and a shape are answered by the index's
 read view and the keys a document holds by walking what it spelled. A list is
 the store's handle on its node, which `items` walks, so an array of tables is
 a list like any other.
+
+What a read of one text takes is the store's to say, and it says it with no
+memory of its own. `Toml::nodes_for(len)` is a `const fn` answering the nodes
+of the index a text of `len` bytes can need at most, the parser's bound, so a
+caller of the store names none of the parser's. `Toml::spelling_for(text,
+nodes)` reads `text` into the `nodes` lent, which hold at least `Toml::nodes_for`
+of its length, and answers the bytes of spelling shelf the read takes, the
+number a read refused for want of one is told. A node shelf shorter than that
+is refused as `Unread::Short` on the index, with the parser's number, and a
+text the parser refuses is answered with that refusal as `Unread::Refused`
+and its line, so a caller that reads the text next may take 0 and let that read
+say why it was not read. Neither allocates, and the crate holds no heap: a
+caller with an allocator allocates what the two say, and one with none lends
+arrays, a `Rooms` taking `Toml::nodes_for` of its text shelf in a const
+position. The launcher, the tests of this crate and any consumer size the
+shelves of one text by these two and keep no sizing of their own. A consumer
+with an allocator writes three lines:
+
+```rust
+let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+let mut spelling = vec![0u8; Toml::spelling_for(text, &mut nodes).unwrap_or(0)];
+let doc = Toml::read(text, &mut (&mut nodes[..], &mut spelling[..]));
+```
 
 A reader walking a document's entries itself, as the dump and
 `renki-manifest-serde` do, takes them as `TomlEntry`s: `Toml::entry(doc, key)`
