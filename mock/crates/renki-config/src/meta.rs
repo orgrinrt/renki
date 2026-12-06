@@ -15,7 +15,6 @@ use core::marker::PhantomData;
 
 use notko::Maybe;
 
-use crate::kind::got_of;
 use crate::walk::{self, Walk};
 use crate::{BadLayer, Literal, Part, Shape, Store, dotted};
 
@@ -172,8 +171,8 @@ impl<'d, St: Store> Meta<'d, St> {
                         let wrong_item =
                             walk::find(St::items(items), |i| !matches!(i, Literal::Str(_)));
                         let item = match wrong_item {
-                            Maybe::Is(i) if words => Maybe::Is(BadLayer::NotAWord(list, got_of(i))),
-                            Maybe::Is(i) => Maybe::Is(BadLayer::NotAString(list, got_of(i))),
+                            Maybe::Is(i) if words => Maybe::Is(BadLayer::NotAWord(list, i.got())),
+                            Maybe::Is(i) => Maybe::Is(BadLayer::NotAString(list, i.got())),
                             Maybe::Isnt => Maybe::Isnt,
                         };
                         // a name `meta.replace` lists that this layer does not hold
