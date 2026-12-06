@@ -27,7 +27,7 @@ use renki_config::{
     StoreShelf,
     Walk,
 };
-use tomlfuse_parse::{Document, Entry, ErrorKind, Holds, Node, Options, Scalar, Str, Version};
+use tomlfuse_parse::{Document, Entry, ErrorKind, Holds, Node, Scalar, Str};
 
 /// The TOML store, reading TOML 1.1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +97,7 @@ fn bare(name: &str) -> bool {
 /// What `f` is handed for each key the document holds, dotted: every scalar,
 /// every list and every table that holds nothing, each array of tables'
 /// elements by their index, in the text's order.
-fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
+pub(crate) fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
     let mut path: [Seg<'_>; DEPTH] = [Seg::Index(0); DEPTH];
     walk_keys(doc.root(), &mut path, 0, f);
 }
@@ -106,7 +106,7 @@ fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
 const DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
-enum Seg<'s> {
+pub(crate) enum Seg<'s> {
     Name(Str<'s>),
     Index(usize),
 }
@@ -146,7 +146,7 @@ fn walk_keys<'s>(
 }
 
 /// The length of a key dotted, its names decoded.
-fn dotted_len(path: &[Seg<'_>]) -> usize {
+pub(crate) fn dotted_len(path: &[Seg<'_>]) -> usize {
     let mut n = path.len().saturating_sub(1);
     for seg in path {
         n += match seg {
@@ -194,7 +194,7 @@ fn spell(path: &[Seg<'_>], into: &mut [u8], mut at: usize) -> usize {
 }
 
 /// The escaped strings of the document, as each one's span of the text.
-fn each_escaped(at: Entry<'_, '_>, f: &mut impl FnMut(Str<'_>, Range<usize>)) {
+pub(crate) fn each_escaped(at: Entry<'_, '_>, f: &mut impl FnMut(Str<'_>, Range<usize>)) {
     for child in at.children() {
         match child.holds() {
             Holds::Scalar => {
@@ -221,29 +221,6 @@ impl Toml {
     ) -> Outcome<TomlDocument<'t>, Unread> {
         let (nodes, spelling) = shelves.shelves();
         Self::read_in(text.as_bytes(), nodes, spelling)
-    }
-
-    /// The parser over `text`, its refusal as the store words it.
-    fn parsed<'t, 'n>(text: &'t [u8], nodes: &'n mut [Node]) -> Outcome<Document<'t, 'n>, Unread> {
-        match tomlfuse_parse::parse(text, Options::new(Version::V1_1_0), nodes, &mut ()) {
-            Ok(doc) => Outcome::Ok(doc),
-            Err(e) => {
-                Outcome::Err(match e.kind {
-                    ErrorKind::Exhausted(x) => Unread::Short(ShortShelf::new(StoreShelf::Index, x)),
-                    kind => Unread::Refused(kind, line_of(text, e.at)),
-                })
-            },
-        }
-    }
-
-    /// The spelling a document needs: its decoded strings at their places,
-    /// then its keys.
-    fn spelling_of(doc: &Document<'_, '_>) -> (usize, usize) {
-        let mut region = 0;
-        each_escaped(doc.root(), &mut |_, span| region = region.max(span.end));
-        let mut keys = 0;
-        each_key(doc, &mut |path| keys += dotted_len(path) + 1);
-        (region, region + keys)
     }
 
     /// How many of `nodes` and how many bytes of spelling a read of `text`

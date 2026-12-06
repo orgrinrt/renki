@@ -15,7 +15,7 @@ use core::marker::PhantomData;
 
 use notko::{Maybe, Outcome};
 
-use crate::kind::{bad, got_of};
+use crate::kind::bad;
 use crate::{BadValue, Got, Kind, List, ListRun, Literal, Store, Walk};
 
 /// A list's value: the items, parsed one at a time by the element kind, from
@@ -100,7 +100,7 @@ impl<K: Kind> Kind for List<K> {
     ) -> Outcome<Self::Value<'a, S>, BadValue<'a>> {
         match lit {
             Literal::List(text) => Outcome::Ok(ListValue::FromStore(S::items(text))),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 

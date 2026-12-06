@@ -13,12 +13,14 @@ use notko::lend::Exhausted;
 use notko::{Maybe, Outcome};
 use renki_config::{Literal, Rendered, Shape, ShortShelf, Store, StoreShelf, Walk};
 use renki_manifest::{Toml, TomlDocument};
-use tomlfuse_parse::{Node, nodes_for};
+use tomlfuse_parse::Node;
 
-/// Shelves the text cannot outgrow, leaked for the test's length.
+/// Shelves the store says the text takes, leaked for the test's length.
 fn read(text: &'static str) -> TomlDocument<'static> {
-    let nodes: &mut [Node] = Box::leak(vec![Node::EMPTY; nodes_for(text.len())].into_boxed_slice());
-    let spelling: &mut [u8] = Box::leak(vec![0u8; 4 * text.len() + 64].into_boxed_slice());
+    let nodes: &mut [Node] =
+        Box::leak(vec![Node::EMPTY; Toml::nodes_for(text.len())].into_boxed_slice());
+    let spelling: &mut [u8] =
+        Box::leak(vec![0u8; Toml::spelling_for(text, nodes).unwrap_or(0)].into_boxed_slice());
     let shelves = Box::leak(Box::new((nodes, spelling)));
     Toml::parse(text, shelves).unwrap().unwrap()
 }

@@ -52,6 +52,7 @@ mod paths;
 mod reader;
 mod refusal;
 mod room;
+mod sizing;
 mod toml;
 mod unix;
 mod writer;

@@ -9,7 +9,7 @@ mod common;
 
 use common::{Toy, doc, part};
 use notko::{Maybe, Outcome};
-use renki_config::{BadLayer, Got, Meta, MetaList, Order, Part, layer_of};
+use renki_config::{BadLayer, Got, Meta, MetaList, Order, Part, Store, layer_of};
 
 fn word(file: &str) -> &str {
     match part(file) {
@@ -174,6 +174,31 @@ fn an_order_naming_defaults_or_base_a_word_twice_or_two_stars_is_refused_when_re
     }
     // the control: the same words once each
     let base = doc("meta.overlays.order = [\"local\", \"*\"]\n");
+    let base = Meta::<Toy>::read(&base);
+    assert!(Order::read(&base, Maybe::Isnt).is_ok());
+}
+
+#[test]
+fn an_order_item_that_is_no_word_is_refused_with_the_shape_the_literal_holds() {
+    for item in ["true", "3", "[\"x\"]", "[]", "[[1]]"] {
+        // what the store's literal answers for the same item, asked of it
+        let text = format!("x = {item}\n");
+        let items = doc(&text);
+        let held = match Toy::get(&items, "x") {
+            Maybe::Is(lit) => lit.got(),
+            Maybe::Isnt => panic!("{item} is not in the text"),
+        };
+        let line = format!("meta.overlays.order = [\"*\", {item}]\n");
+        let base = doc(&line);
+        let base = Meta::<Toy>::read(&base);
+        assert_eq!(
+            Order::read(&base, Maybe::Isnt).err(),
+            Maybe::Is(BadLayer::NotAWord(MetaList::Order, held)),
+            "{item}"
+        );
+    }
+    // the control: a word is no refusal
+    let base = doc("meta.overlays.order = [\"*\", \"x\"]\n");
     let base = Meta::<Toy>::read(&base);
     assert!(Order::read(&base, Maybe::Isnt).is_ok());
 }
