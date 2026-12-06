@@ -42,7 +42,12 @@ a `Walk` of the items;
 a list has no text of its own to be read again, so an array of tables is one
 like any other. A store turns its node into one, a kind turns one
 into its value, and neither knows the other. `BadValue` is the refusal,
-carrying the kind's name and the text offered.
+carrying the kind's name and the text offered. `Literal::got`, a `const fn`,
+answers the `Got` a literal stands for, `Bool`, `Int`, `List`, or `Text`
+carrying its text, which is what `BadValue::new` names with the kind. The
+kinds here refuse a literal of another shape by it, and a kind of a tool's own
+does the same in the crate's words, the four shapes written once, on
+`Literal`: `other => Outcome::Err(BadValue::new("predicate", other.got()))`.
 
 ## Scopes, as types
 
