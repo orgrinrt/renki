@@ -25,19 +25,187 @@ fn need(text: &str) -> usize {
     Toml::spelling_for(text, &mut nodes).unwrap()
 }
 
-#[test]
-fn the_nodes_a_text_can_need_are_the_parsers_bound_and_a_constant() {
-    for len in [0, 1, 2, 10, 64, 100, 4096, 1 << 20] {
-        assert_eq!(
-            Toml::nodes_for(len),
-            tomlfuse_parse::nodes_for(len),
-            "{len}"
-        );
+/// An array of nodes whose length is the answer for 64 bytes, in a constant.
+const ROOM_64: [Node; FOR_64] = [Node::EMPTY; FOR_64];
+
+/// What a key of a text answers.
+#[derive(Clone, Copy)]
+enum Want {
+    Int(i64),
+    Str(&'static str),
+}
+
+/// A text, and a key it holds with what that key answers.
+type Probe = (String, &'static str, Want);
+
+/// Whether `key` of `doc` answers `want`.
+fn answers(doc: &<Toml as Store>::Document<'_>, key: &str, want: Want) -> bool {
+    match (Toml::get(doc, key), want) {
+        (Maybe::Is(Literal::Int(got)), Want::Int(want)) => got == want,
+        (Maybe::Is(Literal::Str(got)), Want::Str(want)) => got == want,
+        _ => false,
     }
-    // the constant is the same number, evaluated before the program runs
-    assert_eq!(FOR_64, tomlfuse_parse::nodes_for(64));
-    // the control: a text that is longer can need more
+}
+
+/// Texts of every kind that makes a read take many nodes for few bytes.
+fn dense() -> Vec<(&'static str, Probe)> {
+    let range = |n: usize, each: &dyn Fn(usize) -> String| (0 .. n).map(each).collect::<String>();
+    let ints = (0 .. 1000)
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    vec![
+        (
+            "a long array",
+            (format!("a = [{ints}]\n"), "a.999", Want::Int(999)),
+        ),
+        (
+            "a long array of single bytes",
+            (
+                format!("a=[{}1]\n", "1,".repeat(999)),
+                "a.999",
+                Want::Int(1),
+            ),
+        ),
+        (
+            "a long array of empty arrays",
+            (
+                format!("a=[{}[]]\nb = 5\n", "[],".repeat(600)),
+                "b",
+                Want::Int(5),
+            ),
+        ),
+        (
+            "many table headers",
+            (
+                range(500, &|i| format!("[t{i}]\n")) + "[u]\nv = 7\n",
+                "u.v",
+                Want::Int(7),
+            ),
+        ),
+        (
+            "many array of tables headers",
+            (
+                range(500, &|i| format!("[[a]]\nk = {i}\n")),
+                "a.499.k",
+                Want::Int(499),
+            ),
+        ),
+        (
+            "many bare array of tables headers",
+            (
+                range(500, &|_| "[[a]]\n".to_string()) + "[[b]]\nk = 1\n",
+                "b.0.k",
+                Want::Int(1),
+            ),
+        ),
+        (
+            "many dotted keys",
+            (
+                range(400, &|i| format!("a.k{i}.v = {i}\n")),
+                "a.k399.v",
+                Want::Int(399),
+            ),
+        ),
+        (
+            "many deep dotted keys",
+            (
+                range(100, &|i| format!("a.b.c.d.e.f.g.h.i.j{i} = {i}\n")),
+                "a.b.c.d.e.f.g.h.i.j99",
+                Want::Int(99),
+            ),
+        ),
+        (
+            "many empty inline tables",
+            (
+                range(500, &|i| format!("t{i} = {{}}\n")) + "v = 1\n",
+                "v",
+                Want::Int(1),
+            ),
+        ),
+        (
+            "long keys with escapes",
+            (
+                range(300, &|i| {
+                    format!("\"key\\tname\\u00e9_{i:04}\" = \"v\\n{i}\"\n")
+                }),
+                "key\tnameé_0299",
+                Want::Str("v\n299"),
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn what_a_caller_relies_on_in_the_nodes_a_text_can_need() {
+    // usable where a concrete constant is: as the length of an array
+    assert_eq!(ROOM_64.len(), FOR_64);
+    // a longer text never gets fewer nodes
+    for len in 0 .. 600 {
+        assert!(Toml::nodes_for(len + 1) >= Toml::nodes_for(len), "{len}");
+    }
+    // the control: a text that is much longer can need more
     assert!(Toml::nodes_for(4096) > Toml::nodes_for(64));
+    // and what a read of a text uses is covered, for the rich text and the dense ones
+    let mut texts = vec![("the rich text", RICH.to_string())];
+    texts.extend(dense().into_iter().map(|(name, (text, ..))| (name, text)));
+    for (name, text) in texts {
+        let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+        let mut spelling = vec![0u8; Toml::spelling_for(&text, &mut nodes).unwrap()];
+        let mut shelves = (&mut nodes[..], &mut spelling[..]);
+        let doc = Toml::read(&text, &mut shelves).unwrap();
+        let used = Toml::document(&doc).used();
+        assert!(used <= Toml::nodes_for(text.len()), "{name}: {used}");
+        assert!(used > 0, "{name} read nothing");
+    }
+}
+
+#[test]
+fn the_empty_text_is_read_with_the_nodes_for_it_and_spells_nothing() {
+    let mut nodes = vec![Node::EMPTY; Toml::nodes_for(0)];
+    assert_eq!(Toml::spelling_for("", &mut nodes).unwrap(), 0);
+    let mut none: [u8; 0] = [];
+    let mut shelves = (&mut nodes[..], &mut none[..]);
+    let doc = Toml::read("", &mut shelves).unwrap();
+    assert_eq!(Toml::get(&doc, "a"), Maybe::Isnt);
+    // the control: a text with a key in it spells it, from the bound for its length
+    let mut nodes = vec![Node::EMPTY; Toml::nodes_for("a = 1\n".len())];
+    assert_eq!(Toml::spelling_for("a = 1\n", &mut nodes).unwrap(), 2);
+}
+
+#[test]
+fn a_dense_text_is_read_with_the_nodes_for_it_and_the_spelling_answered() {
+    for (name, (text, key, want)) in dense() {
+        let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+        let need = match Toml::spelling_for(&text, &mut nodes) {
+            Outcome::Ok(n) => n,
+            other => panic!("{name}: the sizing was answered {other:?}"),
+        };
+        let mut spelling = vec![0u8; need];
+        let mut shelves = (&mut nodes[..], &mut spelling[..]);
+        let doc = match Toml::read(&text, &mut shelves) {
+            Outcome::Ok(doc) => doc,
+            other => panic!("{name}: a read with exactly the answer was {other:?}"),
+        };
+        assert!(answers(&doc, key, want), "{name}: {key}");
+
+        // the control: one node is too few for it, refused on the index
+        let mut one = [Node::EMPTY];
+        match Toml::spelling_for(&text, &mut one) {
+            Outcome::Err(Unread::Short(s)) => assert_eq!(s.shelf(), StoreShelf::Index, "{name}"),
+            other => panic!("{name}: one node was answered {other:?}"),
+        }
+        // and one byte of spelling fewer is refused with the number the answer gave
+        let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+        let mut short = vec![0u8; need - 1];
+        match Toml::read(&text, &mut (&mut nodes[..], &mut short[..])) {
+            Outcome::Err(Unread::Short(s)) => {
+                assert_eq!(s.shelf(), StoreShelf::Spelling, "{name}");
+                assert_eq!(s.exhausted().wanted, need, "{name}");
+            },
+            other => panic!("{name}: one byte short was {other:?}"),
+        }
+    }
 }
 
 #[test]
