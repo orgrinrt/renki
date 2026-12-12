@@ -364,14 +364,16 @@ allocates nothing, and each refusal is a `BadPin` naming what it holds.
 - `Address` is one of two shapes and nothing else. An https address is the
   lowercase scheme `https://`, a host of letters, digits, `-` and `.`, or an
   IPv6 literal in brackets, then an optional `:` and a decimal port from 1 to
-  65535, then a path beginning with `/` and an optional `?` query. A local one
-  is `file:///` and an absolute path. Refused by name: user information
-  before the host, `user@` or `user:secret@`, which a client sends as a
-  credential; a fragment, `#...`, which is never sent; `file:` with a host,
-  `file://host/...`; any other scheme, and a scheme in capitals; a space or a
-  control character anywhere. A path and a query are taken as written and sent
-  to the host they name. `Address::is_local` says which of the two shapes it
-  is.
+  65535, then an optional path beginning with `/`, taken as `/` where there is
+  none, and an optional `?` query. A local one is `file:///` and an absolute
+  path. Refused by name: user information before the host, `user@` or
+  `user:secret@`, which a client sends as a credential; a fragment, `#...`,
+  which is never sent; `file:` with a host, `file://host/...`; a `%` in a
+  `file:` path, since nothing here decodes one, so which bytes it names would
+  be left open; any other scheme, and a scheme in capitals; a space or
+  a control character anywhere. An https path and query are taken as written,
+  percent signs and all, and sent to the host they name. `Address::is_local`
+  says which of the two shapes it is.
 - `Sha256` is a SHA-256 digest as a value: 32 bytes, spelled as 64 lowercase
   hex digits. It is parsed from that spelling and made from bytes by
   `Sha256::from_bytes`, and `Sha256::bytes` and its `Display` give them back.
@@ -411,7 +413,8 @@ row alone.
 The feature `serde`, off by default, gives each kind and `Built` a
 `serde::Deserialize` over borrowed text, so a reader that takes its manifest
 into a type of its own takes these as they are. It is the crate's one optional
-dependency, with serde's default features off.
+dependency, with serde's default features off, and the crate builds on the
+same targets with the feature on as with it off, unix or not.
 
 ```
 BadPin::Commit       <text> is no full commit: 40 or 64 lowercase hex digits
@@ -430,9 +433,10 @@ BadBuilt::Tracked    <target> names a file: address in <layer>, which meta.overl
 For a requirement `<why>` names the first comparator refused and what is
 wrong with it. For an address it is one of: `it holds user information, which
 would be sent as a credential`, `it holds a fragment, which is never sent`,
-`a file: address names no host`, `its scheme is not https or file`, `its
-port is not a number from 1 to 65535`, `it holds a space or a control
-character`, `it names no host`, `its path is not absolute`. `<got>` is what a
+`a file: address names no host`, `a file: path holds a %, which is not
+decoded`, `its scheme is not https or file`, `its port is not a number from 1
+to 65535`, `it holds a space or a control character`, `an https address
+names no host`, `a file: path is not absolute`. `<got>` is what a
 `Got` names. `<layer>` is the layer's word, or `base` or `defaults`.
 
 ## What stays with the readers

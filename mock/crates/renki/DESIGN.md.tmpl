@@ -35,7 +35,12 @@ person's `<config root>/<config_file>` stack, then the default; inside a
 stack, the highest layer that holds the key, with a list appended across the
 layers as the manifest rules say. A key the schema
 does not know is refused by name from any of those places, and a value the
-kind refuses is refused with its source named. The engine receives the result
+kind refuses is refused with its source named. The check passes over the keys
+the launcher reads apart from the settings, and only those: every key of
+`PinKeys`, the version, rev, tag and branch keys, the source's address under
+`git` and the table of built files under `built`; the working
+directory's key, `Workdir::key`, where the tool has one; and `meta`, which is
+the manifest's own. The engine receives the result
 as `<SHORT>_CFG_<KEY>` per setting plus `<SHORT>_CONFIG_FILE` naming the
 person's file, the way it receives `--dir`, and never has two answers to choose
 from. `<SHORT>_CONFIG` is the config directory's override, `renki-dirs`'s, and
@@ -425,9 +430,12 @@ lint and not only when the suite does.
 
 ## Asking a remote for a branch head
 
-A branch pin's head and the launcher's own head are both read with
-`git ls-remote`, through `ls_remote_head`, and it answers within five seconds
-or not at all. The five seconds are one deadline over the whole ask, reading
+A branch pin's head, wherever one is resolved, and the launcher's own head
+are both read with `git ls-remote`, through `ls_remote_head`, and it answers
+within five seconds or not at all. A locked branch is resolved only where "The
+lock" below moves its lock, by the daily ask of "Following a line" and by
+`pin check`; a
+branch pin from a layer git does not track is resolved on every launch. The five seconds are one deadline over the whole ask, reading
 how ssh is configured included, so the listing gets what the read left. Past
 the deadline the child is killed and the call returns an error naming the
 deadline, which both callers already take as a remote that
@@ -463,8 +471,9 @@ deadline; what it started finishes on its own.
 
 ## A refused build forgets its resolution
 
-A branch pin asks the remote for its head on every launch, one `git ls-remote`
-inside its deadline, so a moved branch is built on the launch after it moved,
+A branch pin from a layer git does not track asks the remote for its head on
+every launch, one `git ls-remote` inside its deadline, so a moved branch is
+built on the launch after it moved,
 and a head that did not move keys the build already in the cache and makes no
 cargo call. The recorded resolution is only the offline fallback. A build of the
 resolved revision that failed would otherwise leave that fallback naming a
@@ -547,39 +556,56 @@ the engine is told it is: the tag for a tag or a version pin built from git,
 the version for one the registry built, the commit for a rev or a branch pin.
 `Resolved::git_ref` answers the ref the engine was built from: `("rev",
 <commit>)` for every pin resolved to a full commit, and `("rev", <rev>)` for a
-short rev as written. `Resolved::key_rev` is the revision part of a source
-build's key and nothing else: the commit for a rev or a branch pin,
-`tag:<t>@<commit>` for a tag or a version pin built from git, and `v:<v>` for
-a version under `VersionSource::RegistryThenGitTag`. A moved tag is then a new
-key, and a tag build and a rev build of one commit stay two keys, since their
-labels differ.
+short rev as written. `Resolved::key_rev` is the revision part of the key of a
+git build and nothing else: the commit for a rev or a branch pin, and
+`tag:<t>@<commit>` for a tag or a version pin. A moved tag is then a new key,
+and a tag build and a rev build of one commit stay two keys, since their
+labels differ. No git build sits under a key that names no commit.
 
 Every git attempt of a resolved pin selects its commit, `--git <url> --rev
 <commit>`, with the label handed as `RENKI_REVISION`. A tag or a version
 selects nothing, so a tag moved on the remote changes nothing a repository
-runs until its lock moves. Under `VersionSource::RegistryThenGitTag` the
-registry is tried first for the exact version, `--version =<v>`, and keyed by
-that version alone: the registry keeps one artifact per version and never
-replaces it, and the tool's choice of that source is its statement that the
-name belongs to the repository, so the commit is not asked of a registry
-build. Where the registry has no such version, the git attempt builds the
-commit, under the same key.
+runs until its lock moves.
 
-Where the build of a locked commit is refused, the launcher asks `git
-ls-remote <url>` once, inside the deadline, and where no branch and no tag of
-the remote names that commit, it says so in a line of its own, since the
-repair is to resolve the pin again and not to look at the build.
+Under `VersionSource::RegistryThenGitTag` a version has two keys. The
+registry's build is `--version =<v>`, labelled with the version and keyed by
+the version alone, `v:<v>`: the registry keeps one artifact per version and
+never replaces it, and the tool's choice of that source is its statement that
+the name belongs to the repository, so no commit is asked of it and none is
+told to the engine it built. The git build of the version's commit is keyed by
+`key_rev`, labelled with the tag, as for any version pin. A run looks for the
+registry's build first, then the git build's, and builds in the same order. A
+kept engine under `v:<v>` is run only where cargo's record of what it
+installed, in that key's install root, names the engine crate from a source
+beginning `registry+`; one whose record names another source, or that has no
+record, is not run, and the collector takes it as a key nobody resolves to.
+
+Where the build of a locked commit is refused, the launcher asks the remote
+for that commit alone: `git -c protocol.version=2 fetch --depth=1 --no-tags
+<url> <commit>` into an empty scratch repository under the cache, inside the
+ask's deadline, removed after. Where git refuses with `not our ref`, the
+remote does not have the commit, and the run says so in a line of its own,
+since the repair is to resolve the pin again and not to look at the build.
+Every other answer, the commit fetched, any other refusal, the deadline,
+leaves the build's own refusal as it is. The sketch
+`202612120750_asking-a-remote-for-one-commit` shows a remote under protocol
+version 2 serving an ancestor no ref names and an object no ref reaches, and
+refusing with `not our ref` only a commit it never had; under version 0 it
+refused all of them alike, which is why version 2 is asked for and why no
+other refusal is taken for a lost commit.
 
 `Resolved::without_network` resolves a rev as before, and a tag, a version, a
 range or a branch only from a lock that holds it; with none it refuses as it
-refused a branch.
+refused a branch. The build is handed to `resolved_and_built` as a function,
+`cache::ensure_built` in a run, so a test hands in its own and resolution and
+the lock are tested with no `cargo`.
 
 ```
 <short>: the tag <t> is not on <url>
 <short>: none of the tags <tags> of version <v> is on <url>
 <short>: no tag on <url> is a version inside <requirement>
 <short>: the branch <b> is not on <url>
-<short>: <lock> holds <commit>, which no branch or tag of <url> names any more, and its build was refused; `<short> pin update` resolves <form> <value> again
+<short>: <lock> holds <commit>, which <url> does not have, so it cannot be built; `<short> pin update` resolves <form> <value> again
 ```
 
 ## The lock
@@ -592,11 +618,13 @@ of the manifest, whose layers are `<name>.<word>.<ext>`. It holds a `Locked`,
 read and written through the TOML store, the written file opening with one
 comment line naming the tool and its `pin update`: `form`, one of `version`,
 `range`, `rev`, `tag` and `branch`; `value`, the pin's text as the file wrote
-it; `url`; `commit`, a full commit, or a short rev as written; `tag` for a
-tag, a version or a range; and `version` for a version or a range. A branch
-pin is locked to the head it resolved to, as every other form is to its
-commit. `BadLock` refuses a key the lock does not know, a missing key, a form
-it does not know and a field its form has not.
+it; `url`; `commit`; `tag` for a tag, a version or a range; and `version` for
+a version or a range. `commit` has one grammar by form: for a `rev` pin it is
+the rev exactly as the pin wrote it, equal to `value`; for every other form it
+is a full `renki_config::Commit`. A branch pin is locked to the head it
+resolved to, as every other form is to its commit. `BadLock` refuses a key the
+lock does not know, a missing key, a form it does not know, a field its form
+has not, and a `commit` its form's grammar refuses.
 
 A run reads the lock where the pin comes from a tracked layer. Where the
 lock's form, value and url are the pin's, its commit and label are the
@@ -609,8 +637,10 @@ address names it. The lock moves in three cases and no other:
 - the lock is of another pin, because the repository changed its pin: the
   same, saying what the lock held;
 - `<short> pin update`: the pin is resolved again, the newest version inside a
-  range, the tag's commit or the branch's head now, and the lock written where
-  it changed.
+  range, the tag's commit or the branch's head now; where that differs from
+  the lock, the engine for it is had as a run has it, kept, read or built,
+  with the run's lines, and then the lock is written. The engine is not run.
+  A refused build leaves the lock as it was and says so.
 
 A run never moves a lock that agrees with its pin, whatever the remote holds.
 The lock is written only after the engine for its commit is had, kept, read or
@@ -636,6 +666,7 @@ unless "The upgrade" below has an engine for it.
 <short>: the pin is now <form> <value>, and <lock> held <form> <value>; locked to <label> at <commit>; commit it, so every clone runs this commit
 <short>: <lock> moved from <label> at <commit> to <label> at <commit>
 <short>: <lock> already holds the newest of <form> <value>, <label> at <commit>
+<short>: <label> at <commit> did not build, so <lock> still holds <label> at <commit>
 <short>: <lock> could not be written (<why>); running <label> at <commit> without it
 <short>: <lock> does not read: <the BadLock line>; `<short> pin update` writes it again
 <short>: running the pin <form> <value> from <file>, which git does not track; <lock> is left as it is
@@ -650,7 +681,8 @@ BadLock::Unknown     the lock holds <key>, which is none of form, value, url, co
 BadLock::Missing     the lock has no <key>
 BadLock::Form        the lock's form is <text>, which is none of version, range, rev, tag and branch
 BadLock::Field       the lock holds <key>, which a <form> pin has not
-BadLock::Commit      the lock's commit: <the BadPin line>
+BadLock::Commit      the lock's commit for a <form> pin: <the BadPin line>
+BadLock::Rev         the lock's commit is <text>, and a rev pin's lock holds the rev as written, <value>
 ```
 
 ## The upgrade
@@ -665,8 +697,13 @@ new key and the lock is written. The old key names no commit, so nothing shows
 its engine is a build of the commit the lock now holds, and it is not reused;
 no repository resolves to it any more, so the collector takes it. That one
 build, the first run with the network after the update, is the upgrade's cost
-for a tag pin and for a version pin built from git; a version under
-`VersionSource::RegistryThenGitTag` keeps its key, `v:<v>`, and costs nothing.
+for a tag pin and for a version pin built from git. Under
+`VersionSource::RegistryThenGitTag` the old `v:<v>` is the registry's key
+still, and is kept by the test "A pin resolves to one commit" gives: run where
+cargo's install record names a `registry+` source, at no cost, and not run
+where it names a git source, the build an earlier launcher made from the tag,
+or where there is no record; the git build of the commit is then made under
+its own key.
 A branch pin with no lock and no remote runs from its last resolution, as
 before, until a run with the network writes its lock.
 
@@ -766,14 +803,24 @@ built reports the revision its build of the tag carried, which is not asked of
 it here.
 
 An `exec` that fails returns to the launcher before anything is replaced.
-Where the engine it tried was a built file, the launcher removes that file's
-directory under its lock, says so, builds the commit from source and runs that
-build. A file that starts and then fails, a dynamic loader refusing a library
-version say, is past the launcher's reach: a release owes a file that runs on
-every machine of its target.
+Where the engine it tried was a built file and the error is the file's, the
+launcher removes that file's directory under its lock, says so, builds the
+commit from source and runs that build. The file's errors are `ENOEXEC`, a
+format this machine does not run, and `ENOENT` or `ELIBBAD` while the file
+itself is in place, its loader or interpreter missing or bad. Every other
+error, `E2BIG`, `ENOMEM`, `ETXTBSY`, `EACCES`, `EPERM` and the rest, is the
+machine's or the moment's and not the file's: it is refused as a failed
+`exec` is refused today, and the file stays.
 
-The engine is handed `<SHORT>_ENGINE_FROM`, `built` or `source`, beside the
-commit, as "What a tool is told" below says.
+A file that starts and then fails, a dynamic loader refusing a library version
+say, is past the launcher's reach, since the launcher is gone by then: a
+release owes a file that runs on every machine of its target. The way out on a
+machine where one does not is `<SHORT>_NO_BUILT_ENGINE`: set to anything but
+the empty string, a run takes no row, as for a manifest with no table, and
+builds from source; the `pin` query then prints `built=off`.
+
+The engine is handed `<SHORT>_ENGINE_FROM`, `built`, `source` or `registry`,
+and the commit where it has one, as "What a tool is told" below says.
 
 ```
 <short>: running the built engine for <target> at <commit>, checked against its sha256
@@ -812,6 +859,7 @@ The launcher reads `curl`'s standard output in chunks of at most 64 KiB. For
 each chunk it adds the chunk's length to a count, refuses where the count
 passes `Tool::built_limit`, hands the chunk to its digest, and writes it to the
 scratch file, in that order, so no byte past the limit is digested or written.
+The chunk goes to the run's `EngineDigest`, below.
 At `Tool::built_deadline` from the start it kills the child and refuses,
 whatever `curl` is doing, and it kills the child on a refusal over the limit.
 A `file:` address is read by the same loop from the file, opened only where it
@@ -826,10 +874,16 @@ is the launcher's, beside `ask`; whoever writes a row needs the bytes and the
 digest, and no client.
 
 The digest is SHA-256 by the `sha2` crate, with its default features off,
-reached through one function of the launcher's and named nowhere else in it,
-so another owner later changes that one function. `sha2` is `no_std`, needs no
-allocator with those features off, and asks Rust 1.88, under this crate's floor
-of 1.89. The stack's own digest crate, `arvo-digest`, says it is not
+reached through one type of the launcher's, `EngineDigest`: `new`, `update`
+with each chunk, and `finish`, which gives a `renki_config::Sha256`. It is the
+one place `sha2` is named, so another owner later changes that one type. The
+dependency brings `sha2`, `digest`, `crypto-common`, `block-buffer`,
+`hybrid-array`, `typenum` and `cfg-if`, and `cpufeatures` on x86, x86-64 and
+aarch64, which takes `libc` on aarch64 linux, android and apple, a crate
+already in the tree; the count of dependencies the crate's description states
+is of direct ones. `sha2` is `no_std`, needs no allocator with those features
+off, and asks Rust 1.88, under this crate's floor of 1.89; the crates it
+brings ask 1.85 at most. The stack's own digest crate, `arvo-digest`, says it is not
 cryptographic, and the crates under it build only with the nightly feature
 `const_trait_impl`, which no stable toolchain has, so it is not the owner
 today. Whoever writes a row computes its digest by the same crate and spells
@@ -858,19 +912,31 @@ are off the arguments and before the tool's commands; `Tool::defect` refuses a
 tool command of its name, as it refuses one named `locate`. `<short> pin`
 prints `key=value` lines: `form`, `value`, `url`, `commit`, `tag`, `version`,
 `from` (`lock`, `remote`, `override`, or `before-lock` for the upgrade's
-engine), `target`, `built` (`taken`, `none` or
-`no-table`), `engine` (the kept executable's path, where one is kept),
-`asked` (when the remote was last asked of newer engines, in unix seconds, or
-`never`), `answered` (`yes` or `no`, for that ask), and `newer_inside` and
-`newer_outside` (what it found, empty where it answered and found nothing). So
-a script tells none newer from an ask that never ran or failed. It resolves
-where there is no lock, as a run would, and writes the lock as a run would.
-`<short> pin check` asks the remote now, records the answer and prints the
-same lines, and moves nothing; `<short> pin update` moves the lock.
+engine), `target`, `built` (`taken`, `none`, `no-table` or `off`), `engine`
+(the kept executable's path, where one is kept), `follows` (`yes` for a
+version, a range or a branch, `no` for a tag or a rev), `asked` (when the
+remote was last asked of newer engines, in unix seconds, or `never`),
+`answered` (`yes` or `no`, for that ask), `newer_inside` and `newer_outside`
+(the newer versions it found) and `newer_head` (a branch's head where it is
+past the lock), each empty where the ask answered and found nothing. So a
+script tells none newer from an ask that never ran or failed. A pin that
+follows nothing has `asked=never`.
 
-The engine is handed `<SHORT>_ENGINE_COMMIT`, the commit it runs, or the rev
-as written where that is short, and `<SHORT>_ENGINE_FROM`, `built` or
-`source`, so it can say what it is with no question of its own.
+The query never writes. Where a lock agrees with the pin it prints the lock's
+answer; where none does, it resolves as a run would, asking the remote, and
+prints that with `from=remote`, writing no lock, since a query answers where
+the engine cannot build and a lock names only a commit whose engine was had.
+`<short> pin check` asks the remote now for newer engines, records the answer
+and prints the same lines; it writes only that record and moves nothing, and
+for a pin that follows nothing it asks nothing. `<short> pin update` moves the
+lock as "The lock" says, having the engine first.
+
+The engine is handed `<SHORT>_ENGINE_FROM`, `built`, `source` or `registry`,
+and `<SHORT>_ENGINE_COMMIT`, the commit it runs, or the rev as written where
+that is short. An engine the registry built is told no commit: its
+`<SHORT>_ENGINE_COMMIT` is removed from the environment it is handed, since no
+commit was asked of it. So it can say what it is with no question of its
+own.
 
 A tool built on renki reads no pin key and no lock, resolves no pin, computes
 no key, reads and checks no built file and moves no lock: each is the
@@ -884,6 +950,6 @@ launcher's, and a second answer beside it would drift from it.
   until they are moved. An index of rows a release publishes, read by `pin
   update`, is not in this design.
 - The digest's owner is `sha2` until a cryptographic arm of the stack's digest
-  crate builds on a stable toolchain; moving to it changes the one function.
+  crate builds on a stable toolchain; moving to it changes `EngineDigest`.
 - A launcher installed from a built file, and a release's signature over a
   row, are not designed here.
