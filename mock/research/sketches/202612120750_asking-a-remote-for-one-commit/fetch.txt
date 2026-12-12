@@ -1,0 +1,16 @@
+B, the tip of main exit=0
+From ../remote
+ * branch            <B> -> FETCH_HEAD
+
+A, an ancestor of main that no ref names exit=0
+From ../remote
+ * branch            <A> -> FETCH_HEAD
+
+C, the tip of a deleted branch, still in the object store exit=0
+From ../remote
+ * branch            <C> -> FETCH_HEAD
+
+Z, a commit the remote never had exit=128
+fatal: remote error: upload-pack: not our ref <Z>
+fatal: git upload-pack: not our ref <Z>
+

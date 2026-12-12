@@ -1,0 +1,13 @@
+B, the tip of main exit=0
+From ../remote
+ * branch            <B> -> FETCH_HEAD
+
+A, an ancestor of main that no ref names exit=1
+error: Server does not allow request for unadvertised object <A>
+
+C, the tip of a deleted branch, still in the object store exit=1
+error: Server does not allow request for unadvertised object <C>
+
+Z, a commit the remote never had exit=1
+error: Server does not allow request for unadvertised object <Z>
+
