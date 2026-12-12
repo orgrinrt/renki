@@ -1,0 +1,8 @@
+[package]
+name = "the-target-a-launcher-was-built-for"
+version = "0.0.0"
+edition = "2024"
+build = "build.rs"
+publish = false
+
+[workspace]

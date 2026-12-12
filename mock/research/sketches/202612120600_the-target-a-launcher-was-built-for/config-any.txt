@@ -1,0 +1,2 @@
+wasm32-unknown-unknown checks
+thumbv7em-none-eabihf checks
