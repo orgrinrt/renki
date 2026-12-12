@@ -259,7 +259,11 @@ sink rather than reserialising, so a person's comments survive every
 multi-line value is replaced whole, a line inside a multi-line string is never
 taken for a key, and a key under a `[[name]]` header is edited in that
 element. One parser serves the store, the stack and the deserialising, so a
-manifest is never parsed two ways.
+manifest is never parsed two ways. The writer splits the key it is handed by
+`renki_config::dotted`, finds a key's table by its segments and not by its
+last dot, and writes each segment of a new header or key by `write_key` of
+the name `dotted::name` gives, so a quoted segment is written back as one
+name.
 
 The writer's spelling is given whole for a caller writing a TOML text of its
 own: `write_key(name, into)` writes one segment of a key, bare where TOML
@@ -280,7 +284,11 @@ date, a time or a date-time in its RFC 3339 text with `T` between date and
 time and the fraction of a second as written, a one-line array),
 the lines in byte order of the path. The order is found by walking the
 leaves smallest first through the room's index, and the lines go into a
-`core::fmt::Write` sink. `get <key>` is the dump's line for that key.
+`core::fmt::Write` sink. `get <key>` is the dump's line for that key. The
+dotted path is spelled as the store spells a key, a name of anything but a
+bare key's characters quoted, and the dump walks it by `renki_config::dotted`;
+only the Rust reader meets such a name, since the POSIX reader refuses a
+quoted key.
 
 ## The refusals
 

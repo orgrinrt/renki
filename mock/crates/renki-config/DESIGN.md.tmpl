@@ -141,10 +141,14 @@ A store spells a segment that holds anything but a bare key's characters,
 segment is a separator, and a quoted segment is one name, dots and all, so
 `built."thumbv8m.main-none-eabi".rev` is three segments and a reader meets
 `thumbv8m.main-none-eabi` whole. `dotted::under`, `below`, `split` and
-`first` step over a quoted segment as one, and `dotted::name(segment)` is the
-name a segment spells: the segment where it is bare, the text between its
-quotes where it holds no escape, and `Isnt` where it holds one, which no name
-a reader here asks for does. A `get`, a `shape` or a `set` of a
+`first` step over a quoted segment as one, and `dotted::name(segment,
+spelling)` is the name a segment spells: the segment where it is bare, the
+text between its quotes where it holds no escape, and where it holds one, the
+text decoded by a basic string's escapes into the bytes `spelling` lends,
+which as many bytes as the segment has always hold. Every reader that takes a
+name out of a key names it by this function and by no split of its own, so a
+name reaches a type, a table or a line as the file wrote it, quotes and
+escapes taken off. A `get`, a `shape` or a `set` of a
 key spelled this way reaches the same entry the walk of the keys named. The crate's own readers of a dotted
 key, the `meta` table, the predicate table, the merge's `meta.unset` and
 `meta.replace` and `Stack::new`'s walk of the tables above a key, use these
@@ -420,7 +424,8 @@ as TOML writes it: the walk takes the one segment after `<prefix>_built`, read
 by `dotted::name`, as the target, and the `serde` reader takes the same key of
 the table it is handed, so the two readers meet one name and refuse alike. A
 key that is no `Target` is refused as `BadBuilt::Field` with an empty field,
-written `<key>: <the BadPin line>`. A field that is no text is refused by its
+written `<key>: <the BadPin line>`, `<key>` being the name `dotted::name`
+gives. A field that is no text is refused by its
 kind's line over the words for what it holds, `a boolean`, `an integer`, `a
 list` or `a table`, which no kind takes. A `<prefix>_built` that holds no table
 is refused as `BadBuilt::Table` at the walk's first step, so a malformed table

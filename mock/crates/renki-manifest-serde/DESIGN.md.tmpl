@@ -57,7 +57,13 @@ and asks `renki_config::stacked` for every key, so `meet`, `meta.replace` and
 - The root and every table are a map over the names directly under it in any
   read layer, each once, in byte order. The root leaves `meta` out. A table
   holds what every layer holding it holds, merged by the same rule, and an
-  inline table is a table.
+  inline table is a table. Each name is the one `renki_config::dotted::name`
+  gives of its segment of the key, so a name the store spells quoted,
+  `"thumbv8m.main-none-eabi"` or `"a b"`, reaches the type without its quotes,
+  borrowed from the room where it holds no escape. One that holds an escape
+  is decoded into 256 bytes the deserializer keeps on its stack and handed as
+  a passing string, not a borrowed one; a longer one is refused at its key,
+  with the words `the name holds an escape and is longer than 256 bytes`.
 - A value is handed from the layer `stacked` names: a boolean as `bool`, an
   integer as `i64`, a float as `f64`, a string as text borrowed from the room,
   decoded where it had an escape, and a date, a time or a date-time as its

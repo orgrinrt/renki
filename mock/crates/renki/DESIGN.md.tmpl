@@ -75,8 +75,9 @@ into shelves sized for its length and asked through `Store::get` and
 `Store::keys`; a syntax error is the store's refusal, with its line. A text
 read into a type, the descriptor and the registry, is one layer over the
 parsed text, read by `renki-manifest-serde`'s `from_view`. Cargo's record of
-what it installed is keyed by names that hold dots, `name 1.0.0 (source)`,
-which a dotted key cannot reach, so it is walked by entries:
+what it installed is keyed by names that hold dots and spaces, `name 1.0.0
+(source)`, and what is read of each is the name itself, so it is walked by
+entries:
 `Toml::entry(doc, "v1")` and `TomlEntry::children`, each child named by its
 key as the file wrote it, decoded, and its list read by `TomlEntry::children`
 and `TomlEntry::string`. The
@@ -596,7 +597,8 @@ for that commit alone: `git -c protocol.version=2 fetch --depth=1 --no-tags
 --end-of-options <url> <commit>` into an empty scratch repository under the
 cache, inside the ask's deadline, removed after. It is asked only for a full
 `Commit`, which a rev pin's short rev is not, so nothing the file wrote is
-read by git as an option. Where git refuses with `not our ref`, the
+read by git as an option. A git older than 2.24 refuses `--end-of-options`;
+its refusal is no `not our ref`, so the build's own refusal is said. Where git refuses with `not our ref`, the
 remote does not have the commit, and the run says so in a line of its own,
 since the repair is to resolve the pin again and not to look at the build.
 That line is said only where the remote answered under protocol version 2;
@@ -643,7 +645,7 @@ is a full `renki_config::Commit`. A branch pin is locked to the head it
 resolved to, as every other form is to its commit. `BadLock` refuses a key the
 lock does not know, a missing key, a form it does not know, a field its form
 has not, and a `commit` its form's grammar refuses, and `BadLock::Document` a
-text that is no TOML, by the store's refusal. `Locked::parse` is public, so a
+text that is no TOML, holding the store's refusal as its text, with its line. `Locked::parse` is public, so a
 test of a tool's hook reads a repository's lock as `Resolved::without_network`
 takes it, and answers a `BadLock`. A pin read from a tool's older keys,
 through `Tool::hooks.legacy_pin`, is locked beside where the config file would
@@ -687,10 +689,13 @@ With no remote, a tag, version, range or branch pin with no lock, or with a
 lock of another pin, is refused, naming the url and which of the two it is,
 unless "The upgrade" below has an engine for it.
 
-Every `<label>` in the lines below is `Resolved::label`, in a run and in `pin
-update` alike, so a registry build is named by its version in both. A commit
-a remote answered is read as a `renki_config::Commit` before a lock holding it
-is written.
+Every `<label>` of what a run or `pin update` resolves is `Resolved::label`,
+in both alike, so a registry build is named by its version in both. A lock
+records no build, so what a lock held is named by what it holds: its tag
+where it has one, else its commit. A commit a remote answered is read as a
+`renki_config::Commit` before anything is built or written for it; an answer
+that is no full commit is refused by its line, the run builds nothing and
+writes no lock, and `pin update` leaves the lock as it is.
 
 ```
 <short>: locked <form> <value> to <label> at <commit> in <lock>; commit it, so every clone runs this commit
@@ -705,6 +710,7 @@ is written.
 <short>: <url> could not be asked for <form> <value> (<why>), and <lock> holds <form> <value>, the pin before it was changed
 <short>: <url> could not be asked for <form> <value> (<why>), so <lock> is left as it is
 <short>: the pin <form> <value> is from <file>, which git does not track, so there is no lock of it to move
+<short>: <url> answered <text> for <form> <value>, which is no commit: <the BadPin line>
 ```
 
 The lock's refusals, each written after the lock's path:
@@ -761,7 +767,8 @@ says one line where the head is no longer the locked commit. A tag or a rev
 pin is not asked: it names one commit and nothing newer is its.
 
 The ask is recorded under the state root, one record per lock, named by the
-lock's path: the pin and the locked commit it was asked for, the time it ran,
+lock's path made canonical by the file system, so one lock reached by two
+paths keeps one record: the pin and the locked commit it was asked for, the time it ran,
 whether the remote answered, and what was newer. A record of another pin or
 another locked commit is not the lock's, and the next run asks. So two
 repositories on one pin are each told, and the query of each answers against
@@ -838,9 +845,12 @@ lowercase hex digits and nothing else, so neither can name a path outside the
 cache. The file is recorded in the registry with the repository and collected
 as any key is; the toolchain field of its row is empty. A scratch directory a
 launcher killed mid-read left beside the keys under `builds/`, named with a
-leading dot and its process, is swept by the collector as the scratch under
-`tools/` is, by the same rule of age, and never one of the running process's
-own. The digest is checked
+leading dot, its digest and its process, is swept by the collector only where
+the build lock of that digest can be taken at that moment, held while it
+removes the scratch, and never one of the running process's own. Every read
+of a built file holds that lock from its start to its rename, so a read in
+progress, however long its tool's deadline, is never swept, and no age is
+asked. The digest is checked
 once, when the file is placed; a placed file is run on later runs by its place
 and not digested again.
 
@@ -857,18 +867,39 @@ an empty file, bytes of no format and an ELF file for another machine each
 run by the shell through `Command::exec`, and a script naming a missing
 interpreter returning `ENOENT`. So a file this target cannot run is kept out
 when it is placed. After its digest holds and before it is made executable,
-its leading bytes are read: a file beginning `#!` is a script and is taken; a
-file whose header names the format, the word size, the byte order and the
-machine the launcher's own executable's header names is taken; any other is
-refused. The launcher's header is read from `std::env::current_exe` at that
-moment, and for ELF the identification's class and data bytes and
-`e_machine` are compared, for Mach-O the magic and the cpu type, and where
-either is a fat Mach-O file it is taken where the two share a cpu type.
-The launcher's own executable is the fact, so no table of targets is written:
-a table chosen at compile time from the target would hold the same facts by
-hand, and a target added later would not be in it. Where the launcher's own
-executable cannot be read, or is of a format other than these two, the file
-is taken on its digest alone, as before. An empty file has no header and is
+the first 20 bytes of the file and of the launcher's own executable, read
+from `std::env::current_exe` at that moment, are handed to one function of
+the two runs of bytes, which takes or refuses the file:
+
+- a file beginning `#!` is a script and is taken;
+- where the launcher's bytes begin `\x7fELF`, the file is taken where it
+  begins `\x7fELF` and its bytes 4 and 5, the class and the byte order, and
+  18 and 19, `e_machine`, equal the launcher's;
+- where the launcher's bytes begin one of the Mach-O magics, `fe ed fa ce`,
+  `ce fa ed fe`, `fe ed fa cf`, `cf fa ed fe`, or of the fat magics, `ca fe
+  ba be` and `ca fe ba bf`, the file is taken where it begins one of those
+  six, and nothing more is compared;
+- where the launcher's own executable cannot be read, or begins none of
+  these, the file is taken on its digest alone, as before;
+- any other file is refused.
+
+On ELF the format, word size, byte order and machine are compared, since a
+file of another machine there fails with `ENOEXEC`, which the shell takes.
+On Mach-O the format alone is: an apple target's `execve` refuses a Mach-O
+file of another architecture with `EBADARCH` and a malformed one with
+`EBADMACHO`, which are not `ENOEXEC` and come back, and evict as below. So
+no fat header is walked and no cpu type or subtype read, and a Java class
+file, which shares `ca fe ba be`, is taken by the look and refused by the
+kernel as a malformed fat file. No sketch shows the apple side: that
+`execve` returns those two errors there, that `execvp` does not hand them to
+the shell, and that a Java class file is refused so, are read from the
+platform's documented behaviour and are what a test on an apple machine
+would settle. The other way, comparing the cpu type and walking a fat
+header's `nfat_arch` entries in both fat magics, was weighed and not taken:
+it is more to write for what the kernel's own errors already tell. The
+launcher's own executable is the fact, so no table of targets is written: a
+table chosen at compile time from the target would hold the same facts by
+hand, and a target added later would not be in it. An empty file has no header and is
 refused, so a limit of nothing, `Tool::built_limit` of zero, takes no file at
 all, and a deadline of nothing refuses every read; `Tool::defect` is silent on
 both, which are the tool's own to want.
@@ -1035,7 +1066,11 @@ and `<SHORT>_ENGINE_COMMIT`, the commit it runs, or the rev as written where
 that is short. An engine the registry built is told no commit: its
 `<SHORT>_ENGINE_COMMIT` is removed from the environment it is handed, since no
 commit was asked of it. So it can say what it is with no question of its
-own. An engine run by `--engine` was built from a working tree and resolved
+own. An engine kept from before a lock, which "The upgrade" runs, is told
+`registry` where it is a `v:<v>` whose install record names a registry, as
+"A pin resolves to one commit" tests it, and `source` otherwise, and no
+commit: its `<SHORT>_ENGINE_COMMIT` is removed, since no commit names it.
+An engine run by `--engine` was built from a working tree and resolved
 from no pin: both variables are removed from the environment it is handed, so
 neither, inherited from an engine that called the launcher, names another
 engine or its commit.
