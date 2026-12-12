@@ -135,9 +135,17 @@ root, which every key sits under: `under(key, "")` is the whole key, and
 name out of a file and must not take it for the root says so where it reads
 it, as the merge does for `meta.replace` and `meta.unset`.
 
-Every dot is a separator: a segment the store spells holding a dot reads as
-two, as it does in the dotted spelling itself, and a reader that must not meet
-one refuses the name where it reads it. The crate's own readers of a dotted
+A store spells a segment that holds anything but a bare key's characters,
+`A-Z`, `a-z`, `0-9`, `_` and `-`, quoted, as TOML writes it: `"..."`, with
+`\"` and `\\` for a quote and a backslash inside. Every dot outside a quoted
+segment is a separator, and a quoted segment is one name, dots and all, so
+`built."thumbv8m.main-none-eabi".rev` is three segments and a reader meets
+`thumbv8m.main-none-eabi` whole. `dotted::under`, `below`, `split` and
+`first` step over a quoted segment as one, and `dotted::name(segment)` is the
+name a segment spells: the segment where it is bare, the text between its
+quotes where it holds no escape, and `Isnt` where it holds one, which no name
+a reader here asks for does. A `get`, a `shape` or a `set` of a
+key spelled this way reaches the same entry the walk of the keys named. The crate's own readers of a dotted
 key, the `meta` table, the predicate table, the merge's `meta.unset` and
 `meta.replace` and `Stack::new`'s walk of the tables above a key, use these
 and spell none of their own.
@@ -184,6 +192,13 @@ leaf is that key's wrong shape; a definition in an overlay is refused at its
 first leaf; and a name `meta.replace` lists that the layer does not hold is
 refused at `meta.replace`'s own place in that order. Both readers refuse the
 same one first. `unknown_keys` and the resolver never see a key under `meta`.
+
+Whether a layer is one git is not to track is answered once, here, by
+`Meta::names_untracked(layer, untracked)`: the layer's `Part` and the base's
+`untracked` literal, a word the list names, or `local`, `secret` and
+`private` where the base names no list, and never the base or `defaults`.
+`Built::may_sit_in` and every reader that asks the same of a layer, the
+launcher's among them, call it and write the test nowhere else.
 
 `glob_matches` is the one glob rule both readers keep: `*`, `?` and `[...]`
 within one path segment, with `!` negating a bracket, which is the POSIX
@@ -399,7 +414,17 @@ allocates nothing, and each refusal is a `BadPin` naming what it holds.
 `Address`; and `sha256`, a `Sha256`; exactly those three. `BuiltTable` walks
 a pin's `<prefix>_built` table through the store, one `Target` and its `Built`
 per key, and refuses the first malformed key or row in the document's order
-with a `BadBuilt` naming the target and the field. `Built::may_sit_in` answers
+with a `BadBuilt` naming the target and the field. A key of the table is a
+target's name whole, dots among its characters, `"thumbv8m.main-none-eabi"`
+as TOML writes it: the walk takes the one segment after `<prefix>_built`, read
+by `dotted::name`, as the target, and the `serde` reader takes the same key of
+the table it is handed, so the two readers meet one name and refuse alike. A
+key that is no `Target` is refused as `BadBuilt::Field` with an empty field,
+written `<key>: <the BadPin line>`. A field that is no text is refused by its
+kind's line over the words for what it holds, `a boolean`, `an integer`, `a
+list` or `a table`, which no kind takes. A `<prefix>_built` that holds no table
+is refused as `BadBuilt::Table` at the walk's first step, so a malformed table
+is never passed over. `Built::may_sit_in` answers
 whether a row may be held by a layer, given the layer and the words of
 `meta.overlays.untracked`: a row whose address is `file:` names a path on one
 machine, so it may sit only in a layer git is not to track, and is refused in
@@ -423,20 +448,24 @@ BadPin::Address      <text> is neither an https address nor a file:/// one: <why
 BadPin::Sha256       <text> is no sha256: 64 lowercase hex digits
 BadPin::Version      <text> is no version: major.minor.patch, with an optional -pre and +build
 BadPin::Requirement  <text> is no version requirement: <why>
+BadBuilt::Table      holds <got>, where the built files are a table keyed by target
 BadBuilt::Shape      <target> holds <got>, where a row of a built file is a table
 BadBuilt::Missing    <target> has no <field>
 BadBuilt::Unknown    <target> has <field>, which is none of rev, url and sha256
 BadBuilt::Field      <target>.<field>: <the BadPin line>
+BadBuilt::Field      <key>: <the BadPin line>, for a key that is no target
 BadBuilt::Tracked    <target> names a file: address in <layer>, which meta.overlays.untracked does not name
 ```
 
 For a requirement `<why>` names the first comparator refused and what is
 wrong with it. For an address it is one of: `it holds user information, which
 would be sent as a credential`, `it holds a fragment, which is never sent`,
-`a file: address names no host`, `a file: path holds a %, which is not
+`a file: address names a host`, `a file: path holds a %, which is not
 decoded`, `its scheme is not https or file`, `its port is not a number from 1
 to 65535`, `it holds a space or a control character`, `an https address
-names no host`, `a file: path is not absolute`. `<got>` is what a
+names no host`, `a file: address is not file:/// and an absolute path`. Each
+says what the address holds that is refused: `file://host/x` names a host,
+and `file:x` and `file:/x` are not the one local shape. `<got>` is what a
 `Got` names. `<layer>` is the layer's word, or `base` or `defaults`.
 
 ## What stays with the readers
