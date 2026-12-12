@@ -20,7 +20,8 @@
 //! for every reader that applies them.
 //!
 //! This crate is the schema, the store contract, the layer rules, the
-//! predicate and the resolver, and nothing else. It reads no file and no
+//! predicate and the resolver, the kinds a pin and a built file's row are
+//! written in, and nothing else. It reads no file and no
 //! environment, runs no process, allocates nothing, borrows every string from
 //! text the caller holds, and speaks notko's [`Outcome`] and [`Maybe`]. A
 //! reader implements a [`Store`] for the file format it keeps, does the
@@ -45,6 +46,7 @@
 // name the design has to account for.
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
+mod address;
 pub mod dotted;
 mod held;
 mod kind;
@@ -53,7 +55,9 @@ mod list;
 mod literal;
 mod merge;
 mod meta;
+mod pin;
 mod predicate;
+mod requirement;
 mod resolve;
 mod row;
 mod scope;
@@ -61,8 +65,10 @@ mod setting;
 mod shelves;
 mod stack;
 mod store;
+mod version;
 mod walk;
 
+pub use address::Address;
 pub use held::{FirstHeld, Naming};
 pub use kind::{Bool, Choice, Choices, Int, Kind, List, PathText, PredicateName, Text};
 pub use layer::{BadLayer, LayerName, Order, Part, layer_of};
@@ -70,7 +76,9 @@ pub use list::{ListValue, TextItems};
 pub use literal::{BadValue, Got, Literal};
 pub use merge::{BadMerge, Meet, Shape, meet};
 pub use meta::{Meta, MetaList, glob_matches};
+pub use pin::{BadPin, Commit, Sha256, Target};
 pub use predicate::{Answers, BadPredicate, Predicate, Predicates, holds, truthy};
+pub use requirement::{Requirement, VersionPin};
 pub use resolve::{
     BadConfig,
     EnvKey,
@@ -88,4 +96,5 @@ pub use setting::{Setting, key_is_wellformed};
 pub use shelves::{Shelves, ShortShelf, StoreShelf};
 pub use stack::{BadStack, Holding, Layer, ListRun, Stack, stacked};
 pub use store::{BadDocument, Origin, Rendered, Store};
+pub use version::Version;
 pub use walk::Walk;
