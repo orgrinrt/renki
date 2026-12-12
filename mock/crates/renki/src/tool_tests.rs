@@ -38,6 +38,7 @@ const WITH: Tool = Tool {
     self_update:     SelfUpdate::ChaseTheBranch,
     built_limit:     512 * 1024 * 1024,
     built_deadline:  std::time::Duration::from_secs(15 * 60),
+    pin_query:       Some("pin"),
     hooks:           Hooks::NONE,
 };
 

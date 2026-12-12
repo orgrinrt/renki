@@ -34,6 +34,21 @@ pub(crate) enum Unanswered {
     NotThere(String),
 }
 
+/// A tag read as a version: the version, its text with no `v`, and the tags it is spelled as.
+struct Tagged<'a> {
+    version:   Version<'a>,
+    bare:      &'a str,
+    spellings: Vec<String>,
+}
+
+/// What a remote holds newer than a locked version: the highest version the requirement
+/// matches, and the highest it does not, each as the text of its version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Newer {
+    pub(crate) inside:  Option<String>,
+    pub(crate) outside: Option<String>,
+}
+
 /// One listing of a remote: each ref with the object it names.
 pub(crate) struct Listing {
     rows: Vec<(String, String)>,
@@ -58,6 +73,29 @@ impl Listing {
     /// The head of the branch `branch`.
     pub(crate) fn head(&self, branch: &str) -> Option<&str> {
         self.object(&format!("refs/heads/{branch}"))
+    }
+
+    /// Each tag listed that is a version: with one leading `v` taken off it is a
+    /// `Version` whose own tags, as the hook names them or the bare version where
+    /// there is none, include the tag.
+    fn versions(&self, hook: Option<fn(&str) -> Vec<String>>) -> Vec<Tagged<'_>> {
+        let mut found = Vec::new();
+        for name in self.tags() {
+            let bare = name.strip_prefix('v').unwrap_or(name);
+            let Outcome::Ok(version) = Version::parse(bare) else {
+                continue;
+            };
+            let mut spellings = Vec::new();
+            tags_of(hook, bare, &mut spellings);
+            if spellings.iter().any(|t| t == name) {
+                found.push(Tagged {
+                    version,
+                    bare,
+                    spellings,
+                });
+            }
+        }
+        found
     }
 
     /// The names of the tags listed, each once.
@@ -199,28 +237,18 @@ pub(crate) fn range(
     deadline: Duration,
 ) -> Result<Answer, Unanswered> {
     let listing = ls_remote(sources, url, &["--tags"], deadline).map_err(Unanswered::Unasked)?;
-    let mut best: Option<(Version<'_>, &str, Vec<String>)> = None;
-    for name in listing.tags() {
-        let bare = name.strip_prefix('v').unwrap_or(name);
-        let Outcome::Ok(v) = Version::parse(bare) else {
-            continue;
-        };
-        let mut spellings = Vec::new();
-        tags_of(hook, bare, &mut spellings);
-        if !spellings.iter().any(|t| t == name) || !requirement.matches(&v) {
-            continue;
-        }
-        if best.as_ref().is_none_or(|(b, ..)| v > *b) {
-            best = Some((v, bare, spellings));
-        }
-    }
+    let best = highest(listing.versions(hook), |v| requirement.matches(v));
     let none = || {
         Unanswered::NotThere(format!(
             "{short}: no tag on {url} is a version inside {}",
             requirement.as_str()
         ))
     };
-    let (_, bare, spellings) = best.ok_or_else(none)?;
+    let Tagged {
+        bare,
+        spellings,
+        ..
+    } = best.ok_or_else(none)?;
     spellings
         .iter()
         .find_map(|t| {
@@ -233,6 +261,44 @@ pub(crate) fn range(
             })
         })
         .ok_or_else(none)
+}
+
+/// The highest of `tagged` that `keep` takes; of two of one version, the first.
+fn highest<'a>(tagged: Vec<Tagged<'a>>, keep: impl Fn(&Version<'a>) -> bool) -> Option<Tagged<'a>> {
+    let mut best: Option<Tagged<'a>> = None;
+    for t in tagged {
+        if keep(&t.version) && best.as_ref().is_none_or(|b| t.version > b.version) {
+            best = Some(t);
+        }
+    }
+    best
+}
+
+/// The versions on `url` newer than `locked`, from one listing of its tags. Inside is the
+/// highest `requirement` matches, where the pin has one; outside is the highest the
+/// requirement does not match, a pre-release left out, since no pin asked for one.
+pub(crate) fn newer(
+    sources: &impl SshSources,
+    url: &str,
+    requirement: Option<&Requirement<'_>>,
+    locked: &Version<'_>,
+    hook: Option<fn(&str) -> Vec<String>>,
+    deadline: Duration,
+) -> Result<Newer, String> {
+    let listing = ls_remote(sources, url, &["--tags"], deadline)?;
+    let tagged = listing.versions(hook);
+    let inside = |v: &Version<'_>| v > locked && requirement.is_some_and(|r| r.matches(v));
+    let outside = |v: &Version<'_>| {
+        v > locked && v.pre().is_empty() && !requirement.is_some_and(|r| r.matches(v))
+    };
+    let (inside, outside) = (
+        highest(listing.versions(hook), inside),
+        highest(tagged, outside),
+    );
+    Ok(Newer {
+        inside:  inside.map(|t| t.bare.to_string()),
+        outside: outside.map(|t| t.bare.to_string()),
+    })
 }
 
 /// The head of `branch` on `url`.

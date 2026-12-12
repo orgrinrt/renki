@@ -159,6 +159,12 @@ pub struct Tool {
     /// read. At the deadline the read is ended and refused, whatever it is
     /// doing. [`Tool::CONVENTIONS`] gives fifteen minutes.
     pub built_deadline:  Duration,
+    /// The name of the query the launcher answers about this checkout's pin: its form, the
+    /// commit it resolved to, where that came from and what is newer. `Some("pin")` in
+    /// [`Tool::CONVENTIONS`], with `check` and `update` after it. Tried after the flags are off
+    /// the arguments and before the tool's own commands; [`Tool::defect`] refuses a tool
+    /// command of the same name. `None` for a tool that leaves the word to its engine.
+    pub pin_query:       Option<&'static str>,
     /// The tool-specific parts, all optional.
     pub hooks:           Hooks,
 }
@@ -572,6 +578,7 @@ impl Tool {
         self_update:     SelfUpdate::ChaseTheBranch,
         built_limit:     512 * 1024 * 1024,
         built_deadline:  Duration::from_secs(15 * 60),
+        pin_query:       Some("pin"),
         settings:        &[],
         commands:        &[],
         hooks:           Hooks::NONE,
@@ -583,76 +590,6 @@ impl Tool {
     pub fn command_named(&self, args: &[std::ffi::OsString]) -> Option<&'static Command> {
         let first = args.first()?.to_str()?;
         self.commands.iter().find(|c| c.name == first)
-    }
-
-    /// The first thing wrong with the command table, or `None`.
-    ///
-    /// An empty name is matched by every bare argument, so the launcher
-    /// answers the command instead of passing the argument to the engine. A
-    /// name the crate's own queries take is unreachable, since those are
-    /// tried first: `locate`'s subcommand, and `config` where the tool has
-    /// settings. Two commands of one name is the same defect between
-    /// themselves, decided by table order rather than by anything declared.
-    const fn commands_defect(&self) -> Option<&'static str> {
-        let mut i = 0;
-        while i < self.commands.len() {
-            let name = self.commands[i].name;
-            if name.is_empty() {
-                return Some(
-                    "a command's name is empty, so the launcher answers an empty argument \
-                     and the engine never sees it",
-                );
-            }
-            if let Some(l) = self.locate
-                && const_str_eq(name, l.subcommand)
-            {
-                return Some(
-                    "a command is named the same as locate's subcommand, which is tried first, \
-                     so the command never runs",
-                );
-            }
-            if !self.settings.is_empty() && const_str_eq(name, crate::config::query::SUBCOMMAND) {
-                return Some(
-                    "a command is named `config`, which a tool with settings answers first, \
-                     so the command never runs",
-                );
-            }
-            // The flags come off the arguments before the table is looked
-            // at, wherever they sit, so a command named after one is taken
-            // as the flag: the directory flag vanishes with no message, the
-            // engine flag is refused as a flag with nothing after it, and
-            // `--cfg` swallows what follows as a value.
-            if const_str_eq(name, self.dir_flag) {
-                return Some(
-                    "a command is named the same as dir_flag, which is stripped before the \
-                     table is read, so the command vanishes",
-                );
-            }
-            if const_str_eq(name, self.engine_flag) {
-                return Some(
-                    "a command is named the same as engine_flag, which is taken off before the \
-                     table is read, so the command is refused as a flag with no path after it",
-                );
-            }
-            if !self.settings.is_empty() && const_str_eq(name, Cli::CFG_FLAG) {
-                return Some(
-                    "a command is named `--cfg`, which a tool with settings takes off before \
-                     the table is read, so the command is swallowed as a flag",
-                );
-            }
-            let mut j = 0;
-            while j < i {
-                if const_str_eq(name, self.commands[j].name) {
-                    return Some(
-                        "two commands share a name, so the second is unreachable and which \
-                         one runs is decided by table order",
-                    );
-                }
-                j += 1;
-            }
-            i += 1;
-        }
-        None
     }
 
     /// The file name of the binary the engine's build produces.
@@ -771,60 +708,11 @@ impl Tool {
         if let Some(bad) = self.config_keys_collide() {
             return Some(bad);
         }
-        if let Some(bad) = self.commands_defect() {
+        if let Some(bad) = self.pin_query_defect() {
             return Some(bad);
         }
-        None
-    }
-
-    /// Whether two of the names read out of the repo's config are the same
-    /// string.
-    ///
-    /// Six names come out of one document of the repo's config: the five pin
-    /// keys and the working directory's. A collision between two of them is not a
-    /// duplicated line in a config, it is one line answering two questions,
-    /// and which answer wins is decided by the order the reader happens to try
-    /// them in rather than by anything a descriptor said.
-    ///
-    /// Both halves do real damage. Two pin keys the same and the more specific
-    /// form wins, so `version` spelled the same as `tag` is read as a tag,
-    /// which skips the registry attempt and the `version_tags` rewrite and
-    /// fetches a different artifact under the same config. The working
-    /// directory sharing a pin key means one string is both a path and a
-    /// revision.
-    ///
-    /// Separate from the emptiness checks above because it is a different
-    /// question: those ask whether a name can be used at all, this asks
-    /// whether two of them mean the same thing.
-    const fn config_keys_collide(&self) -> Option<&'static str> {
-        let k = &self.pin_keys;
-        // Written out rather than looped, because a `const fn` cannot build the
-        // array of `&str` this would iterate over, and the pairs are few.
-        let names: [&'static str; 6] =
-            [k.version, k.rev, k.tag, k.branch, k.git, match self.workdir {
-                // A tool with no working directory has five names to compare,
-                // and repeating one of them against itself is the cheapest way
-                // to say so in a const context: it collides with nothing new.
-                Some(w) => w.key,
-                None => k.version,
-            }];
-        let mut i = 0;
-        while i < names.len() {
-            let mut j = i + 1;
-            while j < names.len() {
-                // The workdir slot standing in as `version` is the one pair
-                // that must not count, and it is exactly `i == 0, j == 5`.
-                let stand_in = i == 0 && j == 5 && self.workdir.is_none();
-                if !stand_in && const_str_eq(names[i], names[j]) {
-                    return Some(
-                        "two of the names read out of a repo's config are the same string, \
-                         so one line answers two questions and which one wins is decided by \
-                         the order they are tried in",
-                    );
-                }
-                j += 1;
-            }
-            i += 1;
+        if let Some(bad) = self.commands_defect() {
+            return Some(bad);
         }
         None
     }
@@ -939,6 +827,9 @@ fn normalize(p: PathBuf) -> PathBuf {
     }
     p
 }
+
+#[path = "tool_defects.rs"]
+mod defects;
 
 #[cfg(test)]
 #[path = "tool_tests.rs"]

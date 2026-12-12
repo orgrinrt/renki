@@ -112,12 +112,16 @@ mod engine;
 mod env;
 pub mod extension;
 mod fetch;
+mod follow;
 mod hash;
 mod install_record;
 mod lock;
 mod manifest;
 mod nested;
 mod pin;
+mod pin_query;
+mod pin_source;
+mod pin_update;
 mod read;
 mod registry;
 mod remote;
@@ -143,7 +147,8 @@ pub use crate::env::{GIT_REPO_ENV, sanitize_git_env};
 pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
-use crate::resolution::{Built, PinAt, message_forgetting_a_refusal, resolved_and_built};
+use crate::pin_source::{PinSource, resolve_pin};
+use crate::resolution::{Built, message_forgetting_a_refusal, resolved_and_built};
 pub use crate::tool::{
     Anchor,
     Check,
@@ -156,15 +161,6 @@ pub use crate::tool::{
     VersionSource,
     Workdir,
 };
-
-/// Where a resolved pin came from, so the registry can tell a repo that has
-/// adopted an explicit pin from one still on whatever legacy fallback the tool
-/// honours. That difference is the migration-detection signal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PinSource {
-    Config,
-    Legacy,
-}
 
 /// The launcher entry. A tool's `main` is this and nothing else.
 ///
@@ -413,6 +409,13 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return config::query::answer(tool, root.as_deref(), &cli, args);
     }
 
+    // The pin, answered the same way: what it resolved to, where that came from and what
+    // is newer, with `check` and `update` after it. It is the launcher's, so it is tried
+    // before the tool's own commands.
+    if pin_query::is_the_pin_query(tool, args) {
+        return pin_query::answer(tool, args);
+    }
+
     // And the tool's own, tried last of the three so the crate's queries keep
     // their names. A root is looked for and not required: the command this
     // exists for is the one that makes the repository, so `None` is handed
@@ -524,6 +527,18 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         ask::ASK_DEADLINE,
         cache::ensure_built,
     )?;
+    // Told of a newer engine at most once a day, after this one is had and before it runs.
+    if let Some(line) = follow::daily(
+        tool,
+        &at,
+        &state_root,
+        nested::inside_a_build_script(nested::process_var),
+        &ask::ThisProcess,
+        now_secs(),
+        ask::ASK_DEADLINE,
+    ) {
+        eprintln!("{line}");
+    }
     let pin = at.pin;
 
     // Record this repo and build in the registry, remove on every run the builds
@@ -603,90 +618,6 @@ fn run_command(
     let repo_file = root.map(|r| r.join(tool.config_file));
     let settings = config::resolve_files(tool, cli, &user_file, repo_file.as_deref())?;
     (command.run)(&Invocation::new(tool, &cwd, root, &settings, args))
-}
-
-/// The pin: the config's own key, then whatever legacy fallback the tool
-/// honours, which keeps a repo mid-migration running until it adopts one.
-fn resolve_pin(
-    tool: &Tool,
-    located: Option<&discover::Located>,
-    root: &Path,
-    workdir: &Path,
-) -> Result<(PinAt, PinSource), String> {
-    let where_to = located
-        .map(|l| l.config_path.clone())
-        .unwrap_or_else(|| root.join(tool.config_file));
-    // The lock sits beside the config file, a legacy pin's beside where the
-    // config file would be.
-    let lock = crate::lock::lock_path(&where_to);
-    // The repository's file is read with its layers, so a layer overrides a pin
-    // as it overrides a setting. A file that cannot be read is told below, with
-    // the repair its refusal wants.
-    let read = located.map(|l| crate::manifest::read_header(tool, &l.config_path));
-    if let Some(Ok(header)) = &read
-        && let Some(pin) = header.to_pin(tool)
-    {
-        let untracked = header.untracked_file.clone();
-        return Ok((
-            PinAt {
-                pin,
-                lock,
-                untracked,
-            },
-            PinSource::Config,
-        ));
-    }
-    if let Some(legacy) = tool.hooks.legacy_pin
-        && let Some(pin) = legacy(workdir)
-    {
-        return Ok((
-            PinAt {
-                pin,
-                lock,
-                untracked: None,
-            },
-            PinSource::Legacy,
-        ));
-    }
-    // A config that is not TOML parses to an empty header, which reaches here
-    // looking exactly like a config that names no pin. The repair for the two
-    // is not the same, and telling somebody to add a key that is sitting in
-    // front of them sends them looking in the wrong place.
-    if let Some(l) = located
-        && let Ok(s) = std::fs::read_to_string(&l.config_path)
-        && let Some(why) = crate::manifest::syntax_error(&s)
-    {
-        return Err(format!(
-            "{} is not readable as TOML, so no pin could be read from it:\n\n{why}\n",
-            l.config_path.display()
-        ));
-    }
-    // A file the layers refuse is not a file with no pin either: say what the
-    // read refused.
-    if let Some(Err(why)) = read {
-        return Err(why);
-    }
-    // A key that was aimed at this tool and missed. Telling somebody to add a
-    // pin to a file that, to them, already carries one sends them looking in
-    // the wrong place, so name what is actually sitting there.
-    let nearly = located
-        .and_then(|l| std::fs::read_to_string(&l.config_path).ok())
-        .and_then(|s| crate::manifest::near_miss(tool, &s))
-        .map(|k| {
-            format!(
-                "\n{} carries `{k}`, which is not one of the keys read for a pin. If \
-                 that was meant to be the pin, the spelling is below.\n",
-                where_to.display(),
-            )
-        })
-        .unwrap_or_default();
-    Err(format!(
-        "no {} pin found. add one to {}:\n{nearly}\n    {} = \"0.1.0\"   # the released \
-         engine version\n",
-        tool.engine_crate,
-        where_to.display(),
-        tool.pin_keys.version
-    ))
 }
 
 #[cfg(test)]

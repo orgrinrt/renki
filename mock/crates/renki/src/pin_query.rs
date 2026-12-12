@@ -1,0 +1,256 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! `<short> pin`, the query the launcher answers about a checkout's pin without running the
+//! engine: what the pin resolved to, where that came from and what is newer. `pin check` asks
+//! the remote for newer engines now and records the answer; `pin update` moves the lock.
+//!
+//! The query writes nothing. A lock that agrees with the pin is the answer; with none it resolves
+//! as a run would and writes no lock, since a lock names only a commit whose engine was had.
+
+use std::ffi::OsString;
+use std::io::Write as _;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::ask::{ASK_DEADLINE, ThisProcess};
+use crate::follow::{self, Record, Standing};
+use crate::lock::Locked;
+use crate::pin::{self, Reference, Resolved};
+use crate::remote::Unanswered;
+use crate::resolution::{PinAt, Run, unasked};
+use crate::tool::Tool;
+use crate::{cache, discover};
+
+/// Whether `args` is this query for `tool`.
+pub(crate) fn is_the_pin_query(tool: &Tool, args: &[OsString]) -> bool {
+    tool.pin_query
+        .is_some_and(|name| args.first().and_then(|a| a.to_str()) == Some(name))
+}
+
+/// What a pin stands at, and where that came from.
+struct Stand {
+    resolved: Resolved,
+    commit:   String,
+    tag:      Option<String>,
+    version:  Option<String>,
+    from:     &'static str,
+}
+
+/// What the pin of `at` stands at: the lock where it holds the pin, else what the remote says,
+/// else what an earlier launcher kept or a branch last resolved to. Writes nothing.
+fn stand(tool: &Tool, at: &PinAt, run: &Run<'_>, deadline: Duration) -> Result<Stand, String> {
+    let (pin, short) = (&at.pin, tool.short);
+    let lock = at.lock.display().to_string();
+    let held = if at.untracked.is_none() {
+        Locked::read(&at.lock).map_err(|line| {
+            format!("{short}: {lock} does not read: {line}; `{short} pin update` writes it again")
+        })?
+    } else {
+        None
+    };
+    if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
+        return Ok(Stand {
+            resolved: pin::of_lock(tool, pin, l),
+            commit:   l.commit.clone(),
+            tag:      l.tag.clone(),
+            version:  l.version.clone(),
+            from:     "lock",
+        });
+    }
+    let override_or = |tracked: &'static str| {
+        if at.untracked.is_some() { "override" } else { tracked }
+    };
+    match pin::ask(tool, pin, &ThisProcess, deadline) {
+        Ok(answer) => {
+            Ok(Stand {
+                resolved: pin::of_answer(tool, pin, &answer),
+                commit:   answer.commit,
+                tag:      answer.tag,
+                version:  answer.version,
+                from:     override_or("remote"),
+            })
+        },
+        Err(Unanswered::NotThere(line)) => Err(line),
+        Err(Unanswered::Unasked(why)) => {
+            if let Some(resolved) = pin::kept_from_before(pin)
+                && run.kept_engine(&resolved).is_some()
+            {
+                return Ok(Stand {
+                    resolved,
+                    commit: String::new(),
+                    tag: None,
+                    version: None,
+                    from: "before-lock",
+                });
+            }
+            if let Reference::Branch(b) = &pin.reference
+                && let Some(commit) = pin::last_resolution(run.cache_root, &pin.url, b)
+            {
+                let answer = crate::remote::Answer {
+                    commit:  commit.clone(),
+                    tag:     None,
+                    version: None,
+                };
+                return Ok(Stand {
+                    resolved: pin::of_answer(tool, pin, &answer),
+                    commit,
+                    tag: None,
+                    version: None,
+                    from: override_or("before-lock"),
+                });
+            }
+            Err(unasked(tool, pin, &lock, held.as_ref(), &why))
+        },
+    }
+}
+
+/// The `key=value` lines of the query for `stand`, `record` the last ask of newer engines.
+fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> String {
+    let pin = &at.pin;
+    let follows = follow::follows(&pin.reference);
+    let engine = run
+        .kept_engine(&stand.resolved)
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let record = record.filter(|_| follows);
+    let (asked, answered, inside, outside, head) = match record {
+        Some(r) => {
+            (
+                r.asked.to_string(),
+                if r.answered { "yes" } else { "no" },
+                r.newer_inside.as_str(),
+                r.newer_outside.as_str(),
+                r.newer_head.as_str(),
+            )
+        },
+        None => ("never".to_string(), "", "", "", ""),
+    };
+    format!(
+        "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\nengine={engine}\n\
+         follows={}\nasked={asked}\nanswered={answered}\nnewer_inside={inside}\n\
+         newer_outside={outside}\nnewer_head={head}\n",
+        pin.reference.form(),
+        pin.reference.value(),
+        pin.url,
+        stand.commit,
+        stand.tag.as_deref().unwrap_or(""),
+        stand.version.as_deref().unwrap_or(""),
+        stand.from,
+        if follows { "yes" } else { "no" },
+    )
+}
+
+/// `pin`: what the pin of `at` stands at and the last ask of newer engines, as lines. Writes
+/// nothing.
+pub(crate) fn shown(
+    tool: &Tool,
+    at: &PinAt,
+    cache_root: &Path,
+    state_root: &Path,
+    root: &Path,
+    deadline: Duration,
+) -> Result<String, String> {
+    let toolchain = cache::rustc_fingerprint(Some(root));
+    let run = Run {
+        tool,
+        pin: &at.pin,
+        cache_root,
+        root,
+        toolchain: &toolchain,
+    };
+    let stand = stand(tool, at, &run, deadline)?;
+    let record = follow::read(&follow::record_path(state_root, &at.pin));
+    Ok(lines(at, &run, &stand, record.as_ref()))
+}
+
+/// `pin check`: ask the remote now for newer engines than the pin stands at, record the answer
+/// and give the lines of `pin`. A pin that follows nothing asks nothing and records nothing. The
+/// only thing written is the record; no lock moves.
+pub(crate) fn checked(
+    tool: &Tool,
+    at: &PinAt,
+    cache_root: &Path,
+    state_root: &Path,
+    root: &Path,
+    now: u64,
+    deadline: Duration,
+) -> Result<String, String> {
+    let toolchain = cache::rustc_fingerprint(Some(root));
+    let run = Run {
+        tool,
+        pin: &at.pin,
+        cache_root,
+        root,
+        toolchain: &toolchain,
+    };
+    let stand = stand(tool, at, &run, deadline)?;
+    let standing = Standing {
+        commit:  &stand.commit,
+        version: stand.version.as_deref(),
+    };
+    let path = follow::record_path(state_root, &at.pin);
+    let record = follow::ask(tool, &at.pin, &standing, &ThisProcess, now, deadline);
+    if let Some(r) = &record
+        && let Err(why) = follow::write(&path, r)
+    {
+        eprintln!("{}: the ask could not be recorded ({why})", tool.short);
+    }
+    Ok(lines(at, &run, &stand, record.as_ref()))
+}
+
+/// What `<short> pin`, `pin check` or `pin update` is asked, and its answer on the terminal.
+pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
+    let name = tool.pin_query.unwrap_or_default();
+    let verb = args.get(1).map(|a| a.to_str());
+    if !matches!(verb, None | Some(Some("check" | "update"))) || args.len() > 2 {
+        return Err(format!(
+            "{} {name} takes no argument, `check` or `update`",
+            tool.short
+        ));
+    }
+    let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
+    let located = discover::locate(tool, &root)?;
+    let workdir = located
+        .as_ref()
+        .map(|l| l.workdir.clone())
+        .unwrap_or_else(|| tool.workdir_default(&root));
+    let (at, _) = crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir)?;
+    let cache_root = cache::cache_root(tool)?;
+    let state_root = cache::state_root(tool)?;
+    let text = match verb {
+        Some(Some("update")) => {
+            let line = crate::pin_update::updated(
+                tool,
+                &at,
+                &cache_root,
+                &root,
+                ASK_DEADLINE,
+                cache::ensure_built,
+            )?;
+            eprintln!("{line}");
+            return Ok(());
+        },
+        Some(Some("check")) => {
+            checked(
+                tool,
+                &at,
+                &cache_root,
+                &state_root,
+                &root,
+                crate::now_secs(),
+                ASK_DEADLINE,
+            )?
+        },
+        _ => shown(tool, &at, &cache_root, &state_root, &root, ASK_DEADLINE)?,
+    };
+    std::io::stdout()
+        .write_all(text.as_bytes())
+        .map_err(|e| format!("could not write the answer: {e}"))
+}
+
+#[cfg(test)]
+#[path = "pin_query_tests.rs"]
+mod tests;

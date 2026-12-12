@@ -111,20 +111,7 @@ pub(crate) fn resolved_and_built(
             if let Some(built) = run.from_before(&why, &mut build) {
                 return built;
             }
-            let held = match &held {
-                None => "there is no lock to run from".to_string(),
-                Some(l) => {
-                    format!(
-                        "{lock} holds {} {}, the pin before it was changed",
-                        l.reference.form(),
-                        l.reference.value()
-                    )
-                },
-            };
-            return Err(format!(
-                "{short}: {} could not be asked for {form} {value} ({why}), and {held}",
-                pin.url
-            ));
+            return Err(unasked(tool, pin, &lock, held.as_ref(), &why));
         },
     };
     let built = run
@@ -146,9 +133,35 @@ pub(crate) fn resolved_and_built(
     Ok(built)
 }
 
+/// The refusal of a pin whose remote could not be asked and that has nothing to run from, `held`
+/// the lock at `lock`, whatever pin it is of.
+pub(crate) fn unasked(
+    tool: &Tool,
+    pin: &Pin,
+    lock: &str,
+    held: Option<&Locked>,
+    why: &str,
+) -> String {
+    let (form, value) = (pin.reference.form(), pin.reference.value());
+    let held = match held {
+        None => "there is no lock to run from".to_string(),
+        Some(l) => {
+            format!(
+                "{lock} holds {} {}, the pin before it was changed",
+                l.reference.form(),
+                l.reference.value()
+            )
+        },
+    };
+    format!(
+        "{}: {} could not be asked for {form} {value} ({why}), and {held}",
+        tool.short, pin.url
+    )
+}
+
 /// The line a run says of the lock it wrote for `locked`, `held` what the file held before,
 /// or of the lock it could not write.
-fn wrote(
+pub(crate) fn wrote(
     short: &str,
     lock: &str,
     locked: &Locked,
@@ -185,7 +198,7 @@ fn wrote(
 }
 
 /// The remote's answer for `pin`, a branch's head recorded as its offline fallback.
-fn asked(
+pub(crate) fn asked(
     tool: &Tool,
     pin: &Pin,
     cache_root: &Path,
@@ -199,15 +212,30 @@ fn asked(
 }
 
 /// One run's resolution: what the build of each key reads.
-struct Run<'r> {
-    tool:       &'r Tool,
-    pin:        &'r Pin,
-    cache_root: &'r Path,
-    root:       &'r Path,
-    toolchain:  &'r str,
+pub(crate) struct Run<'r> {
+    pub(crate) tool:       &'r Tool,
+    pub(crate) pin:        &'r Pin,
+    pub(crate) cache_root: &'r Path,
+    pub(crate) root:       &'r Path,
+    pub(crate) toolchain:  &'r str,
 }
 
 impl Run<'_> {
+    /// The engine kept for `resolved`, where one is: the registry's build where cargo's record
+    /// names a registry source, else the git build's.
+    pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {
+        if let Some((key_rev, _)) = resolved.registry_build(self.tool) {
+            let (_, install_root, bin) = self.kept(&key_rev);
+            if bin.is_file()
+                && crate::install_record::from_a_registry(&install_root, self.tool.engine_crate)
+            {
+                return Some(bin);
+            }
+        }
+        let (_, _, bin) = self.kept(&resolved.key_rev);
+        bin.is_file().then_some(bin)
+    }
+
     /// The key of `key_rev`, and where its engine is kept.
     fn kept(&self, key_rev: &str) -> (String, PathBuf, PathBuf) {
         let key = crate::cache::compute_key(&self.pin.url, key_rev, self.toolchain);
@@ -220,7 +248,11 @@ impl Run<'_> {
     /// The engine for `resolved`: the registry's build first where the tool takes one, a
     /// kept one run only where cargo's record names a registry source, then the git build.
     /// A refused build forgets the branch resolution it was built from.
-    fn have(&self, resolved: Resolved, build: &mut impl Build) -> Result<Built, BuildError> {
+    pub(crate) fn have(
+        &self,
+        resolved: Resolved,
+        build: &mut impl Build,
+    ) -> Result<Built, BuildError> {
         let toolchain = self.toolchain.to_string();
         if let Some((key_rev, registry)) = resolved.registry_build(self.tool) {
             let (key, install_root, bin) = self.kept(&key_rev);

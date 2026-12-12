@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::pin::{Pin, Reference, branch_resolution_path};
+use crate::resolution::PinAt;
 use crate::retry::BuildError;
 
 fn pin(reference: Reference) -> Pin {
