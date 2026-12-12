@@ -47,6 +47,7 @@
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
 mod address;
+mod built;
 pub mod dotted;
 mod held;
 mod kind;
@@ -61,6 +62,8 @@ mod requirement;
 mod resolve;
 mod row;
 mod scope;
+#[cfg(feature = "serde")]
+mod serde_impls;
 mod setting;
 mod shelves;
 mod stack;
@@ -69,6 +72,7 @@ mod version;
 mod walk;
 
 pub use address::Address;
+pub use built::{BadBuilt, Built, BuiltTable};
 pub use held::{FirstHeld, Naming};
 pub use kind::{Bool, Choice, Choices, Int, Kind, List, PathText, PredicateName, Text};
 pub use layer::{BadLayer, LayerName, Order, Part, layer_of};

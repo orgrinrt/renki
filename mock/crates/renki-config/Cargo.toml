@@ -18,6 +18,19 @@ include = ["src/**/*.rs", "tests/**/*.rs", "README.md", "LICENSE"]
 # the stable floor the launcher promises its installers.
 [dependencies]
 notko = { version = "0.0.1", default-features = false }
+# The one optional dependency, for the feature `serde`: the kinds of a pin and
+# a built file's row read by a reader that takes its manifest into a type of
+# its own. Off by default, with serde's own default features off, so it builds
+# where `std` is not.
+serde = { version = "1", default-features = false, optional = true }
+
+[features]
+serde = ["dep:serde"]
 
 [lib]
 doctest = true
+
+[dev-dependencies]
+# A plain test run reads the kinds through serde too, so its tests run without
+# asking for the feature.
+renki-config = { path = ".", features = ["serde"] }

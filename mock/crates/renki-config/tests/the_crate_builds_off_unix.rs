@@ -56,3 +56,12 @@ fn the_crate_checks_for_a_target_with_no_unix() {
         check(target, &[]);
     }
 }
+
+// Fails when the feature `serde` brings `std`, a unix item or a dependency
+// that does not build where those are not, into the crate.
+#[test]
+fn the_crate_checks_for_a_target_with_no_unix_with_serde_on() {
+    for target in TARGETS {
+        check(target, &["--features", "serde"]);
+    }
+}
