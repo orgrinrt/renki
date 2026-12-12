@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "flavour": "",
+  "member": "renki",
+  "green": {
+    "full": "95dc05184959ccac2cb6116233f026847be02752ef03a87ce0cd5a7902a68390",
+    "own": {
+      "renki": "af89940593150cc5b0ce8b2411e729bbd78990b920c6d0da6be36737b36bea61",
+      "renki-config": "74799dc27dfa3855e065bf94b79ad02311af5a07356d7a2d9f722848363b84f4",
+      "renki-dirs": "636a19e3d2228fc5a17935da401e3c79719095f27b5c1eb10e4956404e176202",
+      "renki-manifest": "365ab20d508def03e2d48477d64bb0e3ad5964e4821a595acacad17910ffe060",
+      "renki-manifest-serde": "d127034d87f95f3e8354425bfd5d2b0f288d9fb62c0c92788a00ed37d4df563d"
+    }
+  },
+  "tests": {},
+  "bins": {
+    "renki": "770ec6640b47946dddf1d87875cb7c6b278dacabc893bbad1e05acd1ee236d14",
+    "renki::every_rust_file_is_under_the_header_tool": "f05ae338cf151632b899363e33427ceb9993ef769b636f9a4dd7451f8b96e030",
+    "renki::the_readme_tells_the_truth_about_the_package": "6136f58a5fda8e815c09d991d7fb2844a26b87e5bbfe6e7b45c432d0438bd3aa",
+    "renki::the_unix_assumption_is_stated": "0e6b1471333791b9afd7cd3052b13bf510689d4e0791ed234ab74bcd9d0d6407"
+  }
+}

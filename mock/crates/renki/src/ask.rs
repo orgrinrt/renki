@@ -70,14 +70,15 @@ pub(crate) fn run_within(
 }
 
 /// A file one stream of a child is written to, removed when this is dropped,
-/// on every path out of [`run_within`].
-struct Scratch {
+/// on every path out of [`run_within`]. The fetch of a built file keeps the
+/// error stream of its child in one too.
+pub(crate) struct Scratch {
     path: PathBuf,
     file: File,
 }
 
 impl Scratch {
-    fn new(what: &str) -> Result<Self, String> {
+    pub(crate) fn new(what: &str) -> Result<Self, String> {
         let dir = std::env::temp_dir();
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -111,11 +112,18 @@ impl Scratch {
         ))
     }
 
-    fn for_child(&self, what: &str) -> Result<Stdio, String> {
+    pub(crate) fn for_child(&self, what: &str) -> Result<Stdio, String> {
         self.file
             .try_clone()
             .map(Stdio::from)
             .map_err(|e| format!("could not hand {what} its output file: {e}"))
+    }
+
+    /// The file opened again for reading, with a position of its own, so it can
+    /// be read while the child is still writing it: a handle cloned for the
+    /// child shares the child's position.
+    pub(crate) fn reader(&self, what: &str) -> Result<File, String> {
+        File::open(&self.path).map_err(|e| format!("could not read what {what} wrote: {e}"))
     }
 
     fn read_back(&mut self, what: &str) -> Result<Vec<u8>, String> {

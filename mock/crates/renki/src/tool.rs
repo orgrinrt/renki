@@ -149,6 +149,16 @@ pub struct Tool {
     /// `config` is, before a root is required, so one runs where there is no
     /// repository at all. Empty for a tool with none. See [`Command`].
     pub commands:        &'static [Command],
+    /// The most bytes of a built file the launcher reads from an address.
+    ///
+    /// A file is counted as it is read and refused where the count passes
+    /// this, with no byte past it digested or written. [`Tool::CONVENTIONS`]
+    /// gives 512 MiB.
+    pub built_limit:     u64,
+    /// How long the launcher takes to read a built file, from the start of the
+    /// read. At the deadline the read is ended and refused, whatever it is
+    /// doing. [`Tool::CONVENTIONS`] gives fifteen minutes.
+    pub built_deadline:  Duration,
     /// The tool-specific parts, all optional.
     pub hooks:           Hooks,
 }
@@ -560,6 +570,8 @@ impl Tool {
         engine_flag:     Cli::ENGINE_FLAG,
         locate:          Some(Locate::DEFAULT),
         self_update:     SelfUpdate::ChaseTheBranch,
+        built_limit:     512 * 1024 * 1024,
+        built_deadline:  Duration::from_secs(15 * 60),
         settings:        &[],
         commands:        &[],
         hooks:           Hooks::NONE,

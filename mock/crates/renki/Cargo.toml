@@ -69,6 +69,10 @@ renki-manifest-serde = { version = "=0.0.1-rc.1", path = "../renki-manifest-serd
 # Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
 tomlfuse-parse = "=0.0.1-rc.1"
 notko = { version = "0.0.1", default-features = false }
+# The digest of a built file, SHA-256, with its default features off. It is
+# `no_std` and needs no allocator without them, and it is named in one place,
+# `EngineDigest`, so that one type changes where another owner takes it over.
+sha2 = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

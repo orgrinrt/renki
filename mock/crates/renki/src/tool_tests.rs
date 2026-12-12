@@ -36,6 +36,8 @@ const WITH: Tool = Tool {
     engine_flag:     Cli::ENGINE_FLAG,
     locate:          Some(Locate::DEFAULT),
     self_update:     SelfUpdate::ChaseTheBranch,
+    built_limit:     512 * 1024 * 1024,
+    built_deadline:  std::time::Duration::from_secs(15 * 60),
     hooks:           Hooks::NONE,
 };
 
@@ -43,6 +45,29 @@ const WITHOUT: Tool = Tool {
     workdir: None,
     ..WITH
 };
+
+// Fails if `CONVENTIONS` gives a built file any other limit or deadline than
+// 512 MiB and fifteen minutes, or leaves either field out.
+#[test]
+fn the_conventions_read_a_built_file_up_to_512_mib_within_fifteen_minutes() {
+    assert_eq!(Tool::CONVENTIONS.built_limit, 512 * 1024 * 1024);
+    assert_eq!(
+        Tool::CONVENTIONS.built_deadline,
+        Duration::from_secs(15 * 60)
+    );
+}
+
+// Fails if a descriptor that spreads the base does not take the base's limit
+// and deadline, as every consumer does.
+#[test]
+fn a_descriptor_spreading_the_base_takes_its_limit_and_deadline() {
+    let spread = Tool {
+        short: "widget",
+        ..Tool::CONVENTIONS
+    };
+    assert_eq!(spread.built_limit, Tool::CONVENTIONS.built_limit);
+    assert_eq!(spread.built_deadline, Tool::CONVENTIONS.built_deadline);
+}
 
 #[test]
 fn a_short_name_a_shell_cannot_spell_is_refused() {
