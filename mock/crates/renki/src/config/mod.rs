@@ -21,7 +21,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use notko::{Maybe, Outcome};
-use renki_config::{Declared, EnvKey, Layer, Lookup, Origin, Part, Stack, Walk};
+use renki_config::{Declared, EnvKey, Layer, Lookup, Origin, Part, Stack, Walk, dotted};
 pub use renki_manifest::Toml;
 
 use crate::toml::{Shelved, parse};
@@ -237,24 +237,86 @@ pub(crate) fn resolve_all(
         (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the repository configuration", t, s)?),
         _ => Maybe::Isnt,
     };
-    // Each file is its stack's one layer, the base, until the reader finds a
-    // file's layers itself.
+    // A text is one layer, the base: the layers a file has are found only by
+    // reading it from where it is, which `resolve_files` does.
     let user: Vec<Maybe<Layer<'_, Toml>>> = match &user {
-        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "user", *doc))],
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "the user configuration", *doc))],
         Maybe::Isnt => Vec::new(),
     };
     let repo: Vec<Maybe<Layer<'_, Toml>>> = match &repo {
-        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "repository", *doc))],
+        Maybe::Is(doc) => {
+            vec![Maybe::Is(Layer::new(Part::Base, "the repository configuration", *doc))]
+        },
         Maybe::Isnt => Vec::new(),
     };
-    if let Maybe::Is((key, _)) = renki_config::unknown_keys(tool.settings, &user).step() {
+    resolve_stacks(tool, cli, &repo, &user)
+}
+
+/// Every setting the tool declares, resolved from the two files read from
+/// where they are, each with the layers beside it, and the command line, or
+/// the first refusal, by name and place. A file that is not there is no
+/// layers.
+// lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
+pub(crate) fn resolve_files(
+    tool: &Tool,
+    cli: &Cli,
+    user: &Path,
+    repo: Option<&Path>,
+) -> Result<Vec<ResolvedSetting>, String> {
+    crate::read::with_manifests(cli, Some(user), repo, |cli, user, repo| {
+        resolve_stacks(tool, cli, repo, user)
+    })
+}
+
+/// Whether the schema check passes over `key`: it is one the launcher reads
+/// apart from the settings, a pin key or something under the table of built
+/// files, the working directory's key where the tool has one, which `meta` the
+/// manifest's own is never shown to it.
+fn passed_over(tool: &Tool, key: &str) -> bool {
+    let k = &tool.pin_keys;
+    [k.version, k.rev, k.tag, k.branch, k.git, k.built]
+        .iter()
+        .any(|own| dotted::under(key, own).is())
+        || tool
+            .workdir
+            .as_ref()
+            .is_some_and(|w| dotted::under(key, w.key).is())
+}
+
+/// The two stacks' keys against the schema, and the settings resolved over
+/// them.
+// lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
+fn resolve_stacks<'a>(
+    tool: &Tool,
+    cli: &'a Cli,
+    repo: &'a [Maybe<Layer<'a, Toml>>],
+    user: &'a [Maybe<Layer<'a, Toml>>],
+) -> Result<Vec<ResolvedSetting>, String> {
+    // The person's file holds settings and nothing else: a pin key there is an
+    // unknown key.
+    if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user).step() {
         return Err(format!(
-            "the user configuration names {key:?}, which {} has no setting called; `{} config schema` \
-             lists them",
-            tool.short, tool.short
+            "{} names {key:?}, which {} has no setting called; `{} config schema` lists them",
+            layer.label(),
+            tool.short,
+            tool.short
         ));
     }
-    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, &repo).step() {
+    // The repository's files hold settings and the keys the launcher reads
+    // itself, which the check names and passes over.
+    let mut unknown = renki_config::unknown_keys(tool.settings, repo);
+    while let Maybe::Is((key, layer)) = unknown.step() {
+        if !passed_over(tool, key) {
+            return Err(format!(
+                "{} names {key:?}, which {} has no setting called and reads for no pin; `{} config \
+                 schema` lists the settings",
+                layer.label(),
+                tool.short,
+                tool.short
+            ));
+        }
+    }
+    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, repo).step() {
         return Err(format!(
             "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
              repository file",
@@ -262,8 +324,8 @@ pub(crate) fn resolve_all(
         ));
     }
     let (repo, user) = (
-        checked("the repository's file:", &repo)?,
-        checked("your file:", &user)?,
+        checked("the repository's file:", repo)?,
+        checked("your file:", user)?,
     );
     let mut out = Vec::with_capacity(tool.settings.len());
     // The key is taken from the static row, so the answer outlives the stacks.
@@ -335,3 +397,7 @@ fn checked<'a>(file: &str, stack: &'a [Maybe<Layer<'a, Toml>>]) -> Result<Stack<
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "files_tests.rs"]
+mod files_tests;

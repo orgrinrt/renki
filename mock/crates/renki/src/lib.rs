@@ -114,6 +114,7 @@ mod hash;
 mod manifest;
 mod nested;
 mod pin;
+mod read;
 mod registry;
 mod retry;
 mod selfupdate;
@@ -477,8 +478,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // environment and never has two answers to choose from.
     let user_file = config::user_file(tool)?;
     let repo_file = located.as_ref().map(|l| l.config_path.clone());
-    let texts = config::read_texts(&user_file, repo_file.as_deref())?;
-    let settings = config::resolve_all(tool, &cli, &texts)?;
+    let settings = config::resolve_files(tool, &cli, &user_file, repo_file.as_deref())?;
     let envs = config::engine_env(tool, &user_file, &settings);
 
     // The scratch path: build the engine from a checkout on disk and run this
@@ -637,8 +637,7 @@ fn run_command(
         .map_err(|e| format!("the working directory cannot be read: {e}"))?;
     let user_file = config::user_file(tool)?;
     let repo_file = root.map(|r| r.join(tool.config_file));
-    let texts = config::read_texts(&user_file, repo_file.as_deref())?;
-    let settings = config::resolve_all(tool, cli, &texts)?;
+    let settings = config::resolve_files(tool, cli, &user_file, repo_file.as_deref())?;
     (command.run)(&Invocation::new(tool, &cwd, root, &settings, args))
 }
 
@@ -650,9 +649,12 @@ fn resolve_pin(
     root: &Path,
     workdir: &Path,
 ) -> Result<(Pin, PinSource), String> {
-    if let Some(l) = located
-        && let Ok(s) = std::fs::read_to_string(&l.config_path)
-        && let Some(p) = Header::parse(tool, &s).to_pin(tool)
+    // The repository's file is read with its layers, so a layer overrides a pin
+    // as it overrides a setting. A file that cannot be read is told below, with
+    // the repair its refusal wants.
+    let read = located.map(|l| crate::manifest::read_header(tool, &l.config_path));
+    if let Some(Ok(header)) = &read
+        && let Some(p) = header.to_pin(tool)
     {
         return Ok((p, PinSource::Config));
     }
@@ -676,6 +678,11 @@ fn resolve_pin(
             "{} is not readable as TOML, so no pin could be read from it:\n\n{why}\n",
             l.config_path.display()
         ));
+    }
+    // A file the layers refuse is not a file with no pin either: say what the
+    // read refused.
+    if let Some(Err(why)) = read {
+        return Err(why);
     }
     // A key that was aimed at this tool and missed. Telling somebody to add a
     // pin to a file that, to them, already carries one sends them looking in

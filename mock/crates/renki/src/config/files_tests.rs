@@ -1,0 +1,195 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! The two files read from where they are, each with the layers beside it, for
+//! the settings and the pins alike.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use renki_config::{Bool, Choice, Declared, Either, Repo, Setting, User, choices};
+
+use super::*;
+use crate::manifest::{Reference, read_header};
+use crate::tool::{Tool, Workdir};
+
+choices!(Theme = "dark" | "light");
+
+const SETTINGS: &[Declared<'static, Toml>] = &[
+    Setting::<Choice<Theme>, User>::new("theme", "dark", "Which look the pages use.").row(),
+    Setting::<Bool, Repo>::new("strict", "false", "Whether the gate refuses on warnings.").row(),
+    Setting::<Bool, Either>::new("loud", "false", "Whether it talks.").row(),
+];
+
+const T: Tool = Tool {
+    short: "t",
+    config_file: "t.toml",
+    pin_keys: crate::pin_keys!("t"),
+    engine_crate: "engine",
+    cache_namespace: "tns",
+    default_url: "u",
+    launcher_crate: "t-launcher",
+    settings: SETTINGS,
+    workdir: Some(Workdir {
+        key:          "work_dir",
+        root_default: "work",
+    }),
+    ..Tool::CONVENTIONS
+};
+
+/// A file in `dir`, and its path.
+fn file(dir: &Path, name: &str, text: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, text).expect("fixture written");
+    path
+}
+
+fn settings(user: &Path, repo: &Path) -> Result<Vec<(String, String)>, String> {
+    let (cli, _) = Cli::take_with(Vec::new(), Vec::new()).expect("no arguments");
+    resolve_files(&T, &cli, user, Some(repo)).map(|all| {
+        all.into_iter()
+            .map(|s| (s.key().to_owned(), s.text().to_owned()))
+            .collect()
+    })
+}
+
+const REV: &str = "0123456789abcdef0123456789abcdef01234567";
+const SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+/// Every key of the launcher's own that a repository's file may hold beside
+/// its settings.
+fn every_key_of_the_launcher() -> String {
+    format!(
+        "t_version = \"1.0\"\nt_rev = \"{REV}\"\nt_tag = \"v1\"\nt_branch = \"dev\"\nt_git = \
+         \"https://example.com/engine\"\nwork_dir = \"w\"\nstrict = true\n[meta.overlays]\norder = [\"*\", \
+         \"local\"]\n[t_built.x86_64-unknown-linux-gnu]\nrev = \"{REV}\"\nurl = \"https://example.com/engine\"\nsha256 \
+         = \"{SHA}\"\n"
+    )
+}
+
+// Fails when the schema check refuses a key the launcher reads apart from the
+// settings, or lets an unknown key through the repository's file.
+#[test]
+fn a_file_with_every_key_the_launcher_reads_is_not_refused_and_an_unknown_key_is() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let user = dir.path().join("none-user.toml");
+    let repo = file(dir.path(), "t.toml", &every_key_of_the_launcher());
+    let all = settings(&user, &repo).expect("every key of the launcher is passed over");
+    assert!(
+        all.contains(&("strict".to_owned(), "true".to_owned())),
+        "{all:?}"
+    );
+
+    let repo = file(
+        dir.path(),
+        "t.toml",
+        &format!("typo_key = 1\n{}", every_key_of_the_launcher()),
+    );
+    let refused = settings(&user, &repo).expect_err("an unknown key");
+    assert!(
+        refused.contains("\"typo_key\"") && refused.contains("t.toml"),
+        "{refused}"
+    );
+    // the control: a key under a table of built files is the launcher's too
+    let repo = file(
+        dir.path(),
+        "t.toml",
+        "t_built.aarch64-apple-darwin.rev = \"x\"\n",
+    );
+    assert!(settings(&user, &repo).is_ok());
+}
+
+// Fails when a pin key is passed over in the person's file, or the person's
+// settings are refused with it.
+#[test]
+fn a_pin_key_in_the_persons_file_is_an_unknown_key_with_a_setting_beside_it_taken() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let repo = file(dir.path(), "t.toml", "strict = true\n");
+    let user = file(dir.path(), "user.toml", "theme = \"light\"\n");
+    let all = settings(&user, &repo).expect("a setting alone is taken");
+    assert!(
+        all.contains(&("theme".to_owned(), "light".to_owned())),
+        "{all:?}"
+    );
+    for key in ["t_version = \"1.0\"", "t_built.x.rev = \"y\"", "work_dir = \"w\""] {
+        let user = file(
+            dir.path(),
+            "user.toml",
+            &format!("theme = \"light\"\n{key}\n"),
+        );
+        let refused = settings(&user, &repo).expect_err(key);
+        let name = key.split(' ').next().unwrap_or(key);
+        assert!(refused.contains(&format!("\"{name}\"")), "{key}: {refused}");
+        assert!(refused.contains("has no setting called"), "{refused}");
+    }
+}
+
+// Fails when a layer beside the repository's file is not read, so that a
+// setting in it does not override the base.
+#[test]
+fn a_layer_beside_the_repositorys_file_overrides_a_setting() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let user = dir.path().join("none-user.toml");
+    file(dir.path(), "t.toml", "strict = false\n");
+    let repo = file(dir.path(), "t.local.toml", "strict = true\n");
+    let repo = repo.with_file_name("t.toml");
+    let all = settings(&user, &repo).expect("both layers read");
+    assert!(
+        all.contains(&("strict".to_owned(), "true".to_owned())),
+        "{all:?}"
+    );
+}
+
+fn git_init(dir: &Path) {
+    let status = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(dir)
+        .status()
+        .expect("git did not run");
+    assert!(status.success(), "git init failed in {}", dir.display());
+}
+
+// Fails when the layers are not read for the pin, or the layer a pin came from
+// is not asked whether git is to track it.
+#[test]
+fn a_pin_from_a_local_layer_is_said_to_be_untracked() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    git_init(dir.path());
+    let repo = file(dir.path(), "t.toml", "t_version = \"1.0\"\n");
+    // the control: the base's pin is the repository's and is tracked
+    let header = read_header(&T, &repo).expect("read");
+    assert_eq!(header.pin, Some(Reference::Version("1.0".into())));
+    assert!(!header.untracked);
+    // a pin from `t.local.toml` overrides it, and says so
+    file(dir.path(), "t.local.toml", &format!("t_rev = \"{REV}\"\n"));
+    let header = read_header(&T, &repo).expect("read");
+    assert_eq!(header.pin, Some(Reference::Rev(REV.into())));
+    assert!(header.untracked, "a pin from the local layer is untracked");
+}
+
+// Fails when a layer that overrides only the url, and not the pin, is not said
+// to be untracked, or when a layer of another word is.
+#[test]
+fn a_layer_of_a_word_the_base_does_not_name_is_not_untracked() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    git_init(dir.path());
+    let repo = file(dir.path(), "t.toml", "t_version = \"1.0\"\n");
+    file(
+        dir.path(),
+        "t.team.toml",
+        "t_git = \"https://example.com/other\"\n",
+    );
+    let header = read_header(&T, &repo).expect("read");
+    assert_eq!(header.url.as_deref(), Some("https://example.com/other"));
+    assert!(!header.untracked, "team is not among the untracked words");
+    file(
+        dir.path(),
+        "t.local.toml",
+        "t_git = \"https://example.com/mine\"\n",
+    );
+    let header = read_header(&T, &repo).expect("read");
+    assert_eq!(header.url.as_deref(), Some("https://example.com/mine"));
+    assert!(header.untracked, "the url came from the local layer");
+}

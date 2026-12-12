@@ -64,7 +64,7 @@ renki-dirs = { version = "=0.0.3-rc.1", path = "../renki-dirs" }
 # tomlfuse-parse, whose index this crate lends it memory for. Exact for the
 # same reason as above, `0.0.3` and `0.0.1` once they ship.
 renki-config = { version = "=0.0.3-rc.1", path = "../renki-config" }
-renki-manifest ={ version = "=0.0.1-rc.1", path = "../renki-manifest" }
+renki-manifest = { version = "=0.0.1-rc.1", path = "../renki-manifest", features = ["processes"] }
 renki-manifest-serde = { version = "=0.0.1-rc.1", path = "../renki-manifest-serde" }
 # Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
 tomlfuse-parse = "=0.0.1-rc.1"

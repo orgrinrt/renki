@@ -297,6 +297,9 @@ pub struct PinKeys {
     /// Where the engine's source is, overriding
     /// [`Tool::default_url`](crate::Tool::default_url).
     pub git:     &'static str,
+    /// The table of built files of the engine, keyed by target, which
+    /// `renki_config::BuiltTable` reads.
+    pub built:   &'static str,
 }
 
 impl PinKeys {
@@ -321,12 +324,15 @@ impl PinKeys {
         if self.git.is_empty() {
             return Some("pin_keys.git is empty, so a repo url can never be read");
         }
+        if self.built.is_empty() {
+            return Some("pin_keys.built is empty, so a table of built files can never be read");
+        }
         None
     }
 }
 
-/// The conventional [`PinKeys`]: `<prefix>_version`, `_rev`, `_tag`, `_branch`
-/// and `_git`.
+/// The conventional [`PinKeys`]: `<prefix>_version`, `_rev`, `_tag`, `_branch`,
+/// `_git` and `_built`.
 ///
 /// ```
 /// # use renki::{pin_keys, PinKeys};
@@ -348,6 +354,7 @@ macro_rules! pin_keys {
             tag:     ::core::concat!($prefix, "_tag"),
             branch:  ::core::concat!($prefix, "_branch"),
             git:     ::core::concat!($prefix, "_git"),
+            built:   ::core::concat!($prefix, "_built"),
         }
     };
 }
@@ -538,6 +545,7 @@ impl Tool {
             tag:     "",
             branch:  "",
             git:     "",
+            built:   "",
         },
         engine_crate:    "",
         engine_bin:      None,

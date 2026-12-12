@@ -21,7 +21,7 @@ fn a_launcher_with_a_broken_descriptor_refuses_to_start() {
     // The point of the check is that it runs, and a predicate tested only
     // as a predicate stays green when nothing calls it. Every arm below is
     // a descriptor that would otherwise run and misbehave quietly.
-    const BAD: [Tool; 29] = [
+    const BAD: [Tool; 30] = [
         Tool {
             short: "my-tool",
             ..T
@@ -64,6 +64,15 @@ fn a_launcher_with_a_broken_descriptor_refuses_to_start() {
         Tool {
             pin_keys: PinKeys {
                 git: "",
+                ..crate::pin_keys!("t")
+            },
+            ..T
+        },
+        // The key of the table of built files, which a pin with none of the
+        // rows cannot do without being readable.
+        Tool {
+            pin_keys: PinKeys {
+                built: "",
                 ..crate::pin_keys!("t")
             },
             ..T

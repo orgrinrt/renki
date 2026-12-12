@@ -21,6 +21,20 @@ const T: Tool = Tool {
     ..Tool::CONVENTIONS
 };
 
+/// The header of `text` as the one base layer of a stack, and the empty one
+/// where the text is no document.
+fn parsed(tool: &Tool, text: &str) -> Header {
+    let mut shelves = Shelved::for_text(text);
+    let Ok(doc) = parse("the config", text, &mut shelves) else {
+        return Header::default();
+    };
+    let slots = [Maybe::Is(Layer::new(Part::Base, "t.toml", doc))];
+    let Outcome::Ok(stack) = Stack::new(&slots) else {
+        return Header::default();
+    };
+    Header::parse(tool, &stack)
+}
+
 #[test]
 fn each_form_is_read_under_the_tools_prefix() {
     for (text, want) in [
@@ -29,7 +43,7 @@ fn each_form_is_read_under_the_tools_prefix() {
         ("eng_tag = \"v1\"\n", Reference::Tag("v1".into())),
         ("eng_branch = \"dev\"\n", Reference::Branch("dev".into())),
     ] {
-        assert_eq!(Header::parse(&T, text).pin, Some(want), "{text}");
+        assert_eq!(parsed(&T, text).pin, Some(want), "{text}");
     }
 }
 
@@ -37,7 +51,7 @@ fn each_form_is_read_under_the_tools_prefix() {
 fn another_tools_prefix_is_not_this_tools_pin() {
     // the control that makes the test above mean anything: the reader is
     // keyed on the prefix, so a differently-prefixed key is invisible.
-    let h = Header::parse(&T, "otherthing_version = \"1.2\"\n");
+    let h = parsed(&T, "otherthing_version = \"1.2\"\n");
     assert_eq!(h.pin, None);
     assert!(h.to_pin(&T).is_none());
 }
@@ -45,28 +59,22 @@ fn another_tools_prefix_is_not_this_tools_pin() {
 #[test]
 fn a_nested_key_is_not_a_pin() {
     let text = "[some.table]\neng_version = \"1.2\"\n";
-    assert_eq!(Header::parse(&T, text).pin, None);
+    assert_eq!(parsed(&T, text).pin, None);
 }
 
 #[test]
 fn the_more_specific_form_wins_when_a_config_carries_several() {
     let text = "eng_version = \"1.2\"\neng_branch = \"dev\"\neng_rev = \"abc\"\n";
-    assert_eq!(
-        Header::parse(&T, text).pin,
-        Some(Reference::Rev("abc".into()))
-    );
+    assert_eq!(parsed(&T, text).pin, Some(Reference::Rev("abc".into())));
     let text = "eng_version = \"1.2\"\neng_branch = \"dev\"\n";
-    assert_eq!(
-        Header::parse(&T, text).pin,
-        Some(Reference::Branch("dev".into()))
-    );
+    assert_eq!(parsed(&T, text).pin, Some(Reference::Branch("dev".into())));
 }
 
 #[test]
 fn the_url_defaults_and_is_overridable() {
-    let p = Header::parse(&T, "eng_tag = \"v1\"\n").to_pin(&T).unwrap();
+    let p = parsed(&T, "eng_tag = \"v1\"\n").to_pin(&T).unwrap();
     assert_eq!(p.url, "ssh://default");
-    let p = Header::parse(&T, "eng_tag = \"v1\"\neng_git = \"ssh://other\"\n")
+    let p = parsed(&T, "eng_tag = \"v1\"\neng_git = \"ssh://other\"\n")
         .to_pin(&T)
         .unwrap();
     assert_eq!(p.url, "ssh://other");
@@ -76,7 +84,7 @@ fn the_url_defaults_and_is_overridable() {
 fn a_url_without_a_revision_is_not_a_pin() {
     // a source with nothing to check out of it cannot build anything, and
     // reporting it as a pin would defer the failure to cargo.
-    let h = Header::parse(&T, "eng_git = \"ssh://other\"\n");
+    let h = parsed(&T, "eng_git = \"ssh://other\"\n");
     assert_eq!(h.url.as_deref(), Some("ssh://other"));
     assert!(h.to_pin(&T).is_none());
 }
@@ -84,25 +92,23 @@ fn a_url_without_a_revision_is_not_a_pin() {
 #[test]
 fn the_workdir_key_is_the_tools_own() {
     assert_eq!(
-        Header::parse(&T, "work_dir = \"design\"\n")
-            .workdir
-            .as_deref(),
+        parsed(&T, "work_dir = \"design\"\n").workdir.as_deref(),
         Some("design")
     );
-    assert_eq!(Header::parse(&T, "other_dir = \"design\"\n").workdir, None);
+    assert_eq!(parsed(&T, "other_dir = \"design\"\n").workdir, None);
 }
 
 #[test]
 fn unreadable_and_empty_configs_are_both_empty_headers() {
-    assert_eq!(Header::parse(&T, "this is not [ toml"), Header::default());
-    assert_eq!(Header::parse(&T, ""), Header::default());
+    assert_eq!(parsed(&T, "this is not [ toml"), Header::default());
+    assert_eq!(parsed(&T, ""), Header::default());
 }
 
 #[test]
 fn a_non_string_value_is_not_a_pin() {
     // toml is typed, so a number here is a config error rather than a pin,
     // and taking it as one would key the cache on nothing.
-    assert_eq!(Header::parse(&T, "eng_version = 12\n").pin, None);
+    assert_eq!(parsed(&T, "eng_version = 12\n").pin, None);
 }
 
 use super::package_name;
@@ -222,6 +228,7 @@ fn a_tool_whose_keys_share_almost_nothing_gets_no_near_miss() {
             tag:     "tt",
             branch:  "bb",
             git:     "gg",
+            built:   "gb",
         },
         ..T
     };
@@ -234,6 +241,7 @@ fn a_tool_whose_keys_share_almost_nothing_gets_no_near_miss() {
             tag:     "ab_tag",
             branch:  "ab_branch",
             git:     "ab_git",
+            built:   "ab_built",
         },
         ..T
     };
@@ -290,6 +298,7 @@ fn a_prefix_that_ends_inside_a_character_does_not_panic() {
             tag:     "w_tag",
             branch:  "w_branch",
             git:     "w_git",
+            built:   "w_built",
         },
         ..T
     };
@@ -305,6 +314,7 @@ fn a_prefix_that_ends_inside_a_character_does_not_panic() {
             tag:     "wö_tag",
             branch:  "wö_branch",
             git:     "wö_git",
+            built:   "wö_built",
         },
         ..T
     };
@@ -326,6 +336,7 @@ fn the_two_character_guard_counts_characters_and_not_bytes() {
             tag:     "ötag",
             branch:  "öbranch",
             git:     "ögit",
+            built:   "öbuilt",
         },
         ..T
     };
@@ -339,6 +350,7 @@ fn the_two_character_guard_counts_characters_and_not_bytes() {
             tag:     "ö_tag",
             branch:  "ö_branch",
             git:     "ö_git",
+            built:   "ö_built",
         },
         ..T
     };

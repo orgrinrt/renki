@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Literal, Store, Walk, dotted};
+use renki_config::{Layer, Literal, Meta, Part, Stack, Store, Value, Walk, dotted, stacked};
 use renki_manifest::Toml;
 
 use crate::toml::{Document, Shelved, parse};
@@ -99,39 +99,48 @@ pub struct Pin {
 pub struct Header {
     /// The declared working directory, if the tool has one and the config
     /// names it.
-    pub workdir: Option<String>,
+    pub workdir:   Option<String>,
     /// The declared engine source, if any.
-    pub url:     Option<String>,
+    pub url:       Option<String>,
     /// The declared revision, in whichever form the config used.
-    pub pin:     Option<Reference>,
+    pub pin:       Option<Reference>,
+    /// Whether the pin, or the url beside it, is held by a layer git is not to
+    /// track, one of the words of `meta.overlays.untracked`: the layer that
+    /// holds the key the pin was read from, or the one the url was.
+    pub untracked: bool,
 }
 
 impl Header {
-    /// Read the header of `text` under `tool`'s key names.
+    /// Read the header out of `stack`, the layers of the repository's file
+    /// merged as the manifest rules say, under `tool`'s key names: each key is
+    /// the highest layer's that holds it.
     ///
-    /// Unreadable TOML and a config with none of the keys are the same answer
-    /// here: an empty header. A caller that would otherwise tell the user their
-    /// config names no pin asks [`Header::syntax_error`] first, because the two
-    /// want different repairs and a reader told to add a key they can see is
-    /// already there has been sent the wrong way.
-    pub fn parse(tool: &Tool, text: &str) -> Header {
-        let mut shelves = Shelved::for_text(text);
-        let Ok(doc) = parse("the config", text, &mut shelves) else {
-            return Header::default();
-        };
+    /// A config with none of the keys is an empty header. A caller that would
+    /// otherwise tell the user their config names no pin asks
+    /// [`syntax_error`] of the text first, because the two want different
+    /// repairs and a reader told to add a key they can see is already there
+    /// has been sent the wrong way.
+    pub fn parse(tool: &Tool, stack: &Stack<'_, Toml>) -> Header {
         let keys = &tool.pin_keys;
-        let key = |name: &str| text_at(&doc, name);
+        let key = |name: &'static str| held_text(stack, name);
         // Ordered most specific first, so a config carrying more than one has
         // a defined answer rather than whichever the reader happened to see.
         let pin = key(keys.rev)
-            .map(Reference::Rev)
-            .or_else(|| key(keys.tag).map(Reference::Tag))
-            .or_else(|| key(keys.branch).map(Reference::Branch))
-            .or_else(|| key(keys.version).map(Reference::Version));
+            .map(|(t, u)| (Reference::Rev(t), u))
+            .or_else(|| key(keys.tag).map(|(t, u)| (Reference::Tag(t), u)))
+            .or_else(|| key(keys.branch).map(|(t, u)| (Reference::Branch(t), u)))
+            .or_else(|| key(keys.version).map(|(t, u)| (Reference::Version(t), u)));
+        let url = key(keys.git);
         Header {
-            workdir: tool.workdir.as_ref().and_then(|w| text_at(&doc, w.key)),
-            url: key(keys.git),
-            pin,
+            workdir:   tool
+                .workdir
+                .as_ref()
+                .and_then(|w| key(w.key))
+                .map(|(t, _)| t),
+            untracked: pin.as_ref().is_some_and(|(_, u)| *u)
+                || url.as_ref().is_some_and(|(_, u)| *u),
+            url:       url.map(|(t, _)| t),
+            pin:       pin.map(|(r, _)| r),
         }
     }
 
@@ -173,11 +182,72 @@ pub(crate) fn syntax_error(text: &str) -> Option<String> {
     }
 }
 
+/// The header of the repository's file at `path` read with its layers, the
+/// empty one where the file is not there, or why it cannot be read.
+pub(crate) fn read_header(tool: &Tool, path: &Path) -> Result<Header, String> {
+    crate::read::with_manifest(path, |layers| {
+        if layers.is_empty() {
+            return Ok(Header::default());
+        }
+        match Stack::new(layers) {
+            Outcome::Ok(stack) => Ok(Header::parse(tool, &stack)),
+            Outcome::Err(refused) => Err(format!("{} {refused}", path.display())),
+        }
+    })
+}
+
 /// The text a key of the document holds, where it holds text.
 fn text_at(doc: &Document<'_>, key: &str) -> Option<String> {
     match Toml::get(doc, key) {
         Maybe::Is(Literal::Str(s)) => Some(s.to_owned()),
         _ => None,
+    }
+}
+
+/// The text a key stands as over `stack`, where it holds text, and whether the
+/// layer that holds it is one git is not to track.
+fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, bool)> {
+    match stacked(stack, key) {
+        Outcome::Ok(Maybe::Is((layer, Value::Stored(Literal::Str(s))))) => {
+            Some((s.to_owned(), layer_is_untracked(stack, layer)))
+        },
+        _ => None,
+    }
+}
+
+/// Whether `layer` is a layer whose word the stack's base names in
+/// `meta.overlays.untracked`, which is `local`, `secret` and `private` where
+/// the base names none.
+fn layer_is_untracked(stack: &Stack<'_, Toml>, layer: &Layer<'_, Toml>) -> bool {
+    let Part::Layer(name) = layer.part() else {
+        return false;
+    };
+    let word = name.word();
+    if word == "defaults" {
+        return false;
+    }
+    let base = stack
+        .layers()
+        .iter()
+        .filter_map(|slot| {
+            match slot {
+                Maybe::Is(l) if matches!(l.part(), Part::Base) => Some(l),
+                _ => None,
+            }
+        })
+        .next();
+    match base.map(|l| l.meta().untracked()) {
+        Some(Maybe::Is(Literal::List(list))) => {
+            let mut items = Toml::items(list);
+            while let Maybe::Is(item) = items.step() {
+                if matches!(item, Literal::Str(w) if w == word) {
+                    return true;
+                }
+            }
+            false
+        },
+        Some(Maybe::Is(_)) => false,
+        _ => Meta::<'_, Toml>::UNTRACKED.contains(&word),
     }
 }
 
@@ -219,7 +289,7 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     }
     names
         .into_iter()
-        .find(|name| name.starts_with(prefix) && !known.contains(name))
+        .find(|name| name.starts_with(prefix) && !known.contains(name) && *name != k.built)
         .map(str::to_owned)
 }
 

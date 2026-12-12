@@ -14,7 +14,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::manifest::Header;
 use crate::tool::{Anchor, Tool};
 
 /// A located config and the working directory it maps.
@@ -136,9 +135,9 @@ pub(crate) fn locate(tool: &Tool, root: &Path) -> Result<Option<Located>, String
 }
 
 fn located(tool: &Tool, root: &Path, config_dir: &Path, config_path: PathBuf) -> Located {
-    let declared = std::fs::read_to_string(&config_path)
+    let declared = crate::manifest::read_header(tool, &config_path)
         .ok()
-        .and_then(|t| Header::parse(tool, &t).workdir);
+        .and_then(|header| header.workdir);
     Located {
         workdir: tool.workdir_for(root, config_dir, declared),
         config_path,
