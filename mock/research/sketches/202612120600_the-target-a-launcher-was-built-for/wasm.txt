@@ -1,1 +1,2 @@
-wasm32-unknown-unknown
+the-target-a-launcher-was-built-for: lines holding the triple: 1
+control: lines holding the triple: 0

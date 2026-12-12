@@ -21,10 +21,12 @@ printf '%s\n' \
     'x86_64-unknown-linux gnu' \
     | cargo run --quiet -- --grammar > negative.txt
 
-cargo build --quiet --target wasm32-unknown-unknown
-if grep -a -o 'wasm32-unknown-unknown' \
-    "$target_dir/wasm32-unknown-unknown/debug/the-target-a-launcher-was-built-for.wasm" \
-    | head -1 > wasm.txt; then :; else echo 'not found in the bytes' > wasm.txt; fi
+cargo build --quiet --target wasm32-unknown-unknown --bins
+wasm_dir="$target_dir/wasm32-unknown-unknown/debug"
+for bin in the-target-a-launcher-was-built-for control; do
+    count=$(grep -a -c 'wasm32-unknown-unknown' "$wasm_dir/$bin.wasm" || true)
+    echo "$bin: lines holding the triple: $count"
+done > wasm.txt
 
 : > config-any.txt
 for t in wasm32-unknown-unknown thumbv7em-none-eabihf; do
