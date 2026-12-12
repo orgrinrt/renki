@@ -38,6 +38,24 @@ fn configured_prefixes() -> BTreeSet<String> {
         .collect()
 }
 
+/// The single files `ante.toml` names: an `include` glob that ends in a file name and holds no
+/// `/**/`, such as the build script of every crate. Read out of the config for the reason the
+/// prefixes are.
+fn configured_files() -> BTreeSet<String> {
+    let toml =
+        std::fs::read_to_string(repo_root().join("ante.toml")).expect("ante.toml is not readable");
+
+    let line = toml
+        .lines()
+        .find(|l| l.trim_start().starts_with("include"))
+        .expect("ante.toml names no `include`, so nothing at all is covered");
+
+    line.split('"')
+        .filter(|s| s.ends_with(".rs") && !s.contains("/**/"))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Tracked Rust files, from git rather than from a walk, so an ignored build
 /// directory cannot make the answer look better than it is.
 fn tracked_rust_files() -> Vec<String> {
@@ -82,9 +100,21 @@ fn covered_by(prefixes: &BTreeSet<String>, file: &str) -> bool {
     })
 }
 
+/// Whether `file` is one a pattern names exactly, component by component, with a `*` component
+/// standing for any one name: `mock/crates/*/build.rs` names the build script of each crate and
+/// no other file, a file of the same name in a deeper directory included.
+fn named_by(patterns: &BTreeSet<String>, file: &str) -> bool {
+    patterns.iter().any(|p| {
+        let want: Vec<&str> = p.split('/').collect();
+        let have: Vec<&str> = file.split('/').collect();
+        have.len() == want.len() && want.iter().zip(&have).all(|(w, h)| *w == "*" || w == h)
+    })
+}
+
 #[test]
 fn no_rust_file_sits_outside_the_header_config() {
     let prefixes = configured_prefixes();
+    let files = configured_files();
     assert!(
         !prefixes.is_empty(),
         "no directory prefix came out of ante.toml's include, so the check \
@@ -93,7 +123,7 @@ fn no_rust_file_sits_outside_the_header_config() {
 
     let uncovered: Vec<String> = tracked_rust_files()
         .into_iter()
-        .filter(|f| !covered_by(&prefixes, f))
+        .filter(|f| !covered_by(&prefixes, f) && !named_by(&files, f))
         .collect();
 
     assert!(
@@ -127,6 +157,13 @@ fn a_directory_the_config_omits_is_reported() {
          component, so a sibling directory whose name merely starts the same \
          way would read as covered"
     );
+
+    // a file named by a glob is covered as that file and nothing else
+    let build: BTreeSet<String> = ["mock/crates/*/build.rs".to_owned()].into_iter().collect();
+    assert!(named_by(&build, "mock/crates/renki/build.rs"));
+    assert!(!named_by(&build, "mock/crates/renki/other.rs"));
+    assert!(!named_by(&build, "mock/crates/renki/src/build.rs"));
+    assert!(!named_by(&build, "build.rs"));
 
     // the starred form, which is what the config actually carries
     let starred: BTreeSet<String> = ["mock/crates/*/src".to_owned()].into_iter().collect();
