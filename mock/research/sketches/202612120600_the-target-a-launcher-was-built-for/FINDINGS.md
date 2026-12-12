@@ -46,7 +46,7 @@ The whole probe exited 0.
 ## The result
 - A build script's `TARGET`, handed on through `cargo:rustc-env`, can be read by `env!` in the crate.
 - On a native build it equals the host triple `rustc -vV` names.
-- A build for another target embeds that target's triple. The control, which does not read the variable, holds no copy of it. So the triple's presence comes from the build script and not from the target's standard library.
+- A build for another target embeds that target's triple. The control, which does not read the variable, holds no copy of it. So the triple is in the binary because the crate reads the variable the build script hands on, and not because of the build script alone or the standard library of the target.
 - `std::env::consts` gives `x86_64`, `linux` and `unix`: no vendor and no environment.
 - All 322 target names of the pinned toolchain fit the grammar. The grammar refuses an upper-case letter, a single segment, five segments, an empty segment and a space.
 - `renki-config` checks for `wasm32-unknown-unknown` and `thumbv7em-none-eabihf` with no error output.
