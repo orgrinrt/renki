@@ -272,6 +272,16 @@ fn follows_is_yes_for_a_version_a_range_and_a_branch_only() {
     }
 }
 
+// Fails if the query leaves out the target the launcher was built for, or prints another.
+#[test]
+fn the_query_prints_the_target_the_launcher_was_built_for() {
+    let f = Fixture::new();
+    f.remote.commit("one");
+    f.remote.tag("v1");
+    let said = f.show(&f.at(Reference::Tag("v1".into()))).unwrap();
+    assert_eq!(field(&said, "target"), crate::target::TARGET);
+}
+
 // Fails if `check` does not ask, record and print what it found, or moves the lock, or if the
 // query afterwards does not print the record it left.
 #[test]

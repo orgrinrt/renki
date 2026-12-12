@@ -36,6 +36,7 @@ categories = ["development-tools", "command-line-interface"]
 # `include_ships_the_crate_tests_and_none_of_the_repository_ones` is what says
 # which kind a new one is.
 include = [
+    "build.rs",
     "src/**/*.rs",
     "src/registry_tests/*.toml",
     "tests/the_readme_tells_the_truth_about_the_package.rs",

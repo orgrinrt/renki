@@ -129,7 +129,7 @@ fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> S
         None => ("never".to_string(), "", "", "", ""),
     };
     format!(
-        "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\nengine={engine}\n\
+        "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\ntarget={}\nengine={engine}\n\
          follows={}\nasked={asked}\nanswered={answered}\nnewer_inside={inside}\n\
          newer_outside={outside}\nnewer_head={head}\n",
         pin.reference.form(),
@@ -139,6 +139,7 @@ fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> S
         stand.tag.as_deref().unwrap_or(""),
         stand.version.as_deref().unwrap_or(""),
         stand.from,
+        crate::target::TARGET,
         if follows { "yes" } else { "no" },
     )
 }

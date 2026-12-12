@@ -128,6 +128,7 @@ mod remote;
 mod resolution;
 mod retry;
 mod selfupdate;
+mod target;
 #[cfg(test)]
 mod test_fixtures;
 #[cfg(test)]
@@ -149,6 +150,7 @@ pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 use crate::resolution::{Built, message_forgetting_a_refusal, resolved_and_built};
+pub use crate::target::TARGET;
 pub use crate::tool::{
     Anchor,
     Check,
