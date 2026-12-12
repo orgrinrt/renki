@@ -6,8 +6,8 @@ launcher resolves every setting once from five places in a fixed order and
 hands the engine the result, the way it hands over `--dir`; a gui, a cli and a
 hand edit all go through one schema and one file. This crate is the schema,
 the store contract, the layer rules, the predicate and the resolver, the kinds
-a pin, a built file's row and a lock are written in, and nothing else: it reads
-no file and no environment, runs no process, allocates
+a pin and a built file's row are written in, and nothing else: it reads no
+file and no environment, runs no process, allocates
 nothing, borrows every string from text the caller holds, and speaks notko's
 `Outcome` and `Maybe`. What reads the disk is `renki-manifest`, which
 implements the store and asks this crate every question of rule.
@@ -344,7 +344,7 @@ and layer named. `env_key` renders a setting's variable name,
 `<SHORT>_CFG_<KEY>` with dots to underscores, into a caller's sink, so the
 launcher and an engine in rust agree on it without either allocating.
 
-## Pins, rows and a lock
+## Pins and the row of a built file
 
 What a launcher reads to know which engine runs is written in kinds held
 here, so a launcher and any other reader of the same manifest, an engine's
@@ -361,15 +361,23 @@ allocates nothing, and each refusal is a `BadPin` naming what it holds.
   non-empty and made of `a-z`, `0-9`, `_` and `.`. The grammar is checked and
   not a list, so a target a toolchain adds later is taken with no release of
   this crate. Every name the repository's toolchain lists fits it.
-- `Address` is `https://` and a host, or `file:` and an absolute path,
-  `file:///...`; nothing else. `Address::is_local` says which of the two.
-- `Sha256` is a digest of 32 bytes, spelled as 64 lowercase hex digits.
-  `Sha256::of` digests a byte slice and `Sha256Hasher`, by `new`, `update` and
-  `finish`, digests bytes handed in chunks, so a file is digested as it is
-  read and never held whole. The computation is FIPS 180-4, written here with
-  no dependency, `const fn` wherever the arithmetic is. It is the one
-  computation of the digest: whoever writes a row and whoever checks one both
-  call it.
+- `Address` is one of two shapes and nothing else. An https address is the
+  lowercase scheme `https://`, a host of letters, digits, `-` and `.`, or an
+  IPv6 literal in brackets, then an optional `:` and a decimal port from 1 to
+  65535, then a path beginning with `/` and an optional `?` query. A local one
+  is `file:///` and an absolute path. Refused by name: user information
+  before the host, `user@` or `user:secret@`, which a client sends as a
+  credential; a fragment, `#...`, which is never sent; `file:` with a host,
+  `file://host/...`; any other scheme, and a scheme in capitals; a space or a
+  control character anywhere. A path and a query are taken as written and sent
+  to the host they name. `Address::is_local` says which of the two shapes it
+  is.
+- `Sha256` is a SHA-256 digest as a value: 32 bytes, spelled as 64 lowercase
+  hex digits. It is parsed from that spelling and made from bytes by
+  `Sha256::from_bytes`, and `Sha256::bytes` and its `Display` give them back.
+  Nothing here computes a digest: whoever writes a row computes it with the
+  implementation it chooses and spells it through this type, and a reader
+  compares what it computed with the row's value.
 - `Version` is `major.minor.patch` with an optional `-pre` and `+build`, by
   the semantic versioning grammar, ordered by its precedence, the build
   ignored.
@@ -395,15 +403,12 @@ whether a row may be held by a layer, given the layer and the words of
 machine, so it may sit only in a layer git is not to track, and is refused in
 the base, in `defaults` and in every other layer.
 
-`Locked` is the lock a launcher writes beside a manifest: `form`, one of
-`version`, `rev` and `tag`; `value`, the pin's text as the manifest wrote it;
-`url`; `commit`, a `Commit`, or a rev as the manifest wrote it; `tag` for a
-tag or a version form; and `version` for a version form. `Locked::read` reads
-it from a document through the store and `Locked::write` writes it key by key
-through the store's write, so what one writes the other reads back; a key it
-does not know, or a field its form has not, is refused.
+The lock a launcher writes beside a manifest is the launcher's own type and
+not held here: only the launcher reads or writes it, and the reason the row is
+here, a reader on a platform the launcher does not build for, holds for the
+row alone.
 
-The feature `serde`, off by default, gives each kind, `Built` and `Locked` a
+The feature `serde`, off by default, gives each kind and `Built` a
 `serde::Deserialize` over borrowed text, so a reader that takes its manifest
 into a type of its own takes these as they are. It is the crate's one optional
 dependency, with serde's default features off.
@@ -411,7 +416,7 @@ dependency, with serde's default features off.
 ```
 BadPin::Commit       <text> is no full commit: 40 or 64 lowercase hex digits
 BadPin::Target       <text> is no target triple: two to four segments of a-z, 0-9, _ and . joined by -
-BadPin::Address      <text> is neither an https address nor an absolute file: one
+BadPin::Address      <text> is neither an https address nor a file:/// one: <why>
 BadPin::Sha256       <text> is no sha256: 64 lowercase hex digits
 BadPin::Version      <text> is no version: major.minor.patch, with an optional -pre and +build
 BadPin::Requirement  <text> is no version requirement: <why>
@@ -420,13 +425,15 @@ BadBuilt::Missing    <target> has no <field>
 BadBuilt::Unknown    <target> has <field>, which is none of rev, url and sha256
 BadBuilt::Field      <target>.<field>: <the BadPin line>
 BadBuilt::Tracked    <target> names a file: address in <layer>, which meta.overlays.untracked does not name
-BadLock::Unknown     the lock holds <key>, which is none of form, value, url, commit, tag and version
-BadLock::Missing     the lock has no <key>
-BadLock::Form        the lock's form is <text>, which is none of version, rev and tag
 ```
 
-`<why>` names the first comparator refused and what is wrong with it. `<got>`
-is what a `Got` names. `<layer>` is the layer's word, or `base` or `defaults`.
+For a requirement `<why>` names the first comparator refused and what is
+wrong with it. For an address it is one of: `it holds user information, which
+would be sent as a credential`, `it holds a fragment, which is never sent`,
+`a file: address names no host`, `its scheme is not https or file`, `its
+port is not a number from 1 to 65535`, `it holds a space or a control
+character`, `it names no host`, `its path is not absolute`. `<got>` is what a
+`Got` names. `<layer>` is the layer's word, or `base` or `defaults`.
 
 ## What stays with the readers
 
