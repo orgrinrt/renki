@@ -1,0 +1,251 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! What a local bare repository answers each form of a pin, and a fetch of one commit.
+
+use super::*;
+use crate::ask::{ASK_DEADLINE, ThisProcess};
+use crate::test_remote::Remote;
+
+const S: &str = "widget";
+
+fn requirement(text: &str) -> Requirement<'_> {
+    match Requirement::parse(text) {
+        Outcome::Ok(r) => r,
+        Outcome::Err(e) => panic!("{e}"),
+    }
+}
+
+fn not_there(answer: Result<Answer, Unanswered>) -> String {
+    match answer {
+        Err(Unanswered::NotThere(line)) => line,
+        other => panic!("a pin the remote has nothing for was answered {other:?}"),
+    }
+}
+
+#[test]
+fn an_annotated_and_a_lightweight_tag_each_resolve_to_their_commit() {
+    // Mutation: taking `refs/tags/<t>` before its peel fails the annotated case, which then
+    // resolves to the tag object and no commit.
+    let r = Remote::new();
+    let first = r.commit("one");
+    r.tag("light");
+    let second = r.commit("two");
+    let object = r.annotated("heavy");
+    assert_ne!(object, second, "the fixture made no tag object");
+    let light = tag(&ThisProcess, &r.url(), "light", S, ASK_DEADLINE).unwrap();
+    assert_eq!(light.commit, first);
+    let heavy = tag(&ThisProcess, &r.url(), "heavy", S, ASK_DEADLINE).unwrap();
+    assert_eq!(heavy.commit, second);
+    assert_eq!(heavy.tag.as_deref(), Some("heavy"));
+}
+
+#[test]
+fn a_moved_tag_resolves_to_its_new_commit() {
+    // Mutation: an answer cached by tag name fails this.
+    let r = Remote::new();
+    r.commit("one");
+    r.tag("v1");
+    let before = tag(&ThisProcess, &r.url(), "v1", S, ASK_DEADLINE).unwrap();
+    let moved = r.commit("two");
+    r.tag("v1");
+    let after = tag(&ThisProcess, &r.url(), "v1", S, ASK_DEADLINE).unwrap();
+    assert_ne!(before.commit, after.commit);
+    assert_eq!(after.commit, moved);
+}
+
+#[test]
+fn a_range_takes_the_highest_version_it_matches() {
+    // Mutation: taking the first match the listing gives, or the highest tag whatever the
+    // requirement says, fails this.
+    let r = Remote::new();
+    r.commit("a");
+    r.tag("0.4.1");
+    let want = r.commit("b");
+    r.tag("0.4.7");
+    r.commit("c");
+    r.tag("0.5.0");
+    r.commit("d");
+    r.tag("0.4.9-rc.1");
+    r.tag("not-a-version");
+    let a = range(
+        &ThisProcess,
+        &r.url(),
+        &requirement("^0.4"),
+        None,
+        S,
+        ASK_DEADLINE,
+    )
+    .unwrap();
+    assert_eq!(
+        (a.commit.as_str(), a.version.as_deref()),
+        (want.as_str(), Some("0.4.7"))
+    );
+    assert_eq!(a.tag.as_deref(), Some("0.4.7"));
+}
+
+#[test]
+fn a_v_prefixed_tag_is_a_version_only_where_the_hook_spells_it_so() {
+    // Mutation: taking a leading `v` off without asking the hook whether the version is
+    // spelled so fails the first assertion.
+    // A `v0.4.2` the tool does not spell so would shadow the `0.4.1` it does.
+    let r = Remote::new();
+    r.commit("a");
+    r.tag("0.4.1");
+    r.commit("b");
+    r.tag("v0.4.2");
+    let plain = range(
+        &ThisProcess,
+        &r.url(),
+        &requirement("^0.4"),
+        None,
+        S,
+        ASK_DEADLINE,
+    )
+    .unwrap();
+    assert_eq!(plain.tag.as_deref(), Some("0.4.1"));
+    let hook: fn(&str) -> Vec<String> = |v| vec![format!("v{v}")];
+    let a = range(
+        &ThisProcess,
+        &r.url(),
+        &requirement("^0.4"),
+        Some(hook),
+        S,
+        ASK_DEADLINE,
+    )
+    .unwrap();
+    assert_eq!(a.tag.as_deref(), Some("v0.4.2"));
+    assert_eq!(a.version.as_deref(), Some("0.4.2"));
+}
+
+#[test]
+fn of_two_spellings_of_one_version_the_hooks_first_wins() {
+    // Mutation: taking whichever spelling the listing gives first fails one of the two hooks.
+    let r = Remote::new();
+    let at_v = {
+        r.commit("a");
+        r.tag("v0.4.1");
+        r.commit("b")
+    };
+    r.tag("0.4.1");
+    let v_first: fn(&str) -> Vec<String> = |v| vec![format!("v{v}"), v.to_string()];
+    let bare_first: fn(&str) -> Vec<String> = |v| vec![v.to_string(), format!("v{v}")];
+    let req = requirement("^0.4");
+    let a = range(&ThisProcess, &r.url(), &req, Some(v_first), S, ASK_DEADLINE).unwrap();
+    assert_eq!(a.tag.as_deref(), Some("v0.4.1"));
+    let b = range(
+        &ThisProcess,
+        &r.url(),
+        &req,
+        Some(bare_first),
+        S,
+        ASK_DEADLINE,
+    )
+    .unwrap();
+    assert_eq!(
+        (b.tag.as_deref(), b.commit.as_str()),
+        (Some("0.4.1"), at_v.as_str())
+    );
+    // And an exact version asks its spellings in the hook's order the same way.
+    let mut tags = Vec::new();
+    tags_of(Some(v_first), "0.4.1", &mut tags);
+    let e = version(&ThisProcess, &r.url(), "0.4.1", &tags, S, ASK_DEADLINE).unwrap();
+    assert_eq!(e.tag.as_deref(), Some("v0.4.1"));
+}
+
+#[test]
+fn each_pin_the_remote_has_nothing_for_is_refused_by_its_line() {
+    // Mutation: answering any of these as unasked, or with another line, fails it.
+    let r = Remote::new();
+    r.commit("a");
+    let url = r.url();
+    assert_eq!(
+        not_there(tag(&ThisProcess, &url, "v9", S, ASK_DEADLINE)),
+        format!("widget: the tag v9 is not on {url}")
+    );
+    let tags = vec!["v1.2.3".to_string(), "1.2.3".to_string()];
+    assert_eq!(
+        not_there(version(&ThisProcess, &url, "1.2.3", &tags, S, ASK_DEADLINE)),
+        format!("widget: none of the tags v1.2.3, 1.2.3 of version 1.2.3 is on {url}")
+    );
+    assert_eq!(
+        not_there(range(
+            &ThisProcess,
+            &url,
+            &requirement("^7"),
+            None,
+            S,
+            ASK_DEADLINE
+        )),
+        format!("widget: no tag on {url} is a version inside ^7")
+    );
+    assert_eq!(
+        not_there(branch(&ThisProcess, &url, "main", S, ASK_DEADLINE)),
+        format!("widget: the branch main is not on {url}")
+    );
+}
+
+#[test]
+fn a_remote_that_cannot_be_asked_is_no_refusal_of_the_pin() {
+    // Mutation: reading a failed ask as the remote holding nothing fails this, and the upgrade
+    // and the branch's fallback would never be reached.
+    let d = tempfile::tempdir().unwrap();
+    let nowhere = d.path().join("nowhere").display().to_string();
+    let asked = tag(&ThisProcess, &nowhere, "v9", S, ASK_DEADLINE);
+    assert!(matches!(asked, Err(Unanswered::Unasked(_))), "{asked:?}");
+}
+
+#[test]
+fn only_a_commit_the_remote_never_had_is_lost() {
+    // Mutation: reading any refusal of the fetch as a lost commit fails the second assertion;
+    // a fetch under version 0 fails the first, since version 0 refuses every unadvertised one.
+    let r = Remote::new();
+    let old = r.commit("one");
+    r.commit("two");
+    let scratch = r.scratch("cache");
+    let never = "1".repeat(40);
+    assert!(lacks_commit(
+        &ThisProcess,
+        &r.url(),
+        &never,
+        &scratch,
+        ASK_DEADLINE
+    ));
+    assert!(!lacks_commit(
+        &ThisProcess,
+        &r.url(),
+        &old,
+        &scratch,
+        ASK_DEADLINE
+    ));
+    // Any other refusal, of a remote that is not there, is no lost commit.
+    let gone = r.scratch("gone").join("remote.git").display().to_string();
+    assert!(!lacks_commit(
+        &ThisProcess,
+        &gone,
+        &never,
+        &scratch,
+        ASK_DEADLINE
+    ));
+    // The scratch repository is removed after every answer.
+    assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
+}
+
+#[test]
+fn a_deadline_passed_in_the_ask_is_no_lost_commit() {
+    // Mutation: reading an ask the deadline cut short as `not our ref` fails this.
+    let r = Remote::new();
+    r.commit("one");
+    let scratch = r.scratch("cache");
+    let never = "1".repeat(40);
+    assert!(!lacks_commit(
+        &ThisProcess,
+        &r.url(),
+        &never,
+        &scratch,
+        Duration::ZERO
+    ));
+    assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
+}

@@ -1,0 +1,321 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! A run's pin resolved and its engine had: from the lock where it holds the
+//! pin, else from the remote, else from what an earlier launcher kept; the
+//! registry's build first where the tool takes one, then the git build; and
+//! the lock written once the engine is had.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::ask::ThisProcess;
+use crate::lock::Locked;
+use crate::pin::{self, Pin, Reference, Resolved};
+use crate::remote::{self, Answer, Unanswered};
+use crate::retry::BuildError;
+use crate::tool::Tool;
+
+/// The pin of a run and where it stands: the lock beside the file it came
+/// from, and the file of the layer git does not track where one held it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PinAt {
+    pub(crate) pin:       Pin,
+    pub(crate) lock:      PathBuf,
+    pub(crate) untracked: Option<String>,
+}
+
+/// The pin resolved, the toolchain and key it is cached under, and the engine binary had for it.
+pub(crate) struct Built {
+    pub(crate) resolved:  Resolved,
+    pub(crate) toolchain: String,
+    pub(crate) key:       String,
+    pub(crate) bin:       PathBuf,
+}
+
+/// The build a run takes as a function: `cache::ensure_built` in a run, a test's own in a test.
+pub(crate) trait Build:
+    FnMut(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError>
+{
+}
+
+impl<F: FnMut(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError>> Build for F {}
+
+/// Resolve the pin of `at`, key it, and have the engine for it, `build` being the build, every
+/// question of the remote inside `deadline`.
+///
+/// A build that was refused forgets the branch resolution it was built from, so the next run of
+/// a branch that follows its head asks the remote for the tip (`pin::forget_resolution`). A
+/// build that could not start says nothing about the revision and forgets nothing.
+pub(crate) fn resolved_and_built(
+    tool: &Tool,
+    at: &PinAt,
+    cache_root: &Path,
+    root: &Path,
+    deadline: Duration,
+    mut build: impl Build,
+) -> Result<Built, String> {
+    let toolchain = crate::cache::rustc_fingerprint(Some(root));
+    let (pin, short, lock) = (&at.pin, tool.short, at.lock.display().to_string());
+    let (form, value) = (pin.reference.form(), pin.reference.value());
+    let run = Run {
+        tool,
+        pin,
+        cache_root,
+        root,
+        toolchain: &toolchain,
+    };
+    if let Some(file) = &at.untracked {
+        eprintln!(
+            "{short}: running the pin {form} {value} from {file}, which git does not track; {lock} \
+             is left as it is"
+        );
+        let resolved = match asked(tool, pin, cache_root, deadline) {
+            Ok(answer) => pin::of_answer(tool, pin, &answer),
+            Err(Unanswered::NotThere(line)) => return Err(line),
+            Err(Unanswered::Unasked(why)) => {
+                return run.from_before(&why, &mut build).unwrap_or(Err(why));
+            },
+        };
+        return run
+            .have(resolved, &mut build)
+            .map_err(BuildError::into_message);
+    }
+
+    let held = Locked::read(&at.lock).map_err(|line| {
+        format!("{short}: {lock} does not read: {line}; `{short} pin update` writes it again")
+    })?;
+    if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
+        let resolved = pin::of_lock(tool, pin, l);
+        return run.have(resolved, &mut build).map_err(|e| {
+            let lost = e.is_refused()
+                && remote::lacks_commit(&ThisProcess, &pin.url, &l.commit, cache_root, deadline);
+            let refused = e.into_message();
+            if !lost {
+                return refused;
+            }
+            format!(
+                "{refused}\n{short}: {lock} holds {}, which {} does not have, so it cannot be \
+                 built; `{short} pin update` resolves {form} {value} again",
+                l.commit, pin.url
+            )
+        });
+    }
+
+    let answer = match asked(tool, pin, cache_root, deadline) {
+        Ok(answer) => answer,
+        Err(Unanswered::NotThere(line)) => return Err(line),
+        Err(Unanswered::Unasked(why)) => {
+            if let Some(built) = run.from_before(&why, &mut build) {
+                return built;
+            }
+            let held = match &held {
+                None => "there is no lock to run from".to_string(),
+                Some(l) => {
+                    format!(
+                        "{lock} holds {} {}, the pin before it was changed",
+                        l.reference.form(),
+                        l.reference.value()
+                    )
+                },
+            };
+            return Err(format!(
+                "{short}: {} could not be asked for {form} {value} ({why}), and {held}",
+                pin.url
+            ));
+        },
+    };
+    let built = run
+        .have(pin::of_answer(tool, pin, &answer), &mut build)
+        .map_err(BuildError::into_message)?;
+    let label = built.resolved.label().to_string();
+    let locked = Locked::new(
+        pin.reference.clone(),
+        &pin.url,
+        &answer.commit,
+        answer.tag,
+        answer.version,
+    );
+    let written = locked.write(&at.lock, short);
+    eprintln!(
+        "{}",
+        wrote(short, &lock, &locked, held.as_ref(), &label, written)
+    );
+    Ok(built)
+}
+
+/// The line a run says of the lock it wrote for `locked`, `held` what the file held before,
+/// or of the lock it could not write.
+fn wrote(
+    short: &str,
+    lock: &str,
+    locked: &Locked,
+    held: Option<&Locked>,
+    label: &str,
+    written: Result<(), String>,
+) -> String {
+    let (form, value, commit) = (
+        locked.reference.form(),
+        locked.reference.value(),
+        &locked.commit,
+    );
+    match (written, held) {
+        (Err(why), _) => {
+            format!(
+                "{short}: {lock} could not be written ({why}); running {label} at {commit} without it"
+            )
+        },
+        (Ok(()), None) => {
+            format!(
+                "{short}: locked {form} {value} to {label} at {commit} in {lock}; commit it, so \
+                 every clone runs this commit"
+            )
+        },
+        (Ok(()), Some(l)) => {
+            format!(
+                "{short}: the pin is now {form} {value}, and {lock} held {} {}; locked to {label} \
+                 at {commit}; commit it, so every clone runs this commit",
+                l.reference.form(),
+                l.reference.value()
+            )
+        },
+    }
+}
+
+/// The remote's answer for `pin`, a branch's head recorded as its offline fallback.
+fn asked(
+    tool: &Tool,
+    pin: &Pin,
+    cache_root: &Path,
+    deadline: Duration,
+) -> Result<Answer, Unanswered> {
+    let answer = pin::ask(tool, pin, &ThisProcess, deadline)?;
+    if let Reference::Branch(b) = &pin.reference {
+        pin::record_resolution(cache_root, &pin.url, b, &answer.commit);
+    }
+    Ok(answer)
+}
+
+/// One run's resolution: what the build of each key reads.
+struct Run<'r> {
+    tool:       &'r Tool,
+    pin:        &'r Pin,
+    cache_root: &'r Path,
+    root:       &'r Path,
+    toolchain:  &'r str,
+}
+
+impl Run<'_> {
+    /// The key of `key_rev`, and where its engine is kept.
+    fn kept(&self, key_rev: &str) -> (String, PathBuf, PathBuf) {
+        let key = crate::cache::compute_key(&self.pin.url, key_rev, self.toolchain);
+        let at = std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into());
+        let install_root = crate::cache::builds_dir(&at).join(&key);
+        let bin = install_root.join("bin").join(self.tool.engine_bin_name());
+        (key, install_root, bin)
+    }
+
+    /// The engine for `resolved`: the registry's build first where the tool takes one, a
+    /// kept one run only where cargo's record names a registry source, then the git build.
+    /// A refused build forgets the branch resolution it was built from.
+    fn have(&self, resolved: Resolved, build: &mut impl Build) -> Result<Built, BuildError> {
+        let toolchain = self.toolchain.to_string();
+        if let Some((key_rev, registry)) = resolved.registry_build(self.tool) {
+            let (key, install_root, bin) = self.kept(&key_rev);
+            let take = |bin| {
+                Built {
+                    resolved: registry.clone(),
+                    toolchain: toolchain.clone(),
+                    key: key.clone(),
+                    bin,
+                }
+            };
+            if bin.is_file() {
+                if crate::install_record::from_a_registry(&install_root, self.tool.engine_crate) {
+                    return Ok(take(bin));
+                }
+            } else {
+                match build(self.tool, self.cache_root, &key, &registry, self.root) {
+                    Ok(bin) => return Ok(take(bin)),
+                    Err(e) if !e.is_refused() => return Err(e),
+                    // The registry refused: the git build of the tag's commit.
+                    Err(_) => {},
+                }
+            }
+        }
+        let (key, ..) = self.kept(&resolved.key_rev);
+        match build(self.tool, self.cache_root, &key, &resolved, self.root) {
+            Ok(bin) => {
+                Ok(Built {
+                    resolved,
+                    toolchain,
+                    key,
+                    bin,
+                })
+            },
+            Err(e) => {
+                if e.is_refused() {
+                    pin::forget_resolution(self.pin, self.cache_root, &resolved.key_rev);
+                }
+                Err(e)
+            },
+        }
+    }
+
+    /// Where the remote could not be asked: a branch's last resolution built as any is, or
+    /// the engine an earlier launcher kept for a tag or a version pin, saying which.
+    fn from_before(&self, why: &str, build: &mut impl Build) -> Option<Result<Built, String>> {
+        let (tool, pin) = (self.tool, self.pin);
+        if let Reference::Branch(b) = &pin.reference {
+            let sha = pin::last_resolution(self.cache_root, &pin.url, b)?;
+            eprintln!("{why}");
+            eprintln!("using the last known revision for {b}: {sha}");
+            let resolved = pin::of_answer(tool, pin, &Answer {
+                commit:  sha,
+                tag:     None,
+                version: None,
+            });
+            return Some(self.have(resolved, build).map_err(BuildError::into_message));
+        }
+        let resolved = pin::kept_from_before(pin)?;
+        let (key, _, bin) = self.kept(&resolved.key_rev);
+        if !bin.is_file() {
+            return None;
+        }
+        eprintln!(
+            "{}: {} could not be asked, so {} {} runs the engine kept from before it was \
+             locked; a run with the network locks it",
+            tool.short,
+            pin.url,
+            pin.reference.form(),
+            pin.reference.value()
+        );
+        Some(Ok(Built {
+            resolved,
+            toolchain: self.toolchain.to_string(),
+            key,
+            bin,
+        }))
+    }
+}
+
+/// The text of a failed build, after a refused one has forgotten the resolution it was built
+/// from. The one path both the first build and the rebuild after an eviction take, so neither
+/// is an exception to the other.
+pub(crate) fn message_forgetting_a_refusal(
+    e: BuildError,
+    pin: &Pin,
+    cache_root: &Path,
+    resolved: &Resolved,
+) -> String {
+    if e.is_refused() {
+        pin::forget_resolution(pin, cache_root, &resolved.key_rev);
+    }
+    e.into_message()
+}
+
+#[cfg(test)]
+#[path = "resolution_tests.rs"]
+mod tests;

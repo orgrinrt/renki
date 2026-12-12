@@ -157,10 +157,10 @@ fn git_init(dir: &Path) {
 fn a_pin_from_a_local_layer_is_said_to_be_untracked() {
     let dir = tempfile::tempdir().expect("temporary directory");
     git_init(dir.path());
-    let repo = file(dir.path(), "t.toml", "t_version = \"1.0\"\n");
+    let repo = file(dir.path(), "t.toml", "t_version = \"1.0.0\"\n");
     // the control: the base's pin is the repository's and is tracked
     let header = read_header(&T, &repo).expect("read");
-    assert_eq!(header.pin, Some(Reference::Version("1.0".into())));
+    assert_eq!(header.pin, Some(Reference::Version("1.0.0".into())));
     assert!(!header.untracked);
     // a pin from `t.local.toml` overrides it, and says so
     file(dir.path(), "t.local.toml", &format!("t_rev = \"{REV}\"\n"));

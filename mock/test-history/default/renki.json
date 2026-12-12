@@ -3,9 +3,9 @@
   "flavour": "",
   "member": "renki",
   "green": {
-    "full": "f4d31d615accc3a32e791cc79efb65521e6b81e56dc10114b7602d71689c3ee2",
+    "full": "8950c9ef1b57bf0cbdaadebc3f9f705d3ca2a92a78968cf2aa090ecb6cbbdda3",
     "own": {
-      "renki": "2d57cfc026b65f0703c9050af7ac19a48a3175e7e61bac5c7755087adc63e61c",
+      "renki": "e2afce11469f86d6d9ae464d46bbbab20e09d2d453f02610558cec5f320e9418",
       "renki-config": "74799dc27dfa3855e065bf94b79ad02311af5a07356d7a2d9f722848363b84f4",
       "renki-dirs": "636a19e3d2228fc5a17935da401e3c79719095f27b5c1eb10e4956404e176202",
       "renki-manifest": "365ab20d508def03e2d48477d64bb0e3ad5964e4821a595acacad17910ffe060",
@@ -14,9 +14,9 @@
   },
   "tests": {},
   "bins": {
-    "renki": "8f3762e5874c32387d5918010aa615d5644fb55a411f821e7429b4dfafc2f6f4",
-    "renki::every_rust_file_is_under_the_header_tool": "6726c6a6f5fc3f1721c5579b93708eb8f3e90a22d0b6a3eff81478b2d87d3985",
-    "renki::the_readme_tells_the_truth_about_the_package": "9154c90b1ad504215ecedccae152093eeca2470cf675ece1e992329266fdd5da",
-    "renki::the_unix_assumption_is_stated": "1cd21c999c200e51ba78a9aae98211f1681d50d339385756f623104bc1569a23"
+    "renki": "8e7ae35df790a7358b4badfb200e12e704e8a2c62a9fab5ee4acf13440b7fcee",
+    "renki::every_rust_file_is_under_the_header_tool": "8e5a941ee54c7411f1b7388f7e18096929d8fa903f72c708720e13935520f4c6",
+    "renki::the_readme_tells_the_truth_about_the_package": "3a295e37b243d025f9782c71511c095a9f7c29f5aa09522afafdd62b93a7f81e",
+    "renki::the_unix_assumption_is_stated": "92ae7ef216123125515106ab1a38a671aa5d452496ad04d6f1ebafa7cbfc0f67"
   }
 }

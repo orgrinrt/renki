@@ -50,6 +50,7 @@ const GC_INTERVAL_SECS: u64 = 24 * 60 * 60;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PinForm {
     Version,
+    Range,
     Branch,
     Rev,
     Tag,
@@ -60,6 +61,7 @@ impl PinForm {
     fn as_str(self) -> &'static str {
         match self {
             PinForm::Version => "version",
+            PinForm::Range => "range",
             PinForm::Branch => "branch",
             PinForm::Rev => "rev",
             PinForm::Tag => "tag",
@@ -408,16 +410,13 @@ fn is_build_key(key: &str) -> bool {
 /// reference variant: a legacy pin is always a rev, but must register as legacy
 /// for migration detection.
 pub(crate) fn pin_form_and_value(pin: &Pin, source: PinSource) -> (PinForm, String) {
-    let value = match &pin.reference {
-        Reference::Version(v) | Reference::Branch(v) | Reference::Rev(v) | Reference::Tag(v) => {
-            v.clone()
-        },
-    };
+    let value = pin.reference.value().to_owned();
     let form = match source {
         PinSource::Legacy => PinForm::Legacy,
         PinSource::Config => {
             match &pin.reference {
                 Reference::Version(_) => PinForm::Version,
+                Reference::Range(_) => PinForm::Range,
                 Reference::Branch(_) => PinForm::Branch,
                 Reference::Rev(_) => PinForm::Rev,
                 Reference::Tag(_) => PinForm::Tag,
@@ -524,3 +523,4 @@ mod tests;
 
 #[path = "registry_render.rs"]
 mod render;
+pub(crate) use render::Row;

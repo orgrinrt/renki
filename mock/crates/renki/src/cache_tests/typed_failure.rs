@@ -17,7 +17,9 @@ fn resolved_with(attempts: Vec<Vec<String>>) -> Resolved {
         },
         key_rev: "r".into(),
         attempts,
-        version_tag: String::new(),
+        commit: String::new(),
+        label: String::new(),
+        registry: None,
     }
 }
 

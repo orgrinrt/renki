@@ -66,12 +66,48 @@ pub fn package_name(dir: &Path) -> Result<String, String> {
 pub enum Reference {
     /// A released version.
     Version(String),
+    /// A version requirement, the highest version on the remote it matches.
+    Range(String),
     /// An exact commit.
     Rev(String),
     /// A tag.
     Tag(String),
     /// A moving branch head.
     Branch(String),
+}
+
+impl Reference {
+    /// The word the lock and the run's lines name this form by.
+    pub(crate) const fn form(&self) -> &'static str {
+        match self {
+            Reference::Version(_) => "version",
+            Reference::Range(_) => "range",
+            Reference::Rev(_) => "rev",
+            Reference::Tag(_) => "tag",
+            Reference::Branch(_) => "branch",
+        }
+    }
+
+    /// The pin's text as the file wrote it.
+    pub(crate) fn value(&self) -> &str {
+        match self {
+            Reference::Version(v)
+            | Reference::Range(v)
+            | Reference::Rev(v)
+            | Reference::Tag(v)
+            | Reference::Branch(v) => v,
+        }
+    }
+
+    /// The version key's text read as a `VersionPin`: a bare full version is
+    /// that version, a requirement a range. Text that is neither stays a
+    /// version, which its resolution refuses by the requirement's line.
+    pub(crate) fn of_version_key(text: String) -> Reference {
+        match renki_config::VersionPin::parse(&text) {
+            Outcome::Ok(renki_config::VersionPin::Within(_)) => Reference::Range(text),
+            _ => Reference::Version(text),
+        }
+    }
 }
 
 /// A pinned engine source: where it lives, and which revision.
@@ -99,15 +135,18 @@ pub struct Pin {
 pub struct Header {
     /// The declared working directory, if the tool has one and the config
     /// names it.
-    pub workdir:   Option<String>,
+    pub workdir:               Option<String>,
     /// The declared engine source, if any.
-    pub url:       Option<String>,
+    pub url:                   Option<String>,
     /// The declared revision, in whichever form the config used.
-    pub pin:       Option<Reference>,
+    pub pin:                   Option<Reference>,
     /// Whether the pin, or the url beside it, is held by a layer git is not to
     /// track, one of the words of `meta.overlays.untracked`: the layer that
     /// holds the key the pin was read from, or the one the url was.
-    pub untracked: bool,
+    pub untracked:             bool,
+    /// The file of the layer git is not to track that held the pin or its
+    /// url, where one did, for the line a run says of it.
+    pub(crate) untracked_file: Option<String>,
 }
 
 impl Header {
@@ -129,18 +168,22 @@ impl Header {
             .map(|(t, u)| (Reference::Rev(t), u))
             .or_else(|| key(keys.tag).map(|(t, u)| (Reference::Tag(t), u)))
             .or_else(|| key(keys.branch).map(|(t, u)| (Reference::Branch(t), u)))
-            .or_else(|| key(keys.version).map(|(t, u)| (Reference::Version(t), u)));
+            .or_else(|| key(keys.version).map(|(t, u)| (Reference::of_version_key(t), u)));
         let url = key(keys.git);
+        let untracked_file = pin
+            .as_ref()
+            .and_then(|(_, u)| u.clone())
+            .or_else(|| url.as_ref().and_then(|(_, u)| u.clone()));
         Header {
-            workdir:   tool
+            workdir: tool
                 .workdir
                 .as_ref()
                 .and_then(|w| key(w.key))
                 .map(|(t, _)| t),
-            untracked: pin.as_ref().is_some_and(|(_, u)| *u)
-                || url.as_ref().is_some_and(|(_, u)| *u),
-            url:       url.map(|(t, _)| t),
-            pin:       pin.map(|(r, _)| r),
+            untracked: untracked_file.is_some(),
+            untracked_file,
+            url: url.map(|(t, _)| t),
+            pin: pin.map(|(r, _)| r),
         }
     }
 
@@ -204,12 +247,13 @@ fn text_at(doc: &Document<'_>, key: &str) -> Option<String> {
     }
 }
 
-/// The text a key stands as over `stack`, where it holds text, and whether the
-/// layer that holds it is one git is not to track.
-fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, bool)> {
+/// The text a key stands as over `stack`, where it holds text, and the file of
+/// the layer that holds it where that is a layer git is not to track.
+fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, Option<String>)> {
     match stacked(stack, key) {
         Outcome::Ok(Maybe::Is((layer, Value::Stored(Literal::Str(s))))) => {
-            Some((s.to_owned(), layer_is_untracked(stack, layer)))
+            let untracked = layer_is_untracked(stack, layer).then(|| layer.label().to_owned());
+            Some((s.to_owned(), untracked))
         },
         _ => None,
     }

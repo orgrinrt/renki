@@ -35,9 +35,21 @@ fn recorded(cache: &Path, branch: &str, sha: &str) -> PathBuf {
 
 fn failing(
     error: BuildError,
-) -> impl FnOnce(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError> {
-    move |_, _, _, _, _| Err(error)
+) -> impl FnMut(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError> {
+    move |_, _, _, _, _| Err(error.clone())
 }
+
+/// `pin` from a layer git does not track, so it follows its branch on every run and no lock
+/// is read or written for it.
+fn untracked(pin: Pin) -> PinAt {
+    PinAt {
+        pin,
+        lock: PathBuf::from("u.lock"),
+        untracked: Some("u.local.toml".into()),
+    }
+}
+
+const DEADLINE: std::time::Duration = crate::ask::ASK_DEADLINE;
 
 #[test]
 fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks_the_remote() {
@@ -50,9 +62,10 @@ fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks
 
     let err = resolved_and_built(
         &T,
-        &dev(),
+        &untracked(dev()),
         cache.path(),
         root.path(),
+        DEADLINE,
         failing(BuildError::Refused("the build broke".into())),
     )
     .err()
@@ -66,7 +79,16 @@ fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks
 
     // `u` is no remote, so what the next run does is ask one and fail, which it could not do
     // while the recorded revision was still fresh.
-    let next = crate::pin::resolve(&T, &dev(), cache.path()).err().unwrap();
+    let next = resolved_and_built(
+        &T,
+        &untracked(dev()),
+        cache.path(),
+        root.path(),
+        DEADLINE,
+        |_, _, _, _, _| Ok(PathBuf::from("bin")),
+    )
+    .err()
+    .unwrap();
     assert!(next.contains("ls-remote"), "{next}");
 }
 
@@ -81,9 +103,10 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
 
     let err = resolved_and_built(
         &T,
-        &dev(),
+        &untracked(dev()),
         cache.path(),
         root.path(),
+        DEADLINE,
         |_, cache_root, _, _, _| {
             recorded(cache_root, "dev", "0123456789abcdef");
             Err(BuildError::Refused("the build broke".into()))
@@ -105,10 +128,12 @@ fn the_message_of_a_refused_rebuild_forgets_the_resolution_like_the_first_build_
     let cache = tempfile::tempdir().unwrap();
     let path = recorded(cache.path(), "dev", "feedface99c0ffee");
     let resolved = Resolved {
-        pin:         dev(),
-        key_rev:     "feedface99c0ffee".into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        pin:      dev(),
+        key_rev:  "feedface99c0ffee".into(),
+        attempts: vec![],
+        commit:   "feedface99c0ffee".into(),
+        label:    "feedface99c0ffee".into(),
+        registry: None,
     };
 
     let kept = message_forgetting_a_refusal(
@@ -142,9 +167,10 @@ fn a_build_that_could_not_start_keeps_the_resolution_it_says_nothing_about() {
 
     let err = resolved_and_built(
         &T,
-        &dev(),
+        &untracked(dev()),
         cache.path(),
         root.path(),
+        DEADLINE,
         failing(BuildError::NotStarted("cargo is not on PATH".into())),
     )
     .err()
@@ -162,10 +188,17 @@ fn a_build_that_succeeds_keeps_the_resolution_and_hands_back_what_it_built() {
     let root = tempfile::tempdir().unwrap();
     let path = recorded(cache.path(), "dev", "feedface99c0ffee");
 
-    let built = resolved_and_built(&T, &dev(), cache.path(), root.path(), |_, _, key, _, _| {
-        assert!(!key.is_empty());
-        Ok(PathBuf::from("bin"))
-    })
+    let built = resolved_and_built(
+        &T,
+        &untracked(dev()),
+        cache.path(),
+        root.path(),
+        DEADLINE,
+        |_, _, key, _, _| {
+            assert!(!key.is_empty());
+            Ok(PathBuf::from("bin"))
+        },
+    )
     .ok()
     .unwrap();
     assert_eq!(built.resolved.key_rev, "feedface99c0ffee");
@@ -188,9 +221,10 @@ fn a_refused_build_of_a_pin_that_names_no_branch_leaves_a_branchs_resolution_alo
 
     let err = resolved_and_built(
         &T,
-        &pin(Reference::Rev("abc1234".into())),
+        &untracked(pin(Reference::Rev("abc1234".into()))),
         cache.path(),
         root.path(),
+        DEADLINE,
         failing(BuildError::Refused("the build broke".into())),
     )
     .err()

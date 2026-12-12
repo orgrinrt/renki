@@ -202,7 +202,7 @@ pub(crate) fn move_old_layout(old: &Path, cache_root: &Path, state_root: &Path) 
     }
 }
 
-fn builds_dir(root: &Path) -> PathBuf {
+pub(crate) fn builds_dir(root: &Path) -> PathBuf {
     root.join("builds")
 }
 
@@ -422,7 +422,11 @@ pub(crate) fn ensure_built_in(
         "{}: building the engine for this pin (once per version) ...",
         tool.short
     );
-    crate::extension::build_with_cargo(&build_plan(tool, resolved, &root, dir)?, &root)?;
+    crate::extension::build_with_cargo(
+        &build_plan(tool, resolved, &root, dir)?,
+        &root,
+        resolved.label(),
+    )?;
     Ok(bin)
 }
 

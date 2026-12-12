@@ -4,7 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 use super::*;
-use crate::tool::Hooks;
 
 const T: Tool = Tool {
     short: "widget",
@@ -17,6 +16,14 @@ const T: Tool = Tool {
     ..Tool::CONVENTIONS
 };
 
+/// The tool that has said the engine's crate name on the registry is its own.
+const OWNS: Tool = Tool {
+    version_source: VersionSource::RegistryThenGitTag,
+    ..T
+};
+
+const C: &str = "0123456789abcdef0123456789abcdef01234567";
+
 fn pin(r: Reference) -> Pin {
     Pin {
         url:       "u".into(),
@@ -24,310 +31,225 @@ fn pin(r: Reference) -> Pin {
     }
 }
 
-#[test]
-fn a_version_resolves_to_the_pinned_repository_and_nowhere_else() {
-    // The whole of what a version pin means by default. `cargo install engine
-    // --version x` resolves `engine` by name against crates.io, and nothing
-    // ties that name to the url the config pinned, so a name somebody else
-    // holds would install their code and run it as the engine. The url is the
-    // only source the repository actually named.
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(&T, &pin(Reference::Version("0.0.0-d05".into())), d.path()).unwrap();
-    assert_eq!(r.key_rev, "v:0.0.0-d05");
-    assert_eq!(r.attempts, vec![vec![
-        "--git",
-        "u",
-        "--tag",
-        "0.0.0-d05",
-        "engine"
-    ]]);
-    // and the dep a hook would build points at the tag, not the version
-    assert_eq!(r.git_ref(), ("tag", "0.0.0-d05"));
-
-    // Stated as a property too, because the assertion above passes for any
-    // reordering that still happens to put the git attempt first.
-    for a in &r.attempts {
-        assert!(
-            a.contains(&"--git".to_string()),
-            "an attempt with no source selector resolves by name: {a:?}"
-        );
+fn answer(tag: Option<&str>, version: Option<&str>) -> Answer {
+    Answer {
+        commit:  C.into(),
+        tag:     tag.map(Into::into),
+        version: version.map(Into::into),
     }
 }
 
 #[test]
-fn a_tool_that_owns_its_crate_name_can_take_the_registry_first() {
-    // The opt in, and the only shape in which the registry attempt is
-    // correct: the tool has said the name on crates.io is its own.
-    const PUBLISHED: Tool = Tool {
-        version_source: VersionSource::RegistryThenGitTag,
-        ..T
-    };
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(
-        &PUBLISHED,
-        &pin(Reference::Version("0.0.0-d05".into())),
-        d.path(),
-    )
-    .unwrap();
-    assert_eq!(r.attempts, vec![
-        vec!["engine", "--version", "0.0.0-d05"],
-        vec!["--git", "u", "--tag", "0.0.0-d05", "engine"],
-    ]);
-    // the fallback is the point of the ordering: a version the registry has
-    // not got is still buildable from the tag.
-    assert_eq!(r.git_ref(), ("tag", "0.0.0-d05"));
+fn every_git_build_of_a_resolved_pin_selects_its_commit_by_rev() {
+    // Mutation: an attempt by `--tag` for a tag or a version pin fails this. A tag moved on the
+    // remote would then change what a repository runs before its lock moved.
+    for (reference, a) in [
+        (Reference::Tag("v9".into()), answer(Some("v9"), None)),
+        (
+            Reference::Version("1.2.3".into()),
+            answer(Some("1.2.3"), Some("1.2.3")),
+        ),
+        (
+            Reference::Range("^1".into()),
+            answer(Some("v1.4.0"), Some("1.4.0")),
+        ),
+        (Reference::Branch("dev".into()), answer(None, None)),
+        (Reference::Rev(C.into()), answer(None, None)),
+    ] {
+        let r = of_answer(&T, &pin(reference), &a);
+        assert_eq!(
+            r.attempts,
+            vec![vec!["--git", "u", "--rev", C, "engine"]],
+            "{r:?}"
+        );
+        assert_eq!(r.git_ref(), ("rev", C), "{r:?}");
+    }
 }
 
 #[test]
-fn the_source_choice_reaches_only_the_version_form() {
-    // A rev, a tag and a branch all name something inside the pinned
-    // repository already, so there was never a second source for them to
-    // resolve from and the flag must not invent one. Branch is in here rather
-    // than named and skipped: it is the one of the three that goes through a
-    // second function to get its rev, so it is the one that could pick the
-    // setting up by accident.
-    const PUBLISHED: Tool = Tool {
-        version_source: VersionSource::RegistryThenGitTag,
-        ..T
-    };
-    let d = tempfile::tempdir().unwrap();
-    let path = branch_resolution_path(d.path(), "u", "dev");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("{}\nfeedface99c0ffee\n", unix_now())).unwrap();
+fn a_tag_or_a_version_is_keyed_by_its_tag_and_its_commit_and_labelled_by_its_tag() {
+    // Mutation: a key revision of `tag:<t>` alone fails the first assertion, and a label of
+    // the commit fails the second.
+    let t = of_answer(
+        &T,
+        &pin(Reference::Tag("v9".into())),
+        &answer(Some("v9"), None),
+    );
+    assert_eq!(t.key_rev, format!("tag:v9@{C}"));
+    assert_eq!(t.label(), "v9");
+    let v = of_answer(
+        &T,
+        &pin(Reference::Version("1.2.3".into())),
+        &answer(Some("v1.2.3"), Some("1.2.3")),
+    );
+    assert_eq!(v.key_rev, format!("tag:v1.2.3@{C}"));
+    assert_eq!(v.label(), "v1.2.3");
+}
 
-    for r in [
-        Reference::Rev("abc123".into()),
-        Reference::Tag("v1.2.3".into()),
+#[test]
+fn a_rev_or_a_branch_is_keyed_and_labelled_by_its_commit() {
+    // Mutation: a branch keyed by its name fails this, and a tag build and a rev build of one
+    // commit would then not be told apart by their keys either.
+    for reference in [Reference::Branch("dev".into()), Reference::Rev(C.into())] {
+        let r = of_answer(&T, &pin(reference), &answer(None, None));
+        assert_eq!((r.key_rev.as_str(), r.label()), (C, C));
+    }
+    let tag = of_answer(
+        &T,
+        &pin(Reference::Tag("v9".into())),
+        &answer(Some("v9"), None),
+    );
+    let rev = of_answer(&T, &pin(Reference::Rev(C.into())), &answer(None, None));
+    assert_ne!(
+        tag.key_rev, rev.key_rev,
+        "one commit as a tag and as a rev shared a key"
+    );
+}
+
+#[test]
+fn a_short_rev_is_built_as_written() {
+    // Mutation: padding or refusing a short rev fails this.
+    let r = of_answer(&T, &pin(Reference::Rev("abc1234".into())), &Answer {
+        commit:  "abc1234".into(),
+        tag:     None,
+        version: None,
+    });
+    assert_eq!(r.git_ref(), ("rev", "abc1234"));
+    assert_eq!(r.attempts[0][3], "abc1234");
+}
+
+#[test]
+fn the_registry_is_tried_only_by_a_tool_that_owns_the_name() {
+    // Mutation: a registry build for a tool on the default source fails the first assertion; a
+    // registry build keyed by anything but the version fails the second.
+    let p = pin(Reference::Version("1.2.3".into()));
+    let a = answer(Some("v1.2.3"), Some("1.2.3"));
+    assert_eq!(of_answer(&T, &p, &a).registry_build(&T), None);
+    let (key_rev, reg) = of_answer(&OWNS, &p, &a).registry_build(&OWNS).unwrap();
+    assert_eq!(key_rev, "v:1.2.3");
+    assert_eq!(reg.attempts, vec![vec!["engine", "--version", "=1.2.3"]]);
+    // The registry's build is labelled with the version, the git build with the tag.
+    assert_eq!(reg.label(), "1.2.3");
+    assert_eq!(of_answer(&OWNS, &p, &a).label(), "v1.2.3");
+    // A tag pin names no version and has no registry build.
+    let tag = of_answer(
+        &OWNS,
+        &pin(Reference::Tag("v9".into())),
+        &answer(Some("v9"), None),
+    );
+    assert_eq!(tag.registry_build(&OWNS), None);
+}
+
+#[test]
+fn an_earlier_launchers_keys_are_the_tag_and_the_version_alone() {
+    // Mutation: a key of the upgrade that is not the earlier launcher's `tag:<t>` or `v:<v>`
+    // fails this, and the engine kept under it would never be found.
+    assert_eq!(
+        kept_from_before(&pin(Reference::Tag("v9".into())))
+            .unwrap()
+            .key_rev,
+        "tag:v9"
+    );
+    let v = kept_from_before(&pin(Reference::Version("1.2.3".into()))).unwrap();
+    assert_eq!((v.key_rev.as_str(), v.attempts.len()), ("v:1.2.3", 0));
+    assert_eq!(kept_from_before(&pin(Reference::Range("^1".into()))), None);
+    assert_eq!(
+        kept_from_before(&pin(Reference::Branch("dev".into()))),
+        None
+    );
+}
+
+#[test]
+fn a_rev_resolves_without_the_network_and_without_a_lock() {
+    // Mutation: refusing a rev with no lock fails this.
+    let r = Resolved::without_network(&T, &pin(Reference::Rev(C.into())), None).unwrap();
+    assert_eq!(r.git_ref(), ("rev", C));
+}
+
+#[test]
+fn every_other_pin_resolves_without_the_network_only_from_its_own_lock() {
+    // Mutation: resolving from a lock of another pin, or from none, fails this.
+    let p = pin(Reference::Tag("v9".into()));
+    let lock = crate::lock::Locked::new(p.reference.clone(), "u", C, Some("v9".into()), None);
+    let r = Resolved::without_network(&T, &p, Some(&lock)).unwrap();
+    assert_eq!(r, of_answer(&T, &p, &answer(Some("v9"), None)));
+
+    let other =
+        crate::lock::Locked::new(Reference::Tag("v8".into()), "u", C, Some("v8".into()), None);
+    for held in [None, Some(&other)] {
+        let err = Resolved::without_network(&T, &p, held).unwrap_err();
+        assert!(err.contains("v9") && err.contains("network"), "{err}");
+    }
+    for reference in [
+        Reference::Version("1.2.3".into()),
+        Reference::Range("^1".into()),
         Reference::Branch("dev".into()),
     ] {
-        for t in [&T, &PUBLISHED] {
-            let got = resolve(t, &pin(r.clone()), d.path()).unwrap();
-            assert_eq!(got.attempts.len(), 1, "{r:?}");
-            assert!(got.attempts[0].contains(&"--git".to_string()), "{r:?}");
-        }
+        assert!(Resolved::without_network(&T, &pin(reference), None).is_err());
     }
 }
 
-#[test]
-fn the_base_answers_the_source_with_the_one_that_needs_no_promise() {
-    // The security property of the whole field, stated rather than left to be
-    // inferred from every fixture happening to spread the base. Flipping
-    // `CONVENTIONS` would otherwise fail a pile of tests for reasons none of
-    // them names.
-    assert_eq!(Tool::CONVENTIONS.version_source, VersionSource::GitTag);
-}
+/// The hour a resolution used to count as the branch's tip, kept so the sweep's tests still
+/// show a resolution that old is not swept.
+const AN_HOUR: u64 = 60 * 60;
 
 #[test]
-fn a_hook_that_names_no_tag_is_refused_rather_than_left_with_nothing_to_try() {
-    // Without the registry attempt there is nothing else in the list, so an
-    // empty tag list is zero attempts. The build loop then runs zero times and
-    // reports a failure that names nothing it tried and blames the pin, which
-    // is the one thing that is not wrong.
-    const NO_TAGS: Tool = Tool {
-        hooks: Hooks {
-            version_tags: Some(|_| Vec::new()),
-            ..Hooks::NONE
-        },
-        ..T
-    };
-    // A url nothing else in the message could supply. The one the rest of this
-    // file uses is a single character, and every sentence here contains it, so
-    // asserting on it was asserting on the alphabet.
-    const URL: &str = "https://forge.example/aardvark-quorum.git";
-    let where_it_would_look = Pin {
-        url:       URL.into(),
-        reference: Reference::Version("0.1.0".into()),
-    };
-    let d = tempfile::tempdir().unwrap();
-    let err = resolve(&NO_TAGS, &where_it_would_look, d.path()).unwrap_err();
-    assert!(err.contains("version_tags"), "{err}");
-    assert!(err.contains("0.1.0"), "{err}");
-    assert!(err.contains(URL), "the url it would have looked in: {err}");
-
-    // and the opt in is refused too, rather than limping on the registry
-    // attempt alone. What makes the registry safe to try is the tool asserting
-    // it owns the name, which `RegistryThenGitTag` is; the tags behind it are
-    // what make the mode useful before the engine has ever been published, and
-    // a tool naming none of them has asked for a pin that resolves through
-    // tags and then supplied no tag. That is a broken descriptor either way.
-    const PUBLISHED_NO_TAGS: Tool = Tool {
-        version_source: VersionSource::RegistryThenGitTag,
-        ..NO_TAGS
-    };
-    assert!(resolve(&PUBLISHED_NO_TAGS, &where_it_would_look, d.path()).is_err());
-
-    // the control: the same tool with one tag resolves, so the refusal is
-    // about the empty list and not about the hook being set at all.
-    const ONE_TAG: Tool = Tool {
-        hooks: Hooks {
-            version_tags: Some(|v| vec![format!("v{v}")]),
-            ..Hooks::NONE
-        },
-        ..T
-    };
-    let ok = resolve(&ONE_TAG, &pin(Reference::Version("0.1.0".into())), d.path()).unwrap();
-    assert_eq!(ok.attempts.len(), 1);
-}
-
-#[test]
-fn a_repository_that_prefixes_its_tags_can_say_so() {
-    // `v0.1.0` is at least as common a spelling as `0.1.0`, and a tool
-    // whose engine repository uses it could not be built from a version pin
-    // until that engine published, with the failure blaming the pin.
-    const PREFIXED: Tool = Tool {
-        hooks: Hooks {
-            version_tags: Some(|v| vec![format!("v{v}")]),
-            ..Hooks::NONE
-        },
-        ..T
-    };
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(
-        &PREFIXED,
-        &pin(Reference::Version("0.1.0".into())),
-        d.path(),
-    )
-    .unwrap();
-    assert_eq!(r.attempts, vec![vec![
-        "--git", "u", "--tag", "v0.1.0", "engine"
-    ]]);
-    assert_eq!(r.git_ref(), ("tag", "v0.1.0"));
-}
-
-#[test]
-fn every_tag_a_tool_names_is_tried_in_order() {
-    // A repository that changed convention partway has both spellings in
-    // its history, and which one a given version is under is a fact about
-    // that version rather than about the repository.
-    const BOTH: Tool = Tool {
-        hooks: Hooks {
-            version_tags: Some(|v| vec![format!("v{v}"), v.to_string()]),
-            ..Hooks::NONE
-        },
-        ..T
-    };
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(&BOTH, &pin(Reference::Version("0.1.0".into())), d.path()).unwrap();
-    assert_eq!(r.attempts.len(), 2);
-    assert_eq!(r.attempts[0], vec![
-        "--git", "u", "--tag", "v0.1.0", "engine"
-    ]);
-    assert_eq!(r.attempts[1], vec![
-        "--git", "u", "--tag", "0.1.0", "engine"
-    ]);
-}
-
-#[test]
-fn the_engine_crate_named_in_the_attempts_is_the_tools_own() {
-    // the control that makes the assertions above mean anything: nothing
-    // is baked into the argument lists that did not come from the tool.
-    let d = tempfile::tempdir().unwrap();
-    const OTHER: Tool = Tool {
-        engine_crate: "somethingelse",
-        engine_bin: None,
-        ..T
-    };
-    let r = resolve(&OTHER, &pin(Reference::Tag("v1".into())), d.path()).unwrap();
-    assert_eq!(r.attempts, vec![vec![
-        "--git",
-        "u",
-        "--tag",
-        "v1",
-        "somethingelse"
-    ]]);
-}
-
-#[test]
-fn a_rev_resolves_to_one_git_attempt() {
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(&T, &pin(Reference::Rev("sha1".into())), d.path()).unwrap();
-    assert_eq!(r.key_rev, "sha1");
-    assert_eq!(r.attempts, vec![vec![
-        "--git", "u", "--rev", "sha1", "engine"
-    ]]);
-    assert_eq!(r.git_ref(), ("rev", "sha1"));
-}
-
-#[test]
-fn a_tag_resolves_to_the_tag_only() {
-    let d = tempfile::tempdir().unwrap();
-    let r = resolve(&T, &pin(Reference::Tag("nightly".into())), d.path()).unwrap();
-    assert_eq!(r.key_rev, "tag:nightly");
-    assert_eq!(r.attempts, vec![vec![
-        "--git", "u", "--tag", "nightly", "engine"
-    ]]);
-    assert_eq!(r.git_ref(), ("tag", "nightly"));
-}
-
-#[test]
-fn a_branch_resolves_to_its_rev_and_the_git_ref_carries_the_rev_not_the_name() {
-    // the case a hook actually depends on. A dependency pinned to `dev`
-    // resolves again an hour later to a different head, and then links a
-    // different revision than the engine it loads into. So `git_ref` must
-    // hand back the concrete rev, and a fixture whose rev equals the branch
-    // name cannot tell the two apart.
-    let d = tempfile::tempdir().unwrap();
-    let path = branch_resolution_path(d.path(), "u", "dev");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("{}\nfeedface99c0ffee\n", unix_now())).unwrap();
-
-    let r = resolve(&T, &pin(Reference::Branch("dev".into())), d.path()).unwrap();
-    assert_eq!(
-        r.key_rev, "feedface99c0ffee",
-        "the cached resolution was ignored"
-    );
-    assert_eq!(r.git_ref(), ("rev", "feedface99c0ffee"));
-    assert_eq!(r.attempts, vec![vec![
-        "--git",
-        "u",
-        "--rev",
-        "feedface99c0ffee",
-        "engine"
-    ]]);
-    // and the branch name is nowhere in what a hook would build from
-    assert!(!r.git_ref().1.contains("dev"));
-}
-
-#[test]
-fn a_branch_falls_back_to_the_last_known_revision_when_the_remote_cannot_be_reached() {
-    // On a train, or with the forge down. The recorded revision was the
-    // branch's tip an hour ago and is very probably still built and sitting
-    // in the cache, so running from it beats refusing to run at all. `u` is
-    // not a remote, so git fails immediately and without a network.
+fn a_branchs_last_resolution_is_kept_whatever_its_age() {
+    // On a train, or with the forge down: the recorded revision is the offline fallback.
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let stale = unix_now() - AN_HOUR - 1;
     std::fs::write(&path, format!("{stale}\nfeedface99c0ffee\n")).unwrap();
-
-    let r = resolve(&T, &pin(Reference::Branch("dev".into())), d.path()).unwrap();
-    assert_eq!(r.key_rev, "feedface99c0ffee");
-
-    // The control: with nothing recorded there is nothing to fall back to,
-    // and the failure is reported rather than invented. Without this the
-    // test above would pass against a resolver that had stopped consulting
-    // the remote at all.
-    let empty = tempfile::tempdir().unwrap();
-    let err = resolve(&T, &pin(Reference::Branch("dev".into())), empty.path()).unwrap_err();
-    assert!(
-        err.contains("ls-remote"),
-        "the failure did not name what could not be reached: {err}"
+    assert_eq!(
+        last_resolution(d.path(), "u", "dev").as_deref(),
+        Some("feedface99c0ffee")
     );
+
+    // The control: with nothing recorded there is nothing to fall back to.
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(last_resolution(empty.path(), "u", "dev"), None);
 }
 
 #[test]
 fn the_full_ref_is_asked_for_so_a_tag_of_the_same_name_cannot_answer() {
-    // A bare name matches `refs/tags/<name>` as well as `refs/heads/<name>`,
-    // and which one comes back is then down to the order the remote lists
-    // them. A repository carrying both is not exotic: a release tagged
-    // after the branch it was cut from is exactly that.
-    let empty = tempfile::tempdir().unwrap();
-    let err = resolve(&T, &pin(Reference::Branch("dev".into())), empty.path()).unwrap_err();
-    // The message is built from the same string the argument is, so this
-    // reports what git was actually asked rather than a description of it.
+    // A bare name matches `refs/tags/<name>` as well as `refs/heads/<name>`, and which one
+    // comes back is then down to the order the remote lists them. `u` is no remote, so git
+    // fails at once, and the message names what it was asked.
+    let err = ask(
+        &T,
+        &pin(Reference::Branch("dev".into())),
+        &crate::ask::ThisProcess,
+        crate::ask::ASK_DEADLINE,
+    )
+    .unwrap_err();
+    let Unanswered::Unasked(why) = err else {
+        panic!("a remote that does not answer was taken as one that answered: {err:?}");
+    };
     assert!(
-        err.contains("refs/heads/dev"),
-        "the branch was asked for by bare name: {err}"
+        why.contains("ls-remote") && why.contains("refs/heads/dev"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_version_key_that_is_no_version_pin_is_refused_by_its_line_before_any_ask() {
+    // Mutation: asking the remote for tags of text that is no version fails this, since `u`
+    // is no remote and the answer would then be an unasked one.
+    let err = ask(
+        &T,
+        &pin(Reference::Version("latest".into())),
+        &crate::ask::ThisProcess,
+        crate::ask::ASK_DEADLINE,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        Unanswered::NotThere(
+            "widget: \"latest\" is no version requirement: the comparator \"latest\" holds a \
+             component that is not a number without a leading zero"
+                .into()
+        )
     );
 }
 
@@ -359,12 +281,8 @@ fn two_branches_on_one_url_do_not_share_a_resolution() {
 
 #[test]
 fn the_sweep_leaves_the_resolution_the_offline_fallback_reads() {
-    // The composition, which neither half was tested against. The fallback at
-    // `resolve_branch` reads a resolution whatever its age; the sweep used to
-    // delete anything past the hour a resolution used to count as the tip. So the fallback
-    // worked in the gap between going offline and the next daily collection
-    // pass, and stopped afterwards, with a built engine for that very revision
-    // still sitting in the cache.
+    // The fallback reads a resolution whatever its age; a sweep that deleted anything past the
+    // hour a resolution used to count as the tip broke it after the next daily pass.
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -377,19 +295,16 @@ fn the_sweep_leaves_the_resolution_the_offline_fallback_reads() {
         path.exists(),
         "the sweep removed the resolution the offline fallback exists to read"
     );
-
-    // And it still resolves from it, since a surviving file that no longer
-    // parses would pass the assertion above and fail the user.
-    let r = resolve(&T, &pin(Reference::Branch("dev".into())), d.path()).unwrap();
-    assert_eq!(r.key_rev, "feedface99c0ffee");
+    assert_eq!(
+        last_resolution(d.path(), "u", "dev").as_deref(),
+        Some("feedface99c0ffee")
+    );
 }
 
 #[test]
 fn the_sweep_still_removes_a_resolution_nothing_could_want() {
-    // The control on the test above, and the reason the sweep exists at all. A
-    // resolution older than the retention window names a build the collector
-    // has already taken, so falling back to it would name a revision that has
-    // to be rebuilt anyway, which is what going to the remote does better.
+    // The control on the test above: a resolution older than the retention window names a
+    // build the collector has already taken.
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -403,9 +318,7 @@ fn the_sweep_still_removes_a_resolution_nothing_could_want() {
 
 #[test]
 fn a_zero_retention_sweeps_everything_and_a_huge_one_sweeps_nothing() {
-    // The two ends, so the comparison is known to be a comparison. Without
-    // these the two tests above pass against a sweep that always keeps, or one
-    // that reads a constant.
+    // The two ends, so the comparison is known to be a comparison.
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -425,103 +338,4 @@ fn filetime_back(path: &Path, secs: u64) {
     let t = std::time::SystemTime::now() - Duration::from_secs(secs);
     let f = std::fs::File::options().write(true).open(path).unwrap();
     f.set_modified(t).unwrap();
-}
-
-#[test]
-fn a_pin_that_needs_no_remote_resolves_without_one() {
-    // What this exists for: `engine_args` takes a `&Resolved`, and the two
-    // fields deciding what `git_ref` answers are crate-only, so a consumer had
-    // no way to build one and no way to run its own hook against it.
-    let d = tempfile::tempdir().unwrap();
-
-    let v = Resolved::without_network(&T, &pin(Reference::Version("1.2.3".into()))).unwrap();
-    assert_eq!(v.git_ref(), ("tag", "1.2.3"));
-    assert_eq!(v.key_rev, "v:1.2.3");
-
-    let t = Resolved::without_network(&T, &pin(Reference::Tag("v9".into()))).unwrap();
-    assert_eq!(t.git_ref(), ("tag", "v9"));
-
-    let r = Resolved::without_network(&T, &pin(Reference::Rev("a".repeat(40)))).unwrap();
-    assert_eq!(r.git_ref(), ("rev", "a".repeat(40).as_str()));
-
-    // And it agrees with what a run derives, which is the property that makes
-    // it worth handing to a consumer at all: one code path, so `key_rev`,
-    // `attempts` and `version_tag` cannot be made to disagree here and not
-    // there.
-    for reference in [
-        Reference::Version("1.2.3".into()),
-        Reference::Tag("v9".into()),
-        Reference::Rev("a".repeat(40)),
-    ] {
-        let p = pin(reference);
-        assert_eq!(
-            Resolved::without_network(&T, &p).unwrap(),
-            resolve(&T, &p, d.path()).unwrap(),
-            "{p:?}"
-        );
-    }
-}
-
-#[test]
-fn a_branch_pin_is_refused_rather_than_reaching_the_network() {
-    // The control, and the one arm that genuinely cannot be answered offline: a
-    // branch is whatever the remote says it is now. Without this the function
-    // would either block on `git ls-remote` inside somebody's test suite or
-    // quietly answer from a cache that may be empty.
-    let err = Resolved::without_network(&T, &pin(Reference::Branch("dev".into()))).unwrap_err();
-    assert!(err.contains("dev"), "the branch is not named: {err}");
-    assert!(err.contains("network"), "{err}");
-}
-
-/// The hour a resolution used to count as the branch's tip, kept so the sweep's tests still
-/// show a resolution that old is not swept.
-const AN_HOUR: u64 = 60 * 60;
-
-/// A commit on `dev` in the repository at `repo`, answering its sha.
-fn commit_on_dev(repo: &Path, message: &str) -> String {
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-C"])
-            .arg(repo)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    };
-    git(&["commit", "-q", "--allow-empty", "-m", message]);
-    git(&["rev-parse", "HEAD"])
-}
-
-#[test]
-fn a_branch_pin_sees_the_remote_move_on_the_next_run_and_keys_the_same_build_when_it_did_not() {
-    let d = tempfile::tempdir().unwrap();
-    let repo = d.path().join("engine");
-    let init = std::process::Command::new("git")
-        .args(["init", "-q", "-b", "dev"])
-        .arg(&repo)
-        .status()
-        .unwrap();
-    assert!(init.success());
-    let cache = d.path().join("cache");
-    let p = Pin {
-        url:       repo.display().to_string(),
-        reference: Reference::Branch("dev".into()),
-    };
-
-    let first = commit_on_dev(&repo, "one");
-    assert_eq!(resolve(&T, &p, &cache).unwrap().key_rev, first);
-    // Unmoved: the same revision, so the same key and the build already in the cache.
-    assert_eq!(resolve(&T, &p, &cache).unwrap().key_rev, first);
-
-    let moved = commit_on_dev(&repo, "two");
-    assert_eq!(
-        resolve(&T, &p, &cache).unwrap().key_rev,
-        moved,
-        "the branch moved a moment ago and the run still built the old tip"
-    );
 }

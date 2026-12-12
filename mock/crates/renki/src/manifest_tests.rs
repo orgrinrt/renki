@@ -38,7 +38,17 @@ fn parsed(tool: &Tool, text: &str) -> Header {
 #[test]
 fn each_form_is_read_under_the_tools_prefix() {
     for (text, want) in [
-        ("eng_version = \"1.2\"\n", Reference::Version("1.2".into())),
+        (
+            "eng_version = \"1.2.0\"\n",
+            Reference::Version("1.2.0".into()),
+        ),
+        // A requirement in the version key is a range, a bare full version that version
+        // alone. Mutation: reading every version key as a version fails these two.
+        ("eng_version = \"1.2\"\n", Reference::Range("1.2".into())),
+        (
+            "eng_version = \">=0.4, <0.6\"\n",
+            Reference::Range(">=0.4, <0.6".into()),
+        ),
         ("eng_rev = \"abc\"\n", Reference::Rev("abc".into())),
         ("eng_tag = \"v1\"\n", Reference::Tag("v1".into())),
         ("eng_branch = \"dev\"\n", Reference::Branch("dev".into())),

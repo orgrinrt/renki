@@ -35,10 +35,12 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
         reference: Reference::Branch("dev".into()),
     };
     let resolved = Resolved {
-        pin:         pin.clone(),
-        key_rev:     rev.into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        pin:      pin.clone(),
+        key_rev:  rev.into(),
+        attempts: vec![],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     record_and_collect(
         &T,

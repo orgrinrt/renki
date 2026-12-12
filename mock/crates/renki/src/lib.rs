@@ -113,15 +113,21 @@ mod env;
 pub mod extension;
 mod fetch;
 mod hash;
+mod install_record;
+mod lock;
 mod manifest;
 mod nested;
 mod pin;
 mod read;
 mod registry;
+mod remote;
+mod resolution;
 mod retry;
 mod selfupdate;
 #[cfg(test)]
 mod test_fixtures;
+#[cfg(test)]
+mod test_remote;
 mod toml;
 mod tool;
 
@@ -134,9 +140,10 @@ use std::process::ExitCode;
 use crate::args::{is_the_locate_query, normalize_args};
 pub use crate::command::{Command, Invocation};
 pub use crate::env::{GIT_REPO_ENV, sanitize_git_env};
+pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
-use crate::retry::BuildError;
+use crate::resolution::{Built, PinAt, message_forgetting_a_refusal, resolved_and_built};
 pub use crate::tool::{
     Anchor,
     Check,
@@ -503,13 +510,21 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ());
     }
 
-    let (pin, source) = resolve_pin(tool, located.as_ref(), &root, &workdir)?;
+    let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir)?;
     let Built {
         resolved,
         toolchain,
         key,
         bin,
-    } = resolved_and_built(tool, &pin, &cache_root, &root, cache::ensure_built)?;
+    } = resolved_and_built(
+        tool,
+        &at,
+        &cache_root,
+        &root,
+        ask::ASK_DEADLINE,
+        cache::ensure_built,
+    )?;
+    let pin = at.pin;
 
     // Record this repo and build in the registry, remove on every run the builds
     // no repository resolves to any more, and at most once a day those every
@@ -559,59 +574,6 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ())
 }
 
-/// The pin resolved, the toolchain and key it is cached under, and the engine binary built for it.
-struct Built {
-    resolved:  pin::Resolved,
-    toolchain: String,
-    key:       String,
-    bin:       PathBuf,
-}
-
-/// Resolve `pin`, key it, and build the engine for it, `build` being the build
-/// (`cache::ensure_built`; a test hands in one that fails).
-///
-/// A build that was refused forgets the branch resolution it was built from, so that the next
-/// run asks the remote for the branch's tip and does not build the same revision again for as
-/// long as the resolution would have lasted (`pin::forget_resolution`). A build that could not
-/// start says nothing about the revision and forgets nothing.
-fn resolved_and_built(
-    tool: &Tool,
-    pin: &pin::Pin,
-    cache_root: &Path,
-    root: &Path,
-    build: impl FnOnce(&Tool, &Path, &str, &pin::Resolved, &Path) -> Result<PathBuf, BuildError>,
-) -> Result<Built, String> {
-    let resolved = pin::resolve(tool, pin, cache_root)?;
-    let toolchain = cache::rustc_fingerprint(Some(root));
-    let key = cache::compute_key(&pin.url, &resolved.key_rev, &toolchain);
-    match build(tool, cache_root, &key, &resolved, root) {
-        Ok(bin) => {
-            Ok(Built {
-                resolved,
-                toolchain,
-                key,
-                bin,
-            })
-        },
-        Err(e) => Err(message_forgetting_a_refusal(e, pin, cache_root, &resolved)),
-    }
-}
-
-/// The text of a failed build, after a refused one has forgotten the resolution it was built
-/// from. The one path both the first build and the rebuild after an eviction take, so neither
-/// is an exception to the other.
-fn message_forgetting_a_refusal(
-    e: BuildError,
-    pin: &pin::Pin,
-    cache_root: &Path,
-    resolved: &pin::Resolved,
-) -> String {
-    if e.is_refused() {
-        pin::forget_resolution(pin, cache_root, &resolved.key_rev);
-    }
-    e.into_message()
-}
-
 /// Unix seconds now, or 0 if the clock is before the epoch, which is impossible
 /// in practice and which the registry reads as very old.
 fn now_secs() -> u64 {
@@ -650,24 +612,42 @@ fn resolve_pin(
     located: Option<&discover::Located>,
     root: &Path,
     workdir: &Path,
-) -> Result<(Pin, PinSource), String> {
+) -> Result<(PinAt, PinSource), String> {
+    let where_to = located
+        .map(|l| l.config_path.clone())
+        .unwrap_or_else(|| root.join(tool.config_file));
+    // The lock sits beside the config file, a legacy pin's beside where the
+    // config file would be.
+    let lock = crate::lock::lock_path(&where_to);
     // The repository's file is read with its layers, so a layer overrides a pin
     // as it overrides a setting. A file that cannot be read is told below, with
     // the repair its refusal wants.
     let read = located.map(|l| crate::manifest::read_header(tool, &l.config_path));
     if let Some(Ok(header)) = &read
-        && let Some(p) = header.to_pin(tool)
+        && let Some(pin) = header.to_pin(tool)
     {
-        return Ok((p, PinSource::Config));
+        let untracked = header.untracked_file.clone();
+        return Ok((
+            PinAt {
+                pin,
+                lock,
+                untracked,
+            },
+            PinSource::Config,
+        ));
     }
     if let Some(legacy) = tool.hooks.legacy_pin
-        && let Some(p) = legacy(workdir)
+        && let Some(pin) = legacy(workdir)
     {
-        return Ok((p, PinSource::Legacy));
+        return Ok((
+            PinAt {
+                pin,
+                lock,
+                untracked: None,
+            },
+            PinSource::Legacy,
+        ));
     }
-    let where_to = located
-        .map(|l| l.config_path.clone())
-        .unwrap_or_else(|| root.join(tool.config_file));
     // A config that is not TOML parses to an empty header, which reaches here
     // looking exactly like a config that names no pin. The repair for the two
     // is not the same, and telling somebody to add a key that is sitting in

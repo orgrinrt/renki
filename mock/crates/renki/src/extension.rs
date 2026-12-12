@@ -328,10 +328,16 @@ pub fn materialise_once<B: Backend>(plan: &B::Plan, root: &Path) -> Result<(), S
 
 /// [`materialise_once`] for the launcher's own [`Cargo`] build, answering a [`BuildError`] where the
 /// contract can only answer text, so that the caller can tell a build that was refused from one
-/// that never started. The same `place`, so the same preconditions.
-pub(crate) fn build_with_cargo(plan: &CargoPlan, root: &Path) -> Result<(), BuildError> {
+/// that never started. The same `place`, so the same preconditions. `label` is what each
+/// attempt naming a revision hands the build as `RENKI_REVISION`, carried apart from the
+/// attempt, which selects its commit by `--rev`.
+pub(crate) fn build_with_cargo(
+    plan: &CargoPlan,
+    root: &Path,
+    label: &str,
+) -> Result<(), BuildError> {
     place(root, Cargo::places_itself(), |into| {
-        Cargo::build(plan, into)
+        Cargo::build_labelled(plan, into, label)
     })
 }
 
