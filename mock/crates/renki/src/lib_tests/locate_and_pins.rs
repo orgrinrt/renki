@@ -178,6 +178,16 @@ fn the_missing_pin_message_names_the_tools_own_key() {
     assert!(err.contains("t.toml"), "{err}");
 }
 
+// Fails if the example of the refusal goes back to one exact version, which
+// pins a line to a single release instead of following it.
+#[test]
+fn the_missing_pin_message_shows_a_range() {
+    let d = tempfile::tempdir().unwrap();
+    let err = resolve_pin(&T, None, d.path(), d.path()).unwrap_err();
+    assert!(err.contains("t_version = \"^0.1\""), "{err}");
+    assert!(!err.contains("\"0.1.0\""), "{err}");
+}
+
 #[test]
 fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
     // A parse failure hands back an empty header, which is the same value a

@@ -105,8 +105,8 @@ pub(crate) fn resolve_pin(
         })
         .unwrap_or_default();
     Err(format!(
-        "no {} pin found. add one to {}:\n{nearly}\n    {} = \"0.1.0\"   # the released \
-         engine version\n",
+        "no {} pin found. add one to {}:\n{nearly}\n    {} = \"^0.1\"   # follows the \
+         0.1 line of the engine\n",
         tool.engine_crate,
         where_to.display(),
         tool.pin_keys.version
