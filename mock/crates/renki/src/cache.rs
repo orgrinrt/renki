@@ -549,13 +549,7 @@ pub(crate) fn exec_engine(
     args: &[OsString],
     envs: &[(String, OsString)],
 ) -> Result<std::convert::Infallible, String> {
-    use std::os::unix::process::CommandExt;
-    let argv = engine_command_line(tool, workdir, extra, args);
-    let err = Command::new(bin)
-        .arg0(&argv[0])
-        .args(&argv[1 ..])
-        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_os_str())))
-        .exec();
+    let err = crate::start::exec(tool, bin, workdir, extra, args, envs, None);
     Err(format!("failed to exec {}: {err}", bin.display()))
 }
 

@@ -12,27 +12,33 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::ask::ThisProcess;
+use crate::built_table::Table;
 use crate::lock::Locked;
 use crate::pin::{self, Pin, Reference, Resolved};
 use crate::remote::{self, Answer, Unanswered};
 use crate::retry::BuildError;
+use crate::start::EngineFrom;
 use crate::tool::Tool;
 
 /// The pin of a run and where it stands: the lock beside the file it came
-/// from, and the file of the layer git does not track where one held it.
+/// from, the file of the layer git does not track where one held it, and the
+/// built files the same file names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PinAt {
     pub(crate) pin:       Pin,
     pub(crate) lock:      PathBuf,
     pub(crate) untracked: Option<String>,
+    pub(crate) built:     Table,
 }
 
-/// The pin resolved, the toolchain and key it is cached under, and the engine binary had for it.
+/// The pin resolved, the toolchain and key it is cached under, the engine binary had for it, and
+/// where that came from.
 pub(crate) struct Built {
     pub(crate) resolved:  Resolved,
     pub(crate) toolchain: String,
     pub(crate) key:       String,
     pub(crate) bin:       PathBuf,
+    pub(crate) from:      EngineFrom,
 }
 
 /// The build a run takes as a function: `cache::ensure_built` in a run, a test's own in a test.
@@ -66,6 +72,7 @@ pub(crate) fn resolved_and_built(
         cache_root,
         root,
         toolchain: &toolchain,
+        built: &at.built,
     };
     if let Some(file) = &at.untracked {
         eprintln!(
@@ -218,12 +225,19 @@ pub(crate) struct Run<'r> {
     pub(crate) cache_root: &'r Path,
     pub(crate) root:       &'r Path,
     pub(crate) toolchain:  &'r str,
+    pub(crate) built:      &'r Table,
 }
 
 impl Run<'_> {
-    /// The engine kept for `resolved`, where one is: the registry's build where cargo's record
-    /// names a registry source, else the git build's.
-    pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {
+    /// The cache's builds directory, the cache root made absolute.
+    pub(crate) fn builds(&self) -> PathBuf {
+        let at = std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into());
+        crate::cache::builds_dir(&at)
+    }
+
+    /// The source build's engine kept for `resolved`, where one is: the registry's build where
+    /// cargo's record names a registry source, else the git build's.
+    pub(crate) fn kept_source(&self, resolved: &Resolved) -> Option<PathBuf> {
         if let Some((key_rev, _)) = resolved.registry_build(self.tool) {
             let (_, install_root, bin) = self.kept(&key_rev);
             if bin.is_file()
@@ -239,16 +253,15 @@ impl Run<'_> {
     /// The key of `key_rev`, and where its engine is kept.
     fn kept(&self, key_rev: &str) -> (String, PathBuf, PathBuf) {
         let key = crate::cache::compute_key(&self.pin.url, key_rev, self.toolchain);
-        let at = std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into());
-        let install_root = crate::cache::builds_dir(&at).join(&key);
+        let install_root = self.builds().join(&key);
         let bin = install_root.join("bin").join(self.tool.engine_bin_name());
         (key, install_root, bin)
     }
 
-    /// The engine for `resolved`: the registry's build first where the tool takes one, a
-    /// kept one run only where cargo's record names a registry source, then the git build.
-    /// A refused build forgets the branch resolution it was built from.
-    pub(crate) fn have(
+    /// The engine for `resolved` built from source: the registry's build first where the tool
+    /// takes one, a kept one run only where cargo's record names a registry source, then the git
+    /// build. A refused build forgets the branch resolution it was built from.
+    pub(crate) fn have_from_source(
         &self,
         resolved: Resolved,
         build: &mut impl Build,
@@ -262,6 +275,7 @@ impl Run<'_> {
                     toolchain: toolchain.clone(),
                     key: key.clone(),
                     bin,
+                    from: EngineFrom::Registry,
                 }
             };
             if bin.is_file() {
@@ -285,6 +299,7 @@ impl Run<'_> {
                     toolchain,
                     key,
                     bin,
+                    from: EngineFrom::Source,
                 })
             },
             Err(e) => {
@@ -312,10 +327,15 @@ impl Run<'_> {
             return Some(self.have(resolved, build).map_err(BuildError::into_message));
         }
         let resolved = pin::kept_from_before(pin)?;
-        let (key, _, bin) = self.kept(&resolved.key_rev);
+        let (key, install_root, bin) = self.kept(&resolved.key_rev);
         if !bin.is_file() {
             return None;
         }
+        let from = if crate::install_record::from_a_registry(&install_root, tool.engine_crate) {
+            EngineFrom::Registry
+        } else {
+            EngineFrom::Source
+        };
         eprintln!(
             "{}: {} could not be asked, so {} {} runs the engine kept from before it was \
              locked; a run with the network locks it",
@@ -329,6 +349,7 @@ impl Run<'_> {
             toolchain: self.toolchain.to_string(),
             key,
             bin,
+            from,
         }))
     }
 }

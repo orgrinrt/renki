@@ -1,6 +1,4 @@
-use std::ffi::OsString;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -9,6 +7,7 @@ use notko::Outcome;
 use renki_config::Address;
 
 use super::*;
+use crate::test_fixtures::curl_standing_in;
 
 const URL: &str = "https://example.test/engine";
 const LONG: Duration = Duration::from_secs(900);
@@ -25,23 +24,6 @@ fn digest_of(text: &[u8]) -> String {
     let mut digest = EngineDigest::new();
     digest.update(text);
     digest.finish().to_string()
-}
-
-/// A command for `curl` whose `PATH`, and the `PATH` of nothing else, has a
-/// `curl` of `body` first. The test process's own environment is not touched,
-/// so no other test can reach the stand-in.
-fn curl_standing_in(dir: &Path, body: &str) -> Command {
-    let bin = dir.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let curl = bin.join("curl");
-    std::fs::write(&curl, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut path = OsString::from(&bin);
-    path.push(":");
-    path.push(std::env::var_os("PATH").unwrap_or_default());
-    let mut command = Command::new("curl");
-    command.env("PATH", path);
-    command
 }
 
 /// A command for `curl` on a `PATH` that holds nothing.

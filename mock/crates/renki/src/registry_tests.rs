@@ -30,6 +30,49 @@ const CURRENT_KEY: &str = "fedcba9876543210";
 /// it prove nothing. `the_test_keys_are_distinct` is what holds it apart now.
 const OTHER_KEY: &str = "aabbccdd00112233";
 
+// Fails if a built file's key, its digest's 64 lowercase hex digits, is not a key the collector
+// may delete under, or if the shape is loosened to anything that could name a path outside the
+// cache: a length between the two, an upper case digit, a separator or a `..`.
+#[test]
+fn a_build_key_is_16_or_64_lowercase_hex_digits_and_nothing_else() {
+    let digest = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+    assert!(is_build_key(KEY));
+    assert!(is_build_key(digest));
+    assert!(!is_build_key(&digest[.. 32]));
+    assert!(!is_build_key(&digest[.. 63]));
+    assert!(!is_build_key(&format!("{digest}0")));
+    assert!(!is_build_key(&digest.to_uppercase()));
+    assert!(!is_build_key(&format!(
+        "{}/{}",
+        &digest[.. 31],
+        &digest[.. 32]
+    )));
+    assert!(!is_build_key(&format!("..{}", &digest[.. 62])));
+    assert!(!is_build_key(""));
+}
+
+// Fails if the collector does not remove the directory of an orphaned built file by its digest,
+// as it does any key.
+#[test]
+fn an_orphaned_built_file_is_collected_by_its_digest() {
+    let digest = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+    let cache = tempfile::tempdir().unwrap();
+    let dir = cache.path().join("builds").join(digest);
+    fs::create_dir_all(dir.join("bin")).unwrap();
+    let mut reg = Registry::default();
+    reg.builds.push(Build {
+        key:        digest.into(),
+        engine_url: "u".into(),
+        key_rev:    "r".into(),
+        toolchain:  String::new(),
+        built_at:   1,
+        last_used:  1,
+    });
+    let gone = reg.drop_unresolved(cache.path(), KEY);
+    assert_eq!(gone, 1);
+    assert!(!dir.exists());
+}
+
 #[test]
 fn the_test_keys_are_distinct() {
     // The control on every sweep below. `gc` decides by comparing the key it

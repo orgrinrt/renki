@@ -99,6 +99,7 @@ impl Fixture {
             },
             lock:      self.lock.clone(),
             untracked: None,
+            built:     Table::default(),
         }
     }
 

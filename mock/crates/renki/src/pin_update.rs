@@ -80,6 +80,7 @@ pub(crate) fn updated(
         cache_root,
         root,
         toolchain: &toolchain,
+        built: &at.built,
     };
     let built = run
         .have(pin::of_answer(tool, pin, &answer), &mut build)

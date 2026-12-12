@@ -790,6 +790,9 @@ pub static BUILTIN: &[Registered] = &[Registered::of::<Local>(), Registered::of:
 #[path = "extension_tests.rs"]
 mod tests;
 
+mod built_file;
+pub use built_file::{BuiltFile, BuiltPlan};
+pub(crate) use built_file::{Refusal, place_built};
 mod cargo;
 #[cfg(test)]
 pub(crate) use cargo::install_args;

@@ -4,6 +4,7 @@
 //--------------------------------------------------------------------------------------------------
 
 use super::*;
+use crate::handover::{EVICTION_RETRIES, eviction_exhausted};
 
 const T: Tool = Tool {
     short: "widget",

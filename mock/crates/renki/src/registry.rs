@@ -393,14 +393,15 @@ pub(crate) struct Recording<'a> {
     pub now:        u64,
 }
 
-/// Whether `key` is a key this crate wrote: exactly the 16 lowercase hex
-/// characters [`crate::cache::compute_key`] produces, and nothing else.
+/// Whether `key` is a key this crate wrote: the 16 lowercase hex characters
+/// [`crate::cache::compute_key`] produces, or the 64 of a built file's digest,
+/// and nothing else.
 ///
 /// The point is not the length. It is that a value failing this cannot contain
 /// a path separator, a `..`, a leading `/`, or anything else that makes
 /// `builds_dir.join(key)` denote a directory outside the cache.
 fn is_build_key(key: &str) -> bool {
-    key.len() == 16
+    matches!(key.len(), 16 | 64)
         && key
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a' ..= b'f').contains(&b))

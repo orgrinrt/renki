@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use crate::built_table::Table;
 use crate::discover;
 use crate::resolution::PinAt;
 use crate::tool::Tool;
@@ -43,11 +44,17 @@ pub(crate) fn resolve_pin(
         && let Some(pin) = header.to_pin(tool)
     {
         let untracked = header.untracked_file.clone();
+        // Checked whole before anything is read or built.
+        let built = match located {
+            Some(l) => Table::read(tool, &l.config_path)?,
+            None => Table::none(tool),
+        };
         return Ok((
             PinAt {
                 pin,
                 lock,
                 untracked,
+                built,
             },
             PinSource::Config,
         ));
@@ -60,6 +67,7 @@ pub(crate) fn resolve_pin(
                 pin,
                 lock,
                 untracked: None,
+                built: Table::none(tool),
             },
             PinSource::Legacy,
         ));

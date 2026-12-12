@@ -203,6 +203,58 @@ fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
     );
 }
 
+const BUILT_REV: &str = "0123456789abcdef0123456789abcdef01234567";
+const BUILT_SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+/// A config pinning a rev with the table of built files `table` holds under `t_built`.
+fn pinned_with(d: &Path, table: &str) -> crate::discover::Located {
+    let config = d.join("t.toml");
+    std::fs::write(&config, format!("t_rev = \"{BUILT_REV}\"\n{table}")).unwrap();
+    crate::discover::Located {
+        workdir:     d.to_path_buf(),
+        config_path: config,
+    }
+}
+
+// Fails if the table beside the pin is not read with it, so a run never sees the row.
+#[test]
+fn the_table_of_built_files_beside_the_pin_is_read_with_it() {
+    let d = tempfile::tempdir().unwrap();
+    let table = format!(
+        "[t_built.{}]\nrev = \"{BUILT_REV}\"\nurl = \"https://e.example/x\"\nsha256 = \"{BUILT_SHA}\"\n",
+        crate::target::TARGET
+    );
+    let located = pinned_with(d.path(), &table);
+    let (at, _) = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap();
+    assert!(at.built.present);
+    assert_eq!(at.built.row.unwrap().sha256.to_string(), BUILT_SHA);
+    // the control: a file with no table has none
+    let located = pinned_with(d.path(), "");
+    let (at, _) = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap();
+    assert!(!at.built.present);
+}
+
+// Fails if a malformed row is passed over, or refuses by any line but the table's own, naming the
+// file: the whole table is checked before anything is read or built.
+#[test]
+fn a_malformed_table_of_built_files_refuses_the_pin_read_by_its_line() {
+    let d = tempfile::tempdir().unwrap();
+    let table = format!(
+        "[t_built.{}]\nrev = \"{BUILT_REV}\"\n",
+        crate::target::TARGET
+    );
+    let located = pinned_with(d.path(), &table);
+    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    assert_eq!(
+        err,
+        format!(
+            "{}: t_built.{} has no url",
+            located.config_path.display(),
+            crate::target::TARGET
+        )
+    );
+}
+
 #[test]
 fn a_config_that_is_toml_and_names_no_pin_still_says_to_add_one() {
     // The control on the arm above. Both reach `resolve_pin` with an empty

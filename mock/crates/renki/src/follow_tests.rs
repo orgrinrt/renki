@@ -54,6 +54,7 @@ impl Fixture {
             },
             lock:      self.lock.clone(),
             untracked: None,
+            built:     Default::default(),
         }
     }
 

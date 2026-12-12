@@ -56,6 +56,7 @@ impl Fixture {
             },
             lock:      self.lock.clone(),
             untracked: None,
+            built:     Default::default(),
         }
     }
 
@@ -280,6 +281,52 @@ fn the_query_prints_the_target_the_launcher_was_built_for() {
     f.remote.tag("v1");
     let said = f.show(&f.at(Reference::Tag("v1".into()))).unwrap();
     assert_eq!(field(&said, "target"), crate::target::TARGET);
+}
+
+// Fails if the query leaves out `built`, prints it anywhere but between `target` and `engine`,
+// or says anything but the four words for what a pin stands at: taken, none, no-table and off.
+#[test]
+fn the_query_prints_whether_a_built_file_is_taken() {
+    use crate::built_table::{Row, Table};
+    let f = Fixture::new();
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let sha = renki_config::Sha256::from_bytes([7; 32]);
+    let row = |rev: &str| {
+        Some(Row {
+            rev:    rev.into(),
+            url:    "https://e.example/x".into(),
+            sha256: sha,
+        })
+    };
+    let said = |built: Table| {
+        let at = PinAt {
+            built,
+            ..f.at(Reference::Rev(commit.into()))
+        };
+        f.show(&at).unwrap()
+    };
+    let table = |row| {
+        Table {
+            present: true,
+            row,
+            off: false,
+            file: "widget.toml".into(),
+        }
+    };
+    let none = said(Table::default());
+    let names: Vec<&str> = none.lines().filter_map(|l| l.split('=').next()).collect();
+    let at = |key| names.iter().position(|n| *n == key).unwrap();
+    assert_eq!(at("built"), at("target") + 1, "{none}");
+    assert_eq!(at("engine"), at("built") + 1, "{none}");
+    assert_eq!(field(&none, "built"), "no-table");
+    assert_eq!(field(&said(table(row(commit))), "built"), "taken");
+    assert_eq!(field(&said(table(row(&"a".repeat(40)))), "built"), "none");
+    assert_eq!(field(&said(table(None)), "built"), "none");
+    let off = Table {
+        off: true,
+        ..table(row(commit))
+    };
+    assert_eq!(field(&said(off), "built"), "off");
 }
 
 // Fails if `check` does not ask, record and print what it found, or moves the lock, or if the

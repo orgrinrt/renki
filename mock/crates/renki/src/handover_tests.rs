@@ -1,0 +1,255 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! The end of a run with the `exec` and the build handed in: a built file that cannot be run
+//! here is removed and the commit built from source, and every other failure leaves it.
+
+use std::cell::{Cell, RefCell};
+
+use super::*;
+use crate::manifest::Reference;
+use crate::retry::BuildError;
+
+const T: Tool = Tool {
+    short: "widget",
+    config_file: "widget.toml",
+    pin_keys: crate::pin_keys!("widget"),
+    engine_crate: "engine",
+    cache_namespace: "widget",
+    default_url: "u",
+    launcher_crate: "widget",
+    ..Tool::CONVENTIONS
+};
+
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const KEY: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+/// A run ready to hand over: a built file kept under `KEY`, in a cache of its own.
+struct Fixture {
+    dir:   tempfile::TempDir,
+    pin:   Pin,
+    envs:  Vec<(String, OsString)>,
+    calls: RefCell<Vec<(PathBuf, Told)>>,
+    built: Cell<usize>,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("cache/builds").join(KEY).join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("engine"), "kept").unwrap();
+        Fixture {
+            dir,
+            pin: Pin {
+                url:       "u".into(),
+                reference: Reference::Rev(COMMIT.into()),
+            },
+            envs: Vec::new(),
+            calls: RefCell::new(Vec::new()),
+            built: Cell::new(0),
+        }
+    }
+
+    fn cache(&self) -> PathBuf {
+        self.dir.path().join("cache")
+    }
+
+    fn kept(&self) -> PathBuf {
+        self.cache().join("builds").join(KEY)
+    }
+
+    fn built(&self, from: EngineFrom) -> Built {
+        let resolved = Resolved::without_network(&T, &self.pin, None).unwrap();
+        Built {
+            resolved,
+            toolchain: String::new(),
+            key: KEY.into(),
+            bin: self.kept().join("bin/engine"),
+            from,
+        }
+    }
+
+    /// The run, each `exec` failing with the next of `errnos` and every build answering a file.
+    fn run(&self, from: EngineFrom, errnos: &[i32]) -> Result<(), String> {
+        let (cache, state, root) = (
+            self.cache(),
+            self.dir.path().join("state"),
+            self.dir.path().join("repo"),
+        );
+        let h = Handover {
+            tool:       &T,
+            cache_root: &cache,
+            state_root: &state,
+            root:       &root,
+            workdir:    &root,
+            pin:        &self.pin,
+            source:     PinSource::Config,
+            args:       &[],
+            envs:       &self.envs,
+        };
+        let calls = &self.calls;
+        run_with(
+            &h,
+            self.built(from),
+            |bin, _, told| {
+                calls.borrow_mut().push((bin.to_path_buf(), told.clone()));
+                let nth = calls.borrow().len() - 1;
+                std::io::Error::from_raw_os_error(errnos[nth])
+            },
+            |_, cache_root: &Path, key: &str, _, _| {
+                self.built.set(self.built.get() + 1);
+                let bin = cache_root.join("builds").join(key).join("bin/engine");
+                std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+                std::fs::write(&bin, "source").unwrap();
+                Ok::<PathBuf, BuildError>(bin)
+            },
+        )
+    }
+
+    fn froms(&self) -> Vec<EngineFrom> {
+        self.calls.borrow().iter().map(|(_, t)| t.from).collect()
+    }
+}
+
+// Fails if a built file whose start fails with ENOEXEC is kept, run again, or not replaced by a
+// build of the commit from source, which is run: the file is removed under its key, the commit is
+// built once, and the engine is started twice, the second time told it came from source.
+#[test]
+fn a_built_file_that_is_no_format_this_machine_runs_is_removed_and_the_commit_run_from_source() {
+    let f = Fixture::new();
+    let err = f.run(EngineFrom::Built, &[8, 13]).unwrap_err();
+    assert!(err.starts_with("failed to exec "), "{err}");
+    assert!(!f.kept().exists(), "the file was kept");
+    assert_eq!(f.built.get(), 1);
+    assert_eq!(f.froms(), [EngineFrom::Built, EngineFrom::Source]);
+    let calls = f.calls.borrow();
+    assert_eq!(calls[0].0, f.kept().join("bin/engine"));
+    assert_ne!(calls[1].0, calls[0].0, "the same engine was run again");
+    assert_eq!(calls[0].1.commit.as_deref(), Some(COMMIT));
+    assert_eq!(calls[1].1.commit.as_deref(), Some(COMMIT));
+}
+
+// Fails if an error of the machine or the moment removes the file: each is refused as a failed
+// exec is, and the file stays, with nothing built.
+#[test]
+fn an_error_that_is_not_the_files_leaves_it_and_builds_nothing() {
+    for errno in [7, 12, 26, 13, 1] {
+        let f = Fixture::new();
+        let err = f.run(EngineFrom::Built, &[errno]).unwrap_err();
+        assert!(err.starts_with("failed to exec "), "{errno}: {err}");
+        assert!(f.kept().join("bin/engine").is_file(), "{errno}");
+        assert_eq!((f.built.get(), f.calls.borrow().len()), (0, 1), "{errno}");
+    }
+}
+
+// Fails if a missing loader or interpreter, ENOENT while the file is in place, does not remove
+// the file.
+#[test]
+fn a_missing_interpreter_removes_the_file_while_it_is_in_place() {
+    let f = Fixture::new();
+    f.run(EngineFrom::Built, &[2, 13]).unwrap_err();
+    assert!(!f.kept().exists());
+    assert_eq!(f.built.get(), 1);
+}
+
+/// The error the kernel gives a real start of `bin`, for a file whose loader is missing. The
+/// child never starts, and one that does is ended and called out. A file of no executable format
+/// is not tried: on a glibc target the standard library's start hands such a file to `/bin/sh`.
+fn started(bin: &Path) -> std::io::Error {
+    match std::process::Command::new(bin).spawn() {
+        Err(e) => e,
+        Ok(mut child) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            std::io::Error::other("the file started")
+        },
+    }
+}
+
+/// The run, each `exec` really started against the file it is handed.
+fn run_started(f: &Fixture, body: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let engine = f.kept().join("bin/engine");
+    std::fs::write(&engine, body).unwrap();
+    std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (cache, state, root) = (
+        f.cache(),
+        f.dir.path().join("state"),
+        f.dir.path().join("repo"),
+    );
+    let h = Handover {
+        tool:       &T,
+        cache_root: &cache,
+        state_root: &state,
+        root:       &root,
+        workdir:    &root,
+        pin:        &f.pin,
+        source:     PinSource::Config,
+        args:       &[],
+        envs:       &[],
+    };
+    run_with(
+        &h,
+        f.built(EngineFrom::Built),
+        |bin, _, _| started(bin),
+        |_, cache_root: &Path, key: &str, _, _| {
+            f.built.set(f.built.get() + 1);
+            let bin = cache_root.join("builds").join(key).join("bin/engine");
+            std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+            std::fs::write(&bin, "source").unwrap();
+            Ok::<PathBuf, BuildError>(bin)
+        },
+    )
+}
+
+// Fails if a script naming an interpreter that is not there, started for real, is kept.
+#[test]
+fn a_script_naming_a_missing_interpreter_is_removed_by_the_kernels_own_error() {
+    let f = Fixture::new();
+    run_started(&f, b"#!/no/such/interpreter\n").unwrap_err();
+    assert!(!f.kept().join("bin/engine").exists(), "the script was kept");
+    assert_eq!(f.built.get(), 1);
+}
+
+// Fails if the eviction reaches an engine that was built from source: only a built file is
+// removed for a start that failed with the file's errors.
+#[test]
+fn an_engine_built_from_source_is_never_removed_for_a_failed_start() {
+    let f = Fixture::new();
+    let err = f.run(EngineFrom::Source, &[8]).unwrap_err();
+    assert!(err.starts_with("failed to exec "), "{err}");
+    assert!(f.kept().join("bin/engine").is_file());
+    assert_eq!((f.built.get(), f.calls.borrow().len()), (0, 1));
+}
+
+// Fails if a built file a collection pass took is fetched again, or run from nothing: the
+// commit is built from source and that is started, told it came from source.
+#[test]
+fn a_built_file_that_is_gone_falls_to_a_source_build() {
+    let f = Fixture::new();
+    std::fs::remove_dir_all(f.kept()).unwrap();
+    f.run(EngineFrom::Built, &[13]).unwrap_err();
+    assert_eq!(f.built.get(), 1);
+    assert_eq!(f.froms(), [EngineFrom::Source]);
+}
+
+#[cfg(all(
+    target_os = "linux",
+    not(any(
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "sparc",
+        target_arch = "sparc64"
+    ))
+))]
+// Fails if ELIBBAD, a bad loader, does not remove a file that is in place on a target that has it.
+#[test]
+fn a_bad_loader_removes_the_file_on_linux() {
+    let f = Fixture::new();
+    f.run(EngineFrom::Built, &[80, 13]).unwrap_err();
+    assert!(!f.kept().exists());
+    assert_eq!(f.built.get(), 1);
+}

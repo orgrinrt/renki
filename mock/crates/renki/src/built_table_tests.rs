@@ -1,0 +1,215 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! The table of built files read from a file with the layers beside it.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::*;
+use crate::target::TARGET;
+
+const T: Tool = Tool {
+    short: "t",
+    config_file: "t.toml",
+    pin_keys: crate::pin_keys!("t"),
+    engine_crate: "engine",
+    cache_namespace: "tns",
+    default_url: "u",
+    launcher_crate: "t-launcher",
+    ..Tool::CONVENTIONS
+};
+
+const REV: &str = "0123456789abcdef0123456789abcdef01234567";
+const OTHER_REV: &str = "fedcba9876543210fedcba9876543210fedcba98";
+const SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+const OTHER_SHA: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+
+/// A file in `dir`, and its path.
+fn file(dir: &Path, name: &str, text: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, text).expect("fixture written");
+    path
+}
+
+/// A row of `target` in the table `t_built`, over https.
+fn row(target: &str, rev: &str, url: &str, sha: &str) -> String {
+    format!("[t_built.{target}]\nrev = \"{rev}\"\nurl = \"{url}\"\nsha256 = \"{sha}\"\n")
+}
+
+fn git_init(dir: &Path) {
+    let status = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(dir)
+        .status()
+        .expect("git did not run");
+    assert!(status.success(), "git init failed in {}", dir.display());
+}
+
+fn repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    git_init(dir.path());
+    dir
+}
+
+#[test]
+fn a_file_with_no_table_has_no_table() {
+    // Mutation: marking the table present for any file fails this.
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", "t_version = \"1.0.0\"\n");
+    let table = Table::read(&T, &path).unwrap();
+    assert!(!table.present);
+    assert_eq!(table.row, None);
+}
+
+#[test]
+fn a_row_of_this_target_is_read_and_another_targets_alone_leaves_no_row() {
+    // Mutation: taking the first row of the table whatever its target fails the second half;
+    // dropping the row of the launcher's target fails the first.
+    let dir = repo();
+    let text = format!(
+        "{}{}",
+        row(
+            "aarch64-unknown-nowhere",
+            OTHER_REV,
+            "https://e.example/a",
+            OTHER_SHA
+        ),
+        row(TARGET, REV, "https://e.example/b", SHA)
+    );
+    let path = file(dir.path(), "t.toml", &text);
+    let table = Table::read(&T, &path).unwrap();
+    assert!(table.present);
+    let found = table.row.expect("the row of this target");
+    assert_eq!(
+        (
+            found.rev.as_str(),
+            found.url.as_str(),
+            found.sha256.to_string()
+        ),
+        (REV, "https://e.example/b", SHA.to_string())
+    );
+
+    let only_other = file(
+        dir.path(),
+        "t.toml",
+        &row(
+            "aarch64-unknown-nowhere",
+            OTHER_REV,
+            "https://e.example/a",
+            OTHER_SHA,
+        ),
+    );
+    let table = Table::read(&T, &only_other).unwrap();
+    assert!(table.present, "a table of another target's rows is a table");
+    assert_eq!(table.row, None);
+}
+
+#[test]
+fn the_highest_layer_holding_the_target_gives_its_row_whole() {
+    // Mutation: the lowest layer winning, or a field taken from each, fails the assertion.
+    let dir = repo();
+    let path = file(
+        dir.path(),
+        "t.toml",
+        &row(TARGET, REV, "https://e.example/base", SHA),
+    );
+    file(
+        dir.path(),
+        "t.local.toml",
+        &row(TARGET, OTHER_REV, "https://e.example/local", OTHER_SHA),
+    );
+    let found = Table::read(&T, &path).unwrap().row.expect("a row");
+    assert_eq!(
+        (
+            found.rev.as_str(),
+            found.url.as_str(),
+            found.sha256.to_string()
+        ),
+        (OTHER_REV, "https://e.example/local", OTHER_SHA.to_string())
+    );
+}
+
+#[test]
+fn a_file_row_is_refused_in_the_base_and_taken_in_an_untracked_layer() {
+    // Mutation: not asking `Built::may_sit_in` of each row's layer fails the refusal; asking it of
+    // the wrong layer fails the second half.
+    let dir = repo();
+    let path = file(
+        dir.path(),
+        "t.toml",
+        &row(TARGET, REV, "file:///opt/engine", SHA),
+    );
+    let refused = Table::read(&T, &path).unwrap_err();
+    assert_eq!(
+        refused,
+        format!(
+            "{}: t_built.{TARGET} names a file: address in base, which meta.overlays.untracked \
+             does not name",
+            path.display()
+        )
+    );
+
+    let path = file(dir.path(), "t.toml", "t_version = \"1.0.0\"\n");
+    file(
+        dir.path(),
+        "t.local.toml",
+        &row(TARGET, REV, "file:///opt/engine", SHA),
+    );
+    let found = Table::read(&T, &path).unwrap().row.expect("a row");
+    assert_eq!(found.url, "file:///opt/engine");
+}
+
+#[test]
+fn the_first_malformed_row_refuses_the_read_by_its_line() {
+    // Mutation: passing over a refused row, as a walk that ignored its `BadBuilt`, fails this.
+    let dir = repo();
+    let text = format!("[t_built.{TARGET}]\nrev = \"{REV}\"\nurl = \"https://e.example/b\"\n");
+    let path = file(dir.path(), "t.toml", &text);
+    let refused = Table::read(&T, &path).unwrap_err();
+    assert_eq!(
+        refused,
+        format!("{}: t_built.{TARGET} has no sha256", path.display())
+    );
+}
+
+#[test]
+fn a_row_of_another_target_is_checked_too() {
+    // Mutation: checking only the row of the launcher's target fails this.
+    let dir = repo();
+    let text = format!(
+        "{}[t_built.aarch64-unknown-nowhere]\nrev = \"nonsense\"\n",
+        row(TARGET, REV, "https://e.example/b", SHA)
+    );
+    let path = file(dir.path(), "t.toml", &text);
+    let refused = Table::read(&T, &path).unwrap_err();
+    assert!(
+        refused.contains("t_built.aarch64-unknown-nowhere"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_missing_file_has_no_table() {
+    // The control for the file not being there: nobody wrote it, so there is nothing to refuse.
+    let dir = repo();
+    let table = Table::read(&T, &dir.path().join("t.toml")).unwrap();
+    assert!(!table.present);
+}
+
+#[test]
+fn the_variable_switches_the_table_off_only_when_set_to_something() {
+    // Mutation: reading the variable as set when it is empty, or never, fails one half each.
+    let var = |value: Option<&'static str>| {
+        move |name: &str| {
+            assert_eq!(name, "T_NO_BUILT_ENGINE");
+            value.map(OsString::from)
+        }
+    };
+    assert!(is_off_in(&T, var(Some("1"))));
+    assert!(!is_off_in(&T, var(Some(""))));
+    assert!(!is_off_in(&T, var(None)));
+}

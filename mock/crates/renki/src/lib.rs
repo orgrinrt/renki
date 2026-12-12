@@ -103,6 +103,8 @@ compile_error!(
 mod args;
 mod ask;
 mod build_dir;
+mod built_route;
+mod built_table;
 mod cache;
 mod command;
 pub mod config;
@@ -113,6 +115,7 @@ mod env;
 pub mod extension;
 mod fetch;
 mod follow;
+mod handover;
 mod hash;
 mod install_record;
 mod lock;
@@ -128,6 +131,7 @@ mod remote;
 mod resolution;
 mod retry;
 mod selfupdate;
+mod start;
 mod target;
 #[cfg(test)]
 mod test_fixtures;
@@ -149,7 +153,7 @@ pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
-use crate::resolution::{Built, message_forgetting_a_refusal, resolved_and_built};
+use crate::resolution::resolved_and_built;
 pub use crate::target::TARGET;
 pub use crate::tool::{
     Anchor,
@@ -349,30 +353,6 @@ fn locate_answer(
     Ok(out)
 }
 
-/// How many times a build evicted out from under us is re-materialised before
-/// the run gives up.
-///
-/// Each attempt is a full `cargo install` when it fires at all, so this is not
-/// a busy loop; it is the number of collection passes that would have to land
-/// in the same narrow gap for a run to fail.
-const EVICTION_RETRIES: usize = 3;
-
-/// What a build that keeps vanishing says on the way out.
-///
-/// Extracted so it can be asserted on. Reaching the branch itself needs a build
-/// that disappears three times in a row, which nothing here can arrange, and the
-/// message went out doubly prefixed for exactly as long as that was true:
-/// [`run_without_sanitizing`] already puts the tool's name in front of every
-/// error, and this one carried a second copy of its own.
-fn eviction_exhausted(bin: &std::path::Path) -> String {
-    format!(
-        "the engine was rebuilt {EVICTION_RETRIES} times and was gone again each \
-         time, at {}. A collection pass landing in that gap once is a race; landing \
-         in it repeatedly is a fault, so this stops rather than rebuilding forever.",
-        bin.display()
-    )
-}
-
 fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // `--engine <path>` is the launcher's, so it comes off before anything
     // reads the arguments, the same as `--dir`.
@@ -516,12 +496,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     }
 
     let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir)?;
-    let Built {
-        resolved,
-        toolchain,
-        key,
-        bin,
-    } = resolved_and_built(
+    let built = resolved_and_built(
         tool,
         &at,
         &cache_root,
@@ -541,54 +516,20 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     ) {
         eprintln!("{line}");
     }
-    let pin = at.pin;
-
-    // Record this repo and build in the registry, remove on every run the builds
-    // no repository resolves to any more, and at most once a day those every
-    // repository resolving to has left idle past the retention. Best-effort
-    // throughout: the registry is a cache, never a reason to fail a run.
-    registry::record_and_collect(
-        tool,
-        &cache_root,
-        &state_root,
-        &root,
-        &workdir,
-        &pin,
-        source,
-        &resolved,
-        &toolchain,
-        &key,
-    );
-
-    // A concurrent launcher's collection pass protects only its own resolved
-    // key, so it could have evicted this build between our build and this exec.
-    // Re-materialise if so.
-    //
-    // Bounded rather than unbounded, and bounded rather than the single retry
-    // this used to be. One retry narrows the window and the comment above it
-    // claimed the window was closed: the same collection can evict the rebuilt
-    // binary between the retry and the exec, and then the run fails. A few
-    // attempts make that need a collection pass landing in the same gap
-    // repeatedly, which is not something to keep trying forever either, since
-    // a build that keeps vanishing is a fault rather than a race.
-    let mut bin = bin;
-    for _ in 0 .. EVICTION_RETRIES {
-        if bin.is_file() {
-            break;
-        }
-        bin = cache::ensure_built(tool, &cache_root, &key, &resolved, &root)
-            .map_err(|e| message_forgetting_a_refusal(e, &pin, &cache_root, &resolved))?;
-    }
-    if !bin.is_file() {
-        return Err(eviction_exhausted(&bin));
-    }
-
-    let extra = tool
-        .hooks
-        .engine_args
-        .map(|f| f(&resolved))
-        .unwrap_or_default();
-    cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ())
+    handover::run(
+        &handover::Handover {
+            tool,
+            cache_root: &cache_root,
+            state_root: &state_root,
+            root: &root,
+            workdir: &workdir,
+            pin: &at.pin,
+            source,
+            args,
+            envs: &envs,
+        },
+        built,
+    )
 }
 
 /// Unix seconds now, or 0 if the clock is before the epoch, which is impossible

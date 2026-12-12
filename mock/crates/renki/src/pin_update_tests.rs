@@ -57,6 +57,7 @@ impl Fixture {
             },
             lock:      self.lock.clone(),
             untracked: None,
+            built:     Default::default(),
         }
     }
 
@@ -289,6 +290,7 @@ fn a_remote_that_cannot_be_asked_leaves_the_lock() {
         },
         lock:      f.lock.clone(),
         untracked: None,
+        built:     Default::default(),
     };
     let seen = Seen::new();
     let err = f.update(&at, seen.build(&f, Ok(()))).unwrap_err();

@@ -1,0 +1,162 @@
+//--------------------------------------------------------------------------------------------------
+// Copyright (c) 2026                   orgrinrt                 ort@hiisi.digital
+// SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
+//--------------------------------------------------------------------------------------------------
+
+//! What the engine is told, and which errors of a failed start are the file's.
+
+use std::ffi::OsStr;
+
+use super::*;
+use crate::manifest::{Pin, Reference};
+
+const T: Tool = Tool {
+    short: "widget",
+    config_file: "widget.toml",
+    pin_keys: crate::pin_keys!("widget"),
+    engine_crate: "engine",
+    cache_namespace: "widget",
+    default_url: "u",
+    launcher_crate: "widget",
+    ..Tool::CONVENTIONS
+};
+
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn resolved() -> Resolved {
+    let pin = Pin {
+        url:       "u".into(),
+        reference: Reference::Rev(COMMIT.into()),
+    };
+    Resolved::without_network(&T, &pin, None).unwrap()
+}
+
+/// What `cmd` sets or removes of `name`: `Some(Some(v))` set, `Some(None)` removed.
+fn env_of<'c>(cmd: &'c Command, name: &str) -> Option<Option<&'c OsStr>> {
+    cmd.get_envs()
+        .find(|(k, _)| k.to_str() == Some(name))
+        .map(|(_, v)| v)
+}
+
+#[test]
+fn the_variables_are_the_short_name_upper_cased() {
+    // Mutation: any other spelling fails the names an engine reads.
+    assert_eq!(no_built_engine_env(&T), "WIDGET_NO_BUILT_ENGINE");
+    assert_eq!(engine_from_env(&T), "WIDGET_ENGINE_FROM");
+    assert_eq!(engine_commit_env(&T), "WIDGET_ENGINE_COMMIT");
+}
+
+#[test]
+fn an_engine_is_told_where_it_came_from_and_its_commit() {
+    // Mutation: telling a built engine the registry's word, or leaving the commit out, fails.
+    for (from, word) in [
+        (EngineFrom::Built, "built"),
+        (EngineFrom::Source, "source"),
+        (EngineFrom::Registry, "registry"),
+    ] {
+        let mut cmd = Command::new("true");
+        Told::of(from, &resolved()).hand(&T, &mut cmd);
+        assert_eq!(
+            env_of(&cmd, "WIDGET_ENGINE_FROM"),
+            Some(Some(OsStr::new(word)))
+        );
+    }
+    let mut cmd = Command::new("true");
+    Told::of(EngineFrom::Built, &resolved()).hand(&T, &mut cmd);
+    assert_eq!(
+        env_of(&cmd, "WIDGET_ENGINE_COMMIT"),
+        Some(Some(OsStr::new(COMMIT)))
+    );
+}
+
+#[test]
+fn an_engine_the_registry_built_is_told_no_commit_and_an_inherited_one_is_removed() {
+    // Mutation: handing the registry's engine the commit it was resolved to, or leaving the
+    // variable alone where there is none, fails: the first sets it, the second does not remove it.
+    let mut cmd = Command::new("true");
+    Told::of(EngineFrom::Registry, &resolved()).hand(&T, &mut cmd);
+    assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+}
+
+#[test]
+fn an_engine_kept_from_before_a_lock_has_no_commit_to_be_told() {
+    // Mutation: telling an empty commit as the engine's, instead of removing the variable.
+    let kept = crate::pin::kept_from_before(&Pin {
+        url:       "u".into(),
+        reference: Reference::Tag("v1".into()),
+    })
+    .unwrap();
+    let told = Told::of(EngineFrom::Source, &kept);
+    assert_eq!(told.commit, None);
+}
+
+#[test]
+fn enoexec_is_the_files_on_every_family_and_the_machines_errors_are_not() {
+    // Mutation: leaving ENOEXEC out fails the first; counting `E2BIG`, `ENOMEM`, `ETXTBSY`,
+    // `EACCES` or `EPERM` as the file's fails the second.
+    for family in [Family::Linux, Family::Solaris, Family::Apple, Family::Other] {
+        assert!(is_the_files(8, false, family), "{family:?}");
+        assert!(is_the_files(8, true, family), "{family:?}");
+        for machines in [7, 12, 26, 13, 1] {
+            assert!(
+                !is_the_files(machines, true, family),
+                "{machines} on {family:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn enoent_is_the_files_only_while_the_file_is_in_place() {
+    // Mutation: counting ENOENT whether or not the file is there, which would remove a file
+    // nobody started because a collection pass took it, fails the first assertion.
+    assert!(!is_the_files(2, false, Family::Linux));
+    assert!(is_the_files(2, true, Family::Linux));
+    assert!(is_the_files(2, true, Family::Other));
+}
+
+#[test]
+fn elibbad_is_named_only_on_the_families_that_have_it() {
+    // Mutation: naming ELIBBAD on every family fails the apple and other lines; dropping it
+    // fails the linux and solaris ones.
+    assert!(is_the_files(80, true, Family::Linux));
+    assert!(!is_the_files(80, false, Family::Linux));
+    assert!(is_the_files(84, true, Family::Solaris));
+    assert!(!is_the_files(80, true, Family::Apple));
+    assert!(!is_the_files(80, true, Family::Other));
+    assert!(!is_the_files(84, true, Family::Other));
+}
+
+#[test]
+fn the_apple_errors_of_a_bad_format_evict_as_enoexec_does_and_nowhere_else() {
+    // Mutation: not naming them on apple fails the first two; naming them elsewhere fails the
+    // rest. They are the file's whether or not it is in place, as ENOEXEC is.
+    for errno in [86, 88] {
+        assert!(is_the_files(errno, true, Family::Apple), "{errno}");
+        assert!(is_the_files(errno, false, Family::Apple), "{errno}");
+        for family in [Family::Linux, Family::Solaris, Family::Other] {
+            assert!(!is_the_files(errno, true, family), "{errno} on {family:?}");
+        }
+    }
+}
+
+#[cfg(all(
+    target_os = "linux",
+    not(any(
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "sparc",
+        target_arch = "sparc64"
+    ))
+))]
+#[test]
+fn this_launcher_is_of_the_linux_family_on_linux() {
+    // Mutation: a cfg that picks another family fails this on the machine it names.
+    assert_eq!(THIS, Family::Linux);
+}
+
+#[cfg(target_vendor = "apple")]
+#[test]
+fn this_launcher_is_of_the_apple_family_on_apple() {
+    assert_eq!(THIS, Family::Apple);
+}

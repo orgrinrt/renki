@@ -270,18 +270,8 @@ fn layer_is_untracked(stack: &Stack<'_, Toml>, layer: &Layer<'_, Toml>) -> bool 
     if word == "defaults" {
         return false;
     }
-    let base = stack
-        .layers()
-        .iter()
-        .filter_map(|slot| {
-            match slot {
-                Maybe::Is(l) if matches!(l.part(), Part::Base) => Some(l),
-                _ => None,
-            }
-        })
-        .next();
-    match base.map(|l| l.meta().untracked()) {
-        Some(Maybe::Is(Literal::List(list))) => {
+    match untracked_words(stack) {
+        Maybe::Is(Literal::List(list)) => {
             let mut items = Toml::items(list);
             while let Maybe::Is(item) = items.step() {
                 if matches!(item, Literal::Str(w) if w == word) {
@@ -290,9 +280,25 @@ fn layer_is_untracked(stack: &Stack<'_, Toml>, layer: &Layer<'_, Toml>) -> bool 
             }
             false
         },
-        Some(Maybe::Is(_)) => false,
-        _ => Meta::<'_, Toml>::UNTRACKED.contains(&word),
+        Maybe::Is(_) => false,
+        Maybe::Isnt => Meta::<'_, Toml>::UNTRACKED.contains(&word),
     }
+}
+
+/// The words of `meta.overlays.untracked` the stack's base names, none where
+/// the base names none, as [`renki_config::Built::may_sit_in`] is handed them.
+pub(crate) fn untracked_words<'a>(stack: &Stack<'a, Toml>) -> Maybe<Literal<'a, Toml>> {
+    stack
+        .layers()
+        .iter()
+        .filter_map(|slot| {
+            match slot {
+                Maybe::Is(l) if matches!(l.part(), Part::Base) => Some(l),
+                _ => None,
+            }
+        })
+        .next()
+        .map_or(Maybe::Isnt, |l| l.meta().untracked())
 }
 
 /// A top-level key that looks like it was meant to be a pin key and is not.

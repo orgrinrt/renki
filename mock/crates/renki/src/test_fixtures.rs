@@ -6,7 +6,27 @@
 //! What the tests of more than one module install: a fixture crate with nothing to fetch, and
 //! the walk that finds a `target` left behind.
 
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// A command for `curl` whose `PATH`, and the `PATH` of nothing else, has a
+/// `curl` of `body` first. The test process's own environment is not touched,
+/// so no other test can reach the stand-in.
+pub(crate) fn curl_standing_in(dir: &Path, body: &str) -> Command {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let curl = bin.join("curl");
+    std::fs::write(&curl, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut path = OsString::from(&bin);
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let mut command = Command::new("curl");
+    command.env("PATH", path);
+    command
+}
 
 /// A crate called `engine` with one binary and nothing to fetch, outside any workspace, at
 /// `<at>/engine-src`.

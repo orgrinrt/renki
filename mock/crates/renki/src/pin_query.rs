@@ -129,8 +129,8 @@ fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> S
         None => ("never".to_string(), "", "", "", ""),
     };
     format!(
-        "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\ntarget={}\nengine={engine}\n\
-         follows={}\nasked={asked}\nanswered={answered}\nnewer_inside={inside}\n\
+        "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\ntarget={}\nbuilt={}\n\
+         engine={engine}\nfollows={}\nasked={asked}\nanswered={answered}\nnewer_inside={inside}\n\
          newer_outside={outside}\nnewer_head={head}\n",
         pin.reference.form(),
         pin.reference.value(),
@@ -140,6 +140,7 @@ fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> S
         stand.version.as_deref().unwrap_or(""),
         stand.from,
         crate::target::TARGET,
+        crate::built_route::standing(&at.built, &stand.commit).word(),
         if follows { "yes" } else { "no" },
     )
 }
@@ -161,6 +162,7 @@ pub(crate) fn shown(
         cache_root,
         root,
         toolchain: &toolchain,
+        built: &at.built,
     };
     let stand = stand(tool, at, &run, deadline)?;
     let record = follow::read(&follow::record_path(state_root, &at.pin));
@@ -186,6 +188,7 @@ pub(crate) fn checked(
         cache_root,
         root,
         toolchain: &toolchain,
+        built: &at.built,
     };
     let stand = stand(tool, at, &run, deadline)?;
     let standing = Standing {
