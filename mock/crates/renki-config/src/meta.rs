@@ -244,6 +244,36 @@ impl<'d, St: Store> Meta<'d, St> {
         self.untracked
     }
 
+    /// Whether `layer` is one git is not to track, given the base's
+    /// `untracked` literal as [`Meta::untracked`] answers it: a layer whose
+    /// word the list names, or `local`, `secret` and `private` where the base
+    /// names no list, and never the base or `defaults`. A literal that is no
+    /// list names no layer. The one test of it: [`Built::may_sit_in`](crate::Built::may_sit_in)
+    /// and a launcher's readers call it and keep none of their own.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
+    pub fn names_untracked(layer: Part<'_>, untracked: Maybe<Literal<'_, St>>) -> bool {
+        let Part::Layer(name) = layer else {
+            return false;
+        };
+        let word = name.word();
+        if word == "defaults" {
+            return false;
+        }
+        match untracked {
+            Maybe::Is(Literal::List(list)) => {
+                let mut items = St::items(list);
+                while let Maybe::Is(item) = items.step() {
+                    if matches!(item, Literal::Str(w) if w == word) {
+                        return true;
+                    }
+                }
+                false
+            },
+            Maybe::Is(_) => false,
+            Maybe::Isnt => Self::UNTRACKED.contains(&word),
+        }
+    }
+
     /// `meta.when`, the name of the predicate the layer is read under.
     // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn when(&self) -> Maybe<&'d str> {

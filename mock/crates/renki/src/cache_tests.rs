@@ -238,13 +238,13 @@ fn a_present_binary_short_circuits_without_invoking_cargo() {
     // named for the tool's engine, which is what a second tool would miss
     std::fs::write(binpath.join("engine"), b"#!/bin/sh\n").unwrap();
 
-    let resolved = crate::pin::resolve(
+    let resolved = crate::pin::Resolved::without_network(
         &T,
         &Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        dir.path(),
+        None,
     )
     .unwrap();
     let got = ensure_built(&T, dir.path(), key, &resolved, dir.path()).unwrap();
@@ -274,13 +274,15 @@ fn a_package_whose_binary_is_named_differently_is_still_found() {
     // No attempts, so a miss cannot fall through to a build: returning the
     // path is the only way this succeeds.
     let no_attempts = Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     let got = ensure_built(&RENAMED, dir.path(), key, &no_attempts, dir.path()).unwrap();
     assert_eq!(got, binpath.join("shortname"));
@@ -308,13 +310,15 @@ fn a_binary_under_another_tools_name_is_not_this_tools_build() {
     std::fs::write(binpath.join("somethingelse"), b"#!/bin/sh\n").unwrap();
 
     let no_attempts = Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     assert!(ensure_built(&T, dir.path(), key, &no_attempts, dir.path()).is_err());
 
@@ -522,13 +526,15 @@ fn a_waiter_finds_the_binary_the_holder_built() {
     std::fs::create_dir_all(&bin).unwrap();
 
     let none = Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     let waiter = ensure_built_on_a_thread(dir.path().to_path_buf(), key, none);
     std::thread::sleep(std::time::Duration::from_millis(200));
@@ -569,13 +575,15 @@ fn a_relative_cache_root_names_one_place_for_the_build_and_the_lookup() {
     let relative = pathdiff_from(&cwd, dir.path());
     assert!(relative.is_relative());
     let none = Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     let got = ensure_built(&T, &relative, key, &none, dir.path()).unwrap();
     assert!(got.is_absolute(), "{}", got.display());
@@ -607,13 +615,15 @@ fn a_build_compiles_into_a_target_directory_inside_its_own_key() {
     // with the key. Two keys give two directories; each sits under its own key.
     let dir = tempfile::tempdir().unwrap();
     let resolved = Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![vec!["--path".into(), "x".into()]],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![vec!["--path".into(), "x".into()]],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     };
     let builds = builds_dir(dir.path());
     let first = build_plan(&T, &resolved, &builds.join("aaaa"), dir.path()).unwrap();
@@ -644,3 +654,7 @@ mod a_new_revision;
 // The same over repositories of other shapes, and over a clean that fails.
 #[path = "cache_tests/a_new_revision_shapes.rs"]
 mod a_new_revision_shapes;
+
+// The label of a resolved pin, handed to its build apart from what its attempt selects.
+#[path = "cache_tests/a_label.rs"]
+mod a_label;

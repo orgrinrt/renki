@@ -48,6 +48,19 @@ fn a_reinstall_builds_in_the_cache_and_not_in_a_temporary_directory() {
 }
 
 #[test]
+fn a_launcher_name_and_source_holding_dots_are_read_whole() {
+    // Mutation: reading the record's key by its dots, or reading the launcher's name short of
+    // its last dot, fails this; a name that only starts with the launcher's is none of its own.
+    let record = "[v1]\n\"my.lch 0.1.0 (git+ssh://git@host.example/o/r.git?branch=dev#abc123)\" = [\"my.lch\"]\n";
+    let src = installed_source_from("my.lch", record).unwrap();
+    assert_eq!(src.url, "ssh://git@host.example/o/r.git");
+    assert_eq!(src.branch, "dev");
+    assert_eq!(src.rev, "abc123");
+    assert!(installed_source_from("my", record).is_none());
+    assert!(installed_source_from("my.lch.x", record).is_none());
+}
+
+#[test]
 fn a_git_branch_install_is_parsed() {
     let src = installed_source_from("lch", CRATES_TOML).unwrap();
     assert_eq!(src.url, "ssh://git@github.com/o/r.git");

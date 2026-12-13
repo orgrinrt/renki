@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Literal, Store, Walk, dotted};
+use renki_config::{Literal, Meta, Part, Stack, Store, Value, Walk, dotted, stacked};
 use renki_manifest::Toml;
 
 use crate::toml::{Document, Shelved, parse};
@@ -66,12 +66,48 @@ pub fn package_name(dir: &Path) -> Result<String, String> {
 pub enum Reference {
     /// A released version.
     Version(String),
+    /// A version requirement, the highest version on the remote it matches.
+    Range(String),
     /// An exact commit.
     Rev(String),
     /// A tag.
     Tag(String),
     /// A moving branch head.
     Branch(String),
+}
+
+impl Reference {
+    /// The word the lock and the run's lines name this form by.
+    pub(crate) const fn form(&self) -> &'static str {
+        match self {
+            Reference::Version(_) => "version",
+            Reference::Range(_) => "range",
+            Reference::Rev(_) => "rev",
+            Reference::Tag(_) => "tag",
+            Reference::Branch(_) => "branch",
+        }
+    }
+
+    /// The pin's text as the file wrote it.
+    pub(crate) fn value(&self) -> &str {
+        match self {
+            Reference::Version(v)
+            | Reference::Range(v)
+            | Reference::Rev(v)
+            | Reference::Tag(v)
+            | Reference::Branch(v) => v,
+        }
+    }
+
+    /// The version key's text read as a `VersionPin`: a bare full version is
+    /// that version, a requirement a range. Text that is neither stays a
+    /// version, which its resolution refuses by the requirement's line.
+    pub(crate) fn of_version_key(text: String) -> Reference {
+        match renki_config::VersionPin::parse(&text) {
+            Outcome::Ok(renki_config::VersionPin::Within(_)) => Reference::Range(text),
+            _ => Reference::Version(text),
+        }
+    }
 }
 
 /// A pinned engine source: where it lives, and which revision.
@@ -99,39 +135,55 @@ pub struct Pin {
 pub struct Header {
     /// The declared working directory, if the tool has one and the config
     /// names it.
-    pub workdir: Option<String>,
+    pub workdir:               Option<String>,
     /// The declared engine source, if any.
-    pub url:     Option<String>,
+    pub url:                   Option<String>,
     /// The declared revision, in whichever form the config used.
-    pub pin:     Option<Reference>,
+    pub pin:                   Option<Reference>,
+    /// Whether the pin, or the url beside it, is held by a layer git is not to
+    /// track, one of the words of `meta.overlays.untracked`: the layer that
+    /// holds the key the pin was read from, or the one the url was.
+    pub untracked:             bool,
+    /// The file of the layer git is not to track that held the pin or its
+    /// url, where one did, for the line a run says of it.
+    pub(crate) untracked_file: Option<String>,
 }
 
 impl Header {
-    /// Read the header of `text` under `tool`'s key names.
+    /// Read the header out of `stack`, the layers of the repository's file
+    /// merged as the manifest rules say, under `tool`'s key names: each key is
+    /// the highest layer's that holds it.
     ///
-    /// Unreadable TOML and a config with none of the keys are the same answer
-    /// here: an empty header. A caller that would otherwise tell the user their
-    /// config names no pin asks [`Header::syntax_error`] first, because the two
-    /// want different repairs and a reader told to add a key they can see is
-    /// already there has been sent the wrong way.
-    pub fn parse(tool: &Tool, text: &str) -> Header {
-        let mut shelves = Shelved::for_text(text);
-        let Ok(doc) = parse("the config", text, &mut shelves) else {
-            return Header::default();
-        };
+    /// A config with none of the keys is an empty header. A caller that would
+    /// otherwise tell the user their config names no pin asks
+    /// [`syntax_error`] of the text first, because the two want different
+    /// repairs and a reader told to add a key they can see is already there
+    /// has been sent the wrong way.
+    pub fn parse(tool: &Tool, stack: &Stack<'_, Toml>) -> Header {
         let keys = &tool.pin_keys;
-        let key = |name: &str| text_at(&doc, name);
+        let key = |name: &'static str| held_text(stack, name);
         // Ordered most specific first, so a config carrying more than one has
         // a defined answer rather than whichever the reader happened to see.
         let pin = key(keys.rev)
-            .map(Reference::Rev)
-            .or_else(|| key(keys.tag).map(Reference::Tag))
-            .or_else(|| key(keys.branch).map(Reference::Branch))
-            .or_else(|| key(keys.version).map(Reference::Version));
+            .map(|(t, u)| (Reference::Rev(t), u))
+            .or_else(|| key(keys.tag).map(|(t, u)| (Reference::Tag(t), u)))
+            .or_else(|| key(keys.branch).map(|(t, u)| (Reference::Branch(t), u)))
+            .or_else(|| key(keys.version).map(|(t, u)| (Reference::of_version_key(t), u)));
+        let url = key(keys.git);
+        let untracked_file = pin
+            .as_ref()
+            .and_then(|(_, u)| u.clone())
+            .or_else(|| url.as_ref().and_then(|(_, u)| u.clone()));
         Header {
-            workdir: tool.workdir.as_ref().and_then(|w| text_at(&doc, w.key)),
-            url: key(keys.git),
-            pin,
+            workdir: tool
+                .workdir
+                .as_ref()
+                .and_then(|w| key(w.key))
+                .map(|(t, _)| t),
+            untracked: untracked_file.is_some(),
+            untracked_file,
+            url: url.map(|(t, _)| t),
+            pin: pin.map(|(r, _)| r),
         }
     }
 
@@ -173,12 +225,63 @@ pub(crate) fn syntax_error(text: &str) -> Option<String> {
     }
 }
 
+/// The header of the repository's file at `path` read with its layers, the
+/// empty one where the file is not there, or why it cannot be read.
+pub(crate) fn read_header(tool: &Tool, path: &Path) -> Result<Header, String> {
+    crate::read::with_manifest(path, |layers| header_of_layers(tool, path, layers))
+}
+
+/// The header of the layers of the repository's file at `path`, already read,
+/// the empty one where the file is not there, or why the layers do not merge.
+pub(crate) fn header_of_layers<'a>(
+    tool: &Tool,
+    path: &Path,
+    layers: &'a [crate::read::Slot<'a>],
+) -> Result<Header, String> {
+    if layers.is_empty() {
+        return Ok(Header::default());
+    }
+    match Stack::new(layers) {
+        Outcome::Ok(stack) => Ok(Header::parse(tool, &stack)),
+        Outcome::Err(refused) => Err(format!("{} {refused}", path.display())),
+    }
+}
+
 /// The text a key of the document holds, where it holds text.
 fn text_at(doc: &Document<'_>, key: &str) -> Option<String> {
     match Toml::get(doc, key) {
         Maybe::Is(Literal::Str(s)) => Some(s.to_owned()),
         _ => None,
     }
+}
+
+/// The text a key stands as over `stack`, where it holds text, and the file of
+/// the layer that holds it where that is a layer git is not to track.
+fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, Option<String>)> {
+    match stacked(stack, key) {
+        Outcome::Ok(Maybe::Is((layer, Value::Stored(Literal::Str(s))))) => {
+            let untracked = Meta::<Toml>::names_untracked(layer.part(), untracked_words(stack))
+                .then(|| layer.label().to_owned());
+            Some((s.to_owned(), untracked))
+        },
+        _ => None,
+    }
+}
+
+/// The words of `meta.overlays.untracked` the stack's base names, none where
+/// the base names none, as [`renki_config::Built::may_sit_in`] is handed them.
+pub(crate) fn untracked_words<'a>(stack: &Stack<'a, Toml>) -> Maybe<Literal<'a, Toml>> {
+    stack
+        .layers()
+        .iter()
+        .filter_map(|slot| {
+            match slot {
+                Maybe::Is(l) if matches!(l.part(), Part::Base) => Some(l),
+                _ => None,
+            }
+        })
+        .next()
+        .map_or(Maybe::Isnt, |l| l.meta().untracked())
 }
 
 /// A top-level key that looks like it was meant to be a pin key and is not.
@@ -198,12 +301,19 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     let mut shelves = Shelved::for_text(text);
     let doc = parse("the config", text, &mut shelves).ok()?;
     // the top-level names, each once, from the dotted keys the document holds
-    let mut names: Vec<&str> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     let mut keys = Toml::keys(&doc);
     while let Maybe::Is(k) = keys.step() {
-        let (name, _) = dotted::split(k);
-        if !names.contains(&name) {
-            names.push(name);
+        // the name the first segment spells, a quoted one with its quotes and
+        // escapes off, in as many bytes as the segment has
+        let segment = dotted::split(k).0;
+        let mut spelling = vec![0u8; segment.len()];
+        let Outcome::Ok(name) = dotted::name(segment, &mut spelling) else {
+            continue;
+        };
+        let name = name.text();
+        if !names.iter().any(|seen| seen == name) {
+            names.push(name.to_owned());
         }
     }
     let k = &tool.pin_keys;
@@ -217,10 +327,9 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     if prefix.chars().count() < 2 {
         return None;
     }
-    names
-        .into_iter()
-        .find(|name| name.starts_with(prefix) && !known.contains(name))
-        .map(str::to_owned)
+    names.into_iter().find(|name| {
+        name.starts_with(prefix) && !known.contains(&name.as_str()) && *name != k.built
+    })
 }
 
 /// The longest prefix every one of `names` begins with.

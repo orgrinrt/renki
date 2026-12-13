@@ -37,6 +37,7 @@ use serde::Deserialize;
 use crate::PinSource;
 use crate::manifest::{Pin, Reference};
 use crate::pin::Resolved;
+use crate::say::Say;
 use crate::tool::Tool;
 
 /// GC runs at most this often; a `last_gc` within the window skips the pass.
@@ -50,6 +51,7 @@ const GC_INTERVAL_SECS: u64 = 24 * 60 * 60;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PinForm {
     Version,
+    Range,
     Branch,
     Rev,
     Tag,
@@ -60,6 +62,7 @@ impl PinForm {
     fn as_str(self) -> &'static str {
         match self {
             PinForm::Version => "version",
+            PinForm::Range => "range",
             PinForm::Branch => "branch",
             PinForm::Rev => "rev",
             PinForm::Tag => "tag",
@@ -391,14 +394,15 @@ pub(crate) struct Recording<'a> {
     pub now:        u64,
 }
 
-/// Whether `key` is a key this crate wrote: exactly the 16 lowercase hex
-/// characters [`crate::cache::compute_key`] produces, and nothing else.
+/// Whether `key` is a key this crate wrote: the 16 lowercase hex characters
+/// [`crate::cache::compute_key`] produces, or the 64 of a built file's digest,
+/// and nothing else.
 ///
 /// The point is not the length. It is that a value failing this cannot contain
 /// a path separator, a `..`, a leading `/`, or anything else that makes
 /// `builds_dir.join(key)` denote a directory outside the cache.
-fn is_build_key(key: &str) -> bool {
-    key.len() == 16
+pub(crate) fn is_build_key(key: &str) -> bool {
+    matches!(key.len(), 16 | 64)
         && key
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a' ..= b'f').contains(&b))
@@ -408,16 +412,13 @@ fn is_build_key(key: &str) -> bool {
 /// reference variant: a legacy pin is always a rev, but must register as legacy
 /// for migration detection.
 pub(crate) fn pin_form_and_value(pin: &Pin, source: PinSource) -> (PinForm, String) {
-    let value = match &pin.reference {
-        Reference::Version(v) | Reference::Branch(v) | Reference::Rev(v) | Reference::Tag(v) => {
-            v.clone()
-        },
-    };
+    let value = pin.reference.value().to_owned();
     let form = match source {
         PinSource::Legacy => PinForm::Legacy,
         PinSource::Config => {
             match &pin.reference {
                 Reference::Version(_) => PinForm::Version,
+                Reference::Range(_) => PinForm::Range,
                 Reference::Branch(_) => PinForm::Branch,
                 Reference::Rev(_) => PinForm::Rev,
                 Reference::Tag(_) => PinForm::Tag,
@@ -442,6 +443,7 @@ pub(crate) fn record_and_collect(
     resolved: &Resolved,
     toolchain: &str,
     key: &str,
+    say: &impl Say,
 ) {
     let path = registry_path(state_root);
     // From the load to the save, one launcher at a time: two that interleave
@@ -476,27 +478,26 @@ pub(crate) fn record_and_collect(
     // moved three times in a day does not hold three engines until the daily pass.
     let superseded = reg.drop_unresolved(cache_root, key);
     if superseded > 0 {
-        eprintln!(
-            "{}: removed {} superseded engine build(s)",
-            tool.short, superseded
-        );
+        say.say(&format!(
+            "{}: removed {superseded} superseded engine build(s)",
+            tool.short
+        ));
     }
     if reg.gc_due(now) {
         let removed = reg.gc(cache_root, key, tool.cache_retention, now);
         if !removed.is_empty() {
-            eprintln!(
+            say.say(&format!(
                 "{}: cache gc removed {} unused engine build(s)",
                 tool.short,
                 removed.len()
-            );
+            ));
         }
-        // The two leftovers nothing else collects, on the same schedule and
-        // for the same reason. Both used to be swept only by the path that
-        // creates them, which for `--engine` meant a user who passed the flag
-        // once and never again kept the checkout and its target directory
-        // forever, and for branch resolutions meant never.
+        // The leftovers nothing else collects, on the same schedule: an `--engine`
+        // checkout with its target, a branch's last resolution, and the scratch a
+        // killed read of a built file left under `builds/`.
         crate::engine::sweep(cache_root);
         crate::pin::sweep_branch_resolutions(cache_root, tool.cache_retention);
+        crate::build_scratch::sweep(cache_root);
         // And the tool cache, which nothing else reaches. A tool has no
         // registry row to evict on, because it is named by a workspace's own
         // configuration rather than resolved through a pin, so it ages out on
@@ -508,11 +509,11 @@ pub(crate) fn record_and_collect(
             std::time::SystemTime::now(),
         );
         if !gone.is_empty() {
-            eprintln!(
+            say.say(&format!(
                 "{}: cache gc removed {} unused tool(s)",
                 tool.short,
                 gone.len()
-            );
+            ));
         }
     }
     reg.save(&path);
@@ -524,3 +525,4 @@ mod tests;
 
 #[path = "registry_render.rs"]
 mod render;
+pub(crate) use render::Row;

@@ -1,0 +1,6 @@
+refused X86_64-unknown-linux-gnu
+refused x86_64
+refused a-b-c-d-e
+refused x86_64--linux
+refused x86_64-unknown-linux gnu
+read=5 refused=5

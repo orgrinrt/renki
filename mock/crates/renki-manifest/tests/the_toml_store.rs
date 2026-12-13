@@ -54,8 +54,8 @@ fn every_key_is_spelled_whole_with_its_tables_and_an_array_of_tables_index() {
     assert_eq!(keys(&doc), [
         "a.b",
         "list",
-        "t.x y",
-        "t.q.r",
+        "t.\"x y\"",
+        "t.\"q.r\"",
         "arr.0.k",
         "arr.1.k",
         "arr.1.sub.0.m"

@@ -19,7 +19,7 @@ use std::path::Path;
 use notko::{Maybe, Outcome};
 use renki_config::{Rendered, Store};
 
-use super::{Cli, Texts, Toml, read_texts, resolve_all, row_of, user_file};
+use super::{Cli, Texts, Toml, read_texts, resolve_all, resolve_files, row_of, user_file};
 use crate::tool::Tool;
 
 /// The subcommand, fixed: a tool with settings answers it, one without leaves
@@ -75,8 +75,7 @@ pub(crate) fn answer(
                 .and_then(|a| a.to_str())
                 .ok_or("config get takes a key")?;
             row_of(tool, key)?;
-            let texts = read_texts(&user, repo.as_deref())?;
-            let all = resolve_all(tool, cli, &texts)?;
+            let all = resolve_files(tool, cli, &user, repo.as_deref())?;
             let one = all
                 .iter()
                 .find(|s| s.key == key)
@@ -117,8 +116,7 @@ pub(crate) fn answer(
             }
             // The schema check, so a typo in the edit is refused now rather than
             // on the next run of something else.
-            let texts = read_texts(&user, repo.as_deref())?;
-            resolve_all(tool, cli, &texts).map(|_| ())
+            resolve_files(tool, cli, &user, repo.as_deref()).map(|_| ())
         },
         _ => {
             Err(format!(

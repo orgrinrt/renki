@@ -103,22 +103,44 @@ compile_error!(
 mod args;
 mod ask;
 mod build_dir;
+mod build_scratch;
+mod built_route;
+mod built_table;
 mod cache;
 mod command;
 pub mod config;
+mod digest;
 mod discover;
 mod engine;
 mod env;
 pub mod extension;
+mod fetch;
+mod follow;
+mod handover;
 mod hash;
+mod install_record;
+mod lock;
+mod look;
 mod manifest;
 mod nested;
 mod pin;
+mod pin_query;
+mod pin_source;
+mod pin_update;
+mod read;
 mod registry;
+mod remote;
+mod resolution;
 mod retry;
+mod run_files;
+mod say;
 mod selfupdate;
+mod start;
+mod target;
 #[cfg(test)]
 mod test_fixtures;
+#[cfg(test)]
+mod test_remote;
 mod toml;
 mod tool;
 
@@ -131,9 +153,13 @@ use std::process::ExitCode;
 use crate::args::{is_the_locate_query, normalize_args};
 pub use crate::command::{Command, Invocation};
 pub use crate::env::{GIT_REPO_ENV, sanitize_git_env};
+pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
-use crate::retry::BuildError;
+use crate::pin_source::{PinSource, resolve_pin};
+use crate::resolution::resolved_and_built;
+use crate::say::Say as _;
+pub use crate::target::TARGET;
 pub use crate::tool::{
     Anchor,
     Check,
@@ -146,15 +172,6 @@ pub use crate::tool::{
     VersionSource,
     Workdir,
 };
-
-/// Where a resolved pin came from, so the registry can tell a repo that has
-/// adopted an explicit pin from one still on whatever legacy fallback the tool
-/// honours. That difference is the migration-detection signal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PinSource {
-    Config,
-    Legacy,
-}
 
 /// The launcher entry. A tool's `main` is this and nothing else.
 ///
@@ -341,30 +358,6 @@ fn locate_answer(
     Ok(out)
 }
 
-/// How many times a build evicted out from under us is re-materialised before
-/// the run gives up.
-///
-/// Each attempt is a full `cargo install` when it fires at all, so this is not
-/// a busy loop; it is the number of collection passes that would have to land
-/// in the same narrow gap for a run to fail.
-const EVICTION_RETRIES: usize = 3;
-
-/// What a build that keeps vanishing says on the way out.
-///
-/// Extracted so it can be asserted on. Reaching the branch itself needs a build
-/// that disappears three times in a row, which nothing here can arrange, and the
-/// message went out doubly prefixed for exactly as long as that was true:
-/// [`run_without_sanitizing`] already puts the tool's name in front of every
-/// error, and this one carried a second copy of its own.
-fn eviction_exhausted(bin: &std::path::Path) -> String {
-    format!(
-        "the engine was rebuilt {EVICTION_RETRIES} times and was gone again each \
-         time, at {}. A collection pass landing in that gap once is a race; landing \
-         in it repeatedly is a fault, so this stops rather than rebuilding forever.",
-        bin.display()
-    )
-}
-
 fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // `--engine <path>` is the launcher's, so it comes off before anything
     // reads the arguments, the same as `--dir`.
@@ -403,6 +396,13 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return config::query::answer(tool, root.as_deref(), &cli, args);
     }
 
+    // The pin, answered the same way: what it resolved to, where that came from and what
+    // is newer, with `check` and `update` after it. It is the launcher's, so it is tried
+    // before the tool's own commands.
+    if pin_query::is_the_pin_query(tool, args) {
+        return pin_query::answer(tool, args);
+    }
+
     // And the tool's own, tried last of the three so the crate's queries keep
     // their names. A root is looked for and not required: the command this
     // exists for is the one that makes the repository, so `None` is handed
@@ -437,49 +437,41 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
 
     // `locate` hard-errors, blocking the run, when a marker-anchored repo has
     // more than one config. `None` means none, `Some` exactly one.
-    let located = discover::locate(tool, &root)?;
-    let workdir = located
-        .as_ref()
-        .map(|l| l.workdir.clone())
-        .unwrap_or_else(|| tool.workdir_default(&root));
+    let found = discover::locate_config(tool, &root)?;
 
     // A repo state that would silently route the user somewhere else is refused
     // rather than tolerated. A retired cargo alias shadowing the launcher is the
     // case this exists for: the two spellings must be the same tool.
-    // Every run that found a root, config or none. A repo with no config is a
-    // repo that has not adopted the launcher, which is where a stale route left
-    // over from whatever it used before is most likely to still be in place, so
-    // gating this on a config found would skip the case it exists for.
+    // Every run that found a root, config or none: a repo with no config is where
+    // a stale route from whatever it used before is most likely still in place.
     if let Some(verify) = tool.hooks.verify_repo_state {
         verify(&root)?;
     }
 
     // Whatever the tool keeps planted in a repo goes in BEFORE the engine is
-    // built.
-    //
-    // Leaving it to the engine leaves a window nothing covers: every way the
+    // built. Leaving it to the engine leaves a window nothing covers: every way the
     // engine can fail to run also leaves the repo unprepared, silently. Its
     // build can fail on a bad pin, on no network, or on a compile error in the
     // pinned revision. The launcher cannot fail for any of those reasons.
     //
     // Best-effort by contract: it must not stop the command the user ran.
-    if located.is_some()
+    if found.is_some()
         && let Some(prepare) = tool.hooks.prepare_repo
     {
         prepare(&root);
     }
 
-    let cache_root = cache::cache_root(tool)?;
-    let state_root = cache::state_root(tool)?;
+    let (cache_root, state_root) = (cache::cache_root(tool)?, cache::state_root(tool)?);
+    let err = say::stderr();
 
-    // The settings, resolved once: the flag, the variable, the repository's
-    // file, the person's file, the default. The engine gets the result as its
-    // environment and never has two answers to choose from.
+    // The two files, read once: the settings from the flag, the variable, the
+    // repository's file, the person's file and the default, and the pin, its
+    // built table and the working directory from the repository's.
     let user_file = config::user_file(tool)?;
-    let repo_file = located.as_ref().map(|l| l.config_path.clone());
-    let texts = config::read_texts(&user_file, repo_file.as_deref())?;
-    let settings = config::resolve_all(tool, &cli, &texts)?;
-    let envs = config::engine_env(tool, &user_file, &settings);
+    let repo_file = found.as_ref().map(|(config_path, _)| config_path.clone());
+    let files = run_files::RunFiles::read(tool, &cli, &user_file, repo_file.as_deref())?;
+    let envs = config::engine_env(tool, &user_file, &files.settings);
+    let (located, workdir) = files.pin.located(tool, &root, found);
 
     // The scratch path: build the engine from a checkout on disk and run this
     // repo against it. No pin is resolved, nothing is recorded in the registry
@@ -487,11 +479,11 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // and the question is what it does right now.
     if let Some(raw) = engine_override {
         let source = engine::locate(tool, &raw)?;
-        eprintln!(
+        err.say(&format!(
             "{}: ENGINE OVERRIDE: running the engine at {} instead of this repo's pinned engine",
             tool.short,
             source.display()
-        );
+        ));
         let bin = engine::build(tool, &cache_root, &source, &root)?;
         let extra = tool
             .hooks
@@ -501,113 +493,44 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ());
     }
 
-    let (pin, source) = resolve_pin(tool, located.as_ref(), &root, &workdir)?;
-    let Built {
-        resolved,
-        toolchain,
-        key,
-        bin,
-    } = resolved_and_built(tool, &pin, &cache_root, &root, cache::ensure_built)?;
-
-    // Record this repo and build in the registry, remove on every run the builds
-    // no repository resolves to any more, and at most once a day those every
-    // repository resolving to has left idle past the retention. Best-effort
-    // throughout: the registry is a cache, never a reason to fail a run.
-    registry::record_and_collect(
+    let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir, &files.pin)?;
+    let built = resolved_and_built(
         tool,
+        &at,
         &cache_root,
-        &state_root,
         &root,
-        &workdir,
-        &pin,
-        source,
-        &resolved,
-        &toolchain,
-        &key,
-    );
-
-    // A concurrent launcher's collection pass protects only its own resolved
-    // key, so it could have evicted this build between our build and this exec.
-    // Re-materialise if so.
-    //
-    // Bounded rather than unbounded, and bounded rather than the single retry
-    // this used to be. One retry narrows the window and the comment above it
-    // claimed the window was closed: the same collection can evict the rebuilt
-    // binary between the retry and the exec, and then the run fails. A few
-    // attempts make that need a collection pass landing in the same gap
-    // repeatedly, which is not something to keep trying forever either, since
-    // a build that keeps vanishing is a fault rather than a race.
-    let mut bin = bin;
-    for _ in 0 .. EVICTION_RETRIES {
-        if bin.is_file() {
-            break;
-        }
-        bin = cache::ensure_built(tool, &cache_root, &key, &resolved, &root)
-            .map_err(|e| message_forgetting_a_refusal(e, &pin, &cache_root, &resolved))?;
+        &ask::ThisProcess,
+        ask::ASK_DEADLINE,
+        &err,
+        cache::ensure_built,
+    )?;
+    // Told of a newer engine at most once a day, after this one is had and before it runs.
+    if let Some(line) = follow::daily(
+        tool,
+        &at,
+        &state_root,
+        nested::inside_a_build_script(nested::process_var),
+        &ask::ThisProcess,
+        now_secs(),
+        ask::ASK_DEADLINE,
+    ) {
+        err.say(&line);
     }
-    if !bin.is_file() {
-        return Err(eviction_exhausted(&bin));
-    }
-
-    let extra = tool
-        .hooks
-        .engine_args
-        .map(|f| f(&resolved))
-        .unwrap_or_default();
-    cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ())
-}
-
-/// The pin resolved, the toolchain and key it is cached under, and the engine binary built for it.
-struct Built {
-    resolved:  pin::Resolved,
-    toolchain: String,
-    key:       String,
-    bin:       PathBuf,
-}
-
-/// Resolve `pin`, key it, and build the engine for it, `build` being the build
-/// (`cache::ensure_built`; a test hands in one that fails).
-///
-/// A build that was refused forgets the branch resolution it was built from, so that the next
-/// run asks the remote for the branch's tip and does not build the same revision again for as
-/// long as the resolution would have lasted (`pin::forget_resolution`). A build that could not
-/// start says nothing about the revision and forgets nothing.
-fn resolved_and_built(
-    tool: &Tool,
-    pin: &pin::Pin,
-    cache_root: &Path,
-    root: &Path,
-    build: impl FnOnce(&Tool, &Path, &str, &pin::Resolved, &Path) -> Result<PathBuf, BuildError>,
-) -> Result<Built, String> {
-    let resolved = pin::resolve(tool, pin, cache_root)?;
-    let toolchain = cache::rustc_fingerprint(Some(root));
-    let key = cache::compute_key(&pin.url, &resolved.key_rev, &toolchain);
-    match build(tool, cache_root, &key, &resolved, root) {
-        Ok(bin) => {
-            Ok(Built {
-                resolved,
-                toolchain,
-                key,
-                bin,
-            })
+    handover::run(
+        &handover::Handover {
+            tool,
+            cache_root: &cache_root,
+            state_root: &state_root,
+            root: &root,
+            workdir: &workdir,
+            pin: &at.pin,
+            source,
+            args,
+            envs: &envs,
+            say: &err,
         },
-        Err(e) => Err(message_forgetting_a_refusal(e, pin, cache_root, &resolved)),
-    }
-}
-
-/// The text of a failed build, after a refused one has forgotten the resolution it was built
-/// from. The one path both the first build and the rebuild after an eviction take, so neither
-/// is an exception to the other.
-fn message_forgetting_a_refusal(
-    e: BuildError,
-    pin: &pin::Pin,
-    cache_root: &Path,
-    resolved: &pin::Resolved,
-) -> String {
-    if e.is_refused() {
-        pin::forget_resolution(pin, cache_root, &resolved.key_rev);
-    }
-    e.into_message()
+        built,
+    )
 }
 
 /// Unix seconds now, or 0 if the clock is before the epoch, which is impossible
@@ -637,67 +560,8 @@ fn run_command(
         .map_err(|e| format!("the working directory cannot be read: {e}"))?;
     let user_file = config::user_file(tool)?;
     let repo_file = root.map(|r| r.join(tool.config_file));
-    let texts = config::read_texts(&user_file, repo_file.as_deref())?;
-    let settings = config::resolve_all(tool, cli, &texts)?;
+    let settings = config::resolve_files(tool, cli, &user_file, repo_file.as_deref())?;
     (command.run)(&Invocation::new(tool, &cwd, root, &settings, args))
-}
-
-/// The pin: the config's own key, then whatever legacy fallback the tool
-/// honours, which keeps a repo mid-migration running until it adopts one.
-fn resolve_pin(
-    tool: &Tool,
-    located: Option<&discover::Located>,
-    root: &Path,
-    workdir: &Path,
-) -> Result<(Pin, PinSource), String> {
-    if let Some(l) = located
-        && let Ok(s) = std::fs::read_to_string(&l.config_path)
-        && let Some(p) = Header::parse(tool, &s).to_pin(tool)
-    {
-        return Ok((p, PinSource::Config));
-    }
-    if let Some(legacy) = tool.hooks.legacy_pin
-        && let Some(p) = legacy(workdir)
-    {
-        return Ok((p, PinSource::Legacy));
-    }
-    let where_to = located
-        .map(|l| l.config_path.clone())
-        .unwrap_or_else(|| root.join(tool.config_file));
-    // A config that is not TOML parses to an empty header, which reaches here
-    // looking exactly like a config that names no pin. The repair for the two
-    // is not the same, and telling somebody to add a key that is sitting in
-    // front of them sends them looking in the wrong place.
-    if let Some(l) = located
-        && let Ok(s) = std::fs::read_to_string(&l.config_path)
-        && let Some(why) = crate::manifest::syntax_error(&s)
-    {
-        return Err(format!(
-            "{} is not readable as TOML, so no pin could be read from it:\n\n{why}\n",
-            l.config_path.display()
-        ));
-    }
-    // A key that was aimed at this tool and missed. Telling somebody to add a
-    // pin to a file that, to them, already carries one sends them looking in
-    // the wrong place, so name what is actually sitting there.
-    let nearly = located
-        .and_then(|l| std::fs::read_to_string(&l.config_path).ok())
-        .and_then(|s| crate::manifest::near_miss(tool, &s))
-        .map(|k| {
-            format!(
-                "\n{} carries `{k}`, which is not one of the keys read for a pin. If \
-                 that was meant to be the pin, the spelling is below.\n",
-                where_to.display(),
-            )
-        })
-        .unwrap_or_default();
-    Err(format!(
-        "no {} pin found. add one to {}:\n{nearly}\n    {} = \"0.1.0\"   # the released \
-         engine version\n",
-        tool.engine_crate,
-        where_to.display(),
-        tool.pin_keys.version
-    ))
 }
 
 #[cfg(test)]

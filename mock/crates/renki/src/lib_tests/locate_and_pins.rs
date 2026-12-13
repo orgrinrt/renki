@@ -173,9 +173,33 @@ fn an_engine_flag_with_no_path_is_refused_rather_than_running_the_pinned_engine(
 #[test]
 fn the_missing_pin_message_names_the_tools_own_key() {
     let d = tempfile::tempdir().unwrap();
-    let err = resolve_pin(&T, None, d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        None,
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::none(&T),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(err.contains("t.toml"), "{err}");
+}
+
+// Fails if the example of the refusal goes back to one exact version, which
+// pins a line to a single release instead of following it.
+#[test]
+fn the_missing_pin_message_shows_a_range() {
+    let d = tempfile::tempdir().unwrap();
+    let err = resolve_pin(
+        &T,
+        None,
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::none(&T),
+    )
+    .unwrap_err();
+    assert!(err.contains("t_version = \"^0.1\""), "{err}");
+    assert!(!err.contains("\"0.1.0\""), "{err}");
 }
 
 #[test]
@@ -191,7 +215,14 @@ fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(
         err.contains("not readable as TOML"),
         "the parse failure was reported as something else: {err}"
@@ -200,6 +231,79 @@ fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
     assert!(
         !err.contains("add one to"),
         "still telling the reader to add a key the file already has: {err}"
+    );
+}
+
+const BUILT_REV: &str = "0123456789abcdef0123456789abcdef01234567";
+const BUILT_SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
+
+/// A config pinning a rev with the table of built files `table` holds under `t_built`.
+fn pinned_with(d: &Path, table: &str) -> crate::discover::Located {
+    let config = d.join("t.toml");
+    std::fs::write(&config, format!("t_rev = \"{BUILT_REV}\"\n{table}")).unwrap();
+    crate::discover::Located {
+        workdir:     d.to_path_buf(),
+        config_path: config,
+    }
+}
+
+// Fails if the table beside the pin is not read with it, so a run never sees the row.
+#[test]
+fn the_table_of_built_files_beside_the_pin_is_read_with_it() {
+    let d = tempfile::tempdir().unwrap();
+    let table = format!(
+        "[t_built.{}]\nrev = \"{BUILT_REV}\"\nurl = \"https://e.example/x\"\nsha256 = \"{BUILT_SHA}\"\n",
+        crate::target::TARGET
+    );
+    let located = pinned_with(d.path(), &table);
+    let (at, _) = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap();
+    assert!(at.built.present);
+    assert_eq!(at.built.row.unwrap().sha256.to_string(), BUILT_SHA);
+    // the control: a file with no table has none
+    let located = pinned_with(d.path(), "");
+    let (at, _) = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap();
+    assert!(!at.built.present);
+}
+
+// Fails if a malformed row is passed over, or refuses by any line but the table's own, naming the
+// file: the whole table is checked before anything is read or built.
+#[test]
+fn a_malformed_table_of_built_files_refuses_the_pin_read_by_its_line() {
+    let d = tempfile::tempdir().unwrap();
+    let table = format!(
+        "[t_built.{}]\nrev = \"{BUILT_REV}\"\n",
+        crate::target::TARGET
+    );
+    let located = pinned_with(d.path(), &table);
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        format!(
+            "{}: t_built.{} has no url",
+            located.config_path.display(),
+            crate::target::TARGET
+        )
     );
 }
 
@@ -215,7 +319,14 @@ fn a_config_that_is_toml_and_names_no_pin_still_says_to_add_one() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(
         !err.contains("not readable as TOML"),
@@ -236,7 +347,14 @@ fn the_missing_pin_message_names_a_key_that_nearly_was_one() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_ref"), "the near miss is not named: {err}");
     assert!(
         err.contains("t_version"),
@@ -255,7 +373,14 @@ fn a_config_carrying_nothing_pin_shaped_gets_no_near_miss_line() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(
         !err.contains("not one of the keys read"),
@@ -263,4 +388,74 @@ fn a_config_carrying_nothing_pin_shaped_gets_no_near_miss_line() {
     );
     assert!(!err.contains("unrelated"), "{err}");
     assert!(!err.contains("other"), "{err}");
+}
+
+/// A tool whose older keys pin a tag, read from nothing the repository's file holds.
+const LEGACY: Tool = Tool {
+    hooks: crate::tool::Hooks {
+        legacy_pin: Some(|_| {
+            Some(crate::manifest::Pin {
+                url:       "u".into(),
+                reference: crate::manifest::Reference::Tag("v1".into()),
+            })
+        }),
+        ..crate::tool::Hooks::NONE
+    },
+    ..T
+};
+
+// Fails if the lock of a legacy pin is kept beside anything but where the config file would stand
+// at the repository's root, or where a file stands, beside that file, or if the line that says it
+// was written names another file.
+#[test]
+fn the_lock_of_a_legacy_pin_is_beside_where_the_config_file_would_stand_and_is_named() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("root");
+    let work = d.path().join("elsewhere");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    let (at, source) = resolve_pin(
+        &LEGACY,
+        None,
+        &root,
+        &work,
+        &crate::run_files::PinFiles::none(&LEGACY),
+    )
+    .unwrap();
+    assert_eq!(source, crate::pin_source::PinSource::Legacy);
+    assert_eq!(at.lock, root.join("t.lock"));
+    let locked = crate::lock::Locked::new(
+        at.pin.reference.clone(),
+        &at.pin.url,
+        &"a".repeat(40),
+        Some("v1".into()),
+        None,
+    );
+    locked.write(&at.lock, "widget").unwrap();
+    assert!(root.join("t.lock").is_file());
+    let line = crate::resolution::wrote(
+        "widget",
+        &at.lock.display().to_string(),
+        &locked,
+        None,
+        "v1",
+        Ok(()),
+    );
+    assert!(
+        line.contains(&format!("in {}; commit it", root.join("t.lock").display())),
+        "{line}"
+    );
+    // A config file that names no pin is where the lock sits beside, a legacy pin or not.
+    let located = pinned_with(&work, "");
+    std::fs::write(&located.config_path, "unrelated = 1\n").unwrap();
+    let (at, source) = resolve_pin(
+        &LEGACY,
+        Some(&located),
+        &root,
+        &work,
+        &crate::run_files::PinFiles::read(&LEGACY, &located.config_path),
+    )
+    .unwrap();
+    assert_eq!(source, crate::pin_source::PinSource::Legacy);
+    assert_eq!(at.lock, work.join("t.lock"));
 }

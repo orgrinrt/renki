@@ -18,8 +18,8 @@
 
 use core::fmt;
 
-use notko::Maybe;
-use renki_config::Rendered;
+use notko::{Maybe, Outcome};
+use renki_config::{Rendered, dotted as dd};
 use tomlfuse_parse::{Entry, Holds};
 
 use crate::toml::{Toml, TomlDocument, write_key, write_string};
@@ -31,15 +31,44 @@ fn value(v: Rendered<'_>, into: &mut impl fmt::Write) -> fmt::Result {
     }
 }
 
-/// `path`, dotted, each segment bare where it can be.
+/// The bytes a decoded name of a segment may take where a key is written.
+const NAME_BYTES: usize = 256;
+
+/// `path`, dotted, each segment written by `write_key` of the name
+/// `dotted::name` gives it: bare where it can be, else quoted.
 fn dotted(path: &str, into: &mut impl fmt::Write) -> fmt::Result {
-    for (n, seg) in path.split('.').enumerate() {
-        if n > 0 {
-            into.write_char('.')?;
+    let mut rest = path;
+    loop {
+        let (spelt, after) = dd::split(rest);
+        let mut spelling = [0u8; NAME_BYTES];
+        match dd::name(spelt, &mut spelling) {
+            Outcome::Ok(name) => write_key(name.text(), into)?,
+            Outcome::Err(_) => return Err(fmt::Error),
         }
-        write_key(seg, into)?;
+        if spelt.len() == rest.len() {
+            return Ok(());
+        }
+        into.write_char('.')?;
+        rest = after;
     }
-    Ok(())
+}
+
+/// The index of the dot that separates the last segment of `key` from the
+/// tables above it, where there is one: a dot inside a quoted segment is none.
+fn last_dot(key: &str) -> Maybe<usize> {
+    let mut rest = key;
+    let mut at = 0;
+    let mut last = Maybe::Isnt;
+    loop {
+        let (spelt, after) = dd::split(rest);
+        if spelt.len() == rest.len() {
+            return last;
+        }
+        at += spelt.len();
+        last = Maybe::Is(at);
+        at += 1;
+        rest = after;
+    }
 }
 
 fn pair(rest: &str, v: Rendered<'_>, into: &mut impl fmt::Write) -> fmt::Result {
@@ -108,7 +137,7 @@ pub(crate) fn set(
         return into.write_str(&text[span.end ..]);
     }
     // a key whose table is not there at all goes under a new header at the end
-    if let Some(dot) = key.rfind('.')
+    if let Maybe::Is(dot) = last_dot(key)
         && Toml::entry(doc, &key[.. dot]).isnt()
     {
         into.write_str(text)?;
@@ -126,7 +155,7 @@ pub(crate) fn set(
     }
     // else the nearest table above it with a header, or the top level
     let mut split = key.len();
-    while let Some(dot) = key[.. split].rfind('.') {
+    while let Maybe::Is(dot) = last_dot(&key[.. split]) {
         split = dot;
         if let Maybe::Is(t) = Toml::entry(doc, &key[.. dot]).map(|e| e.parsed())
             && t.holds() == Holds::Table

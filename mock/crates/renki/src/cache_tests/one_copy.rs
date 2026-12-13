@@ -17,13 +17,15 @@ const KEY: &str = "0f0f0f0f0f0f0f0f";
 
 fn path_pin(src: &Path) -> Resolved {
     Resolved {
-        pin:         Pin {
+        pin:      Pin {
             url:       "u".into(),
             reference: Reference::Rev("r".into()),
         },
-        key_rev:     "r".into(),
-        attempts:    vec![vec!["--path".into(), src.display().to_string(), "--offline".into()]],
-        version_tag: String::new(),
+        key_rev:  "r".into(),
+        attempts: vec![vec!["--path".into(), src.display().to_string(), "--offline".into()]],
+        commit:   String::new(),
+        label:    String::new(),
+        registry: None,
     }
 }
 

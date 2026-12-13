@@ -352,7 +352,7 @@ fn going_back_to_an_earlier_revision_runs_that_revisions_sources() {
 }
 
 /// What `engine --version` of the install at `into` prints.
-fn version_of(into: &Path) -> String {
+pub(super) fn version_of(into: &Path) -> String {
     let out = Command::new(into.join("bin/engine"))
         .arg("--version")
         .output()

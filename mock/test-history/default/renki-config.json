@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "flavour": "",
+  "member": "renki-config",
+  "green": {
+    "full": "acdc249520dcde1b9f15579d56868e05865cd395b7c2565b855652a71c49126c",
+    "own": {
+      "renki-config": "8a88ec5d6b3f3ec292c4a36a03cc826e8915cbd09427026fb0ad652b79469bdf"
+    }
+  },
+  "tests": {},
+  "bins": {
+    "renki-config": "900511394faff480b1274dbe73fcc3043d3eb5ec0898989afed0d5d3dd67e861",
+    "renki-config::a_built_row_is_read_through_serde": "57c5205e299ddb0ce556148c64fdddf2f2ab1241568acff659e5550a6f758589",
+    "renki-config::a_dotted_key_read_by_its_segments": "8dc55132c658dc121b87617776249a17e80c28d3cff2d3335418a000d3f504e5",
+    "renki-config::a_literal_names_the_shape_it_holds": "4212f99e48f08fc8a43d29c213717c6cdc5feab5b8fcf2a9593ec21ddf63e79d",
+    "renki-config::a_predicate_table_checked_whole": "9c21497f2b0d27c267ffaf49bf1206d8261fe3d7faed7cb25db41f510f16db4a",
+    "renki-config::a_quoted_segment_is_one_name": "28a8f500ede97d21bf6aae016429ee9feb5832baa29f98cdd4ed8c7744ebe31d",
+    "renki-config::an_empty_name_in_a_meta_list_names_no_key": "4ed79ccaac04e38861c319c8ddb6a3d9fd5ea893e1d7882ecf7b73b9ae253484",
+    "renki-config::checking_a_stack_whole": "bb2ee6ca177316d70fb590e24a89fd97ec5246f816e995f4d08f29d4c00c4e45",
+    "renki-config::each_name_a_stack_holds_once": "2fbcb2b4ca248ecf3e065dae533e2bb708747ffb45b3835ec986b0b512a5f282",
+    "renki-config::every_contract_on_a_toy_store": "4914ed73f9bb7e0a65613709d7092d7b933f2555385efc8b821f5cb2318996f3",
+    "renki-config::layers_and_their_order": "aaea279fef19b5ccbaaad11c5de7bb010986c6df0254fc32a4d192c18aa654e6",
+    "renki-config::lists_of_tables_and_of_values": "9ffe596b54a28182392ac09c0315279259f2ab1dd24c7d3771fe1c529f97d765",
+    "renki-config::merging_a_stack": "a15941d383e47f459a26d76e43c1b40da760bcb4333f218a2c56baefb2469171",
+    "renki-config::meta_items_and_hidden_files": "4bcdb0c2f009b40932cab04c96016fbd1bf7a45776733dcefdf0dbc477b483a8",
+    "renki-config::named_predicates": "9c5d561aba8c795dde278b95e0e06d1c74e4b3f5aef8a0559b0439e6932397ce",
+    "renki-config::rows_and_stacks_resolved": "03114225aea96c1e1ba7d1e9d2163b55eac428cfcdd69eaa862361354fcb0c8c",
+    "renki-config::the_crate_builds_off_unix": "94d3ed4dce6a7c89978315c351755e62e8b308de2965b2fee93698f36bff7d2f",
+    "renki-config::the_dotted_readers_answer_as_before": "d114ee09258ca51d64d144e76dffe815c81c75c3cd378f3acaa3ce2fc3b88946",
+    "renki-config::the_edges_of_the_built_table": "bb3ace1468d21e28c876fa9cbab2928394939e9e1df0573af06760c139541ad1",
+    "renki-config::the_kinds_a_pin_is_written_in": "2bbb8aa1522605a910806ece89cd9a45cce9f56d938aabba09581621e15ce25f",
+    "renki-config::the_meta_table": "90ef3fd4b37b5ef45bd63ed862293ea89d764f70efa779985d7edcfe09b9453e",
+    "renki-config::the_readme_tells_the_truth_about_the_package": "68cc271dacdaa565dbfe68d00765d276e4be6355ac20637d7f113ab351310937",
+    "renki-config::the_row_of_a_built_file": "eb53930b516bdea2a778e48d9b90548b426f069ef2134b1f2d18ec50f8dd08b7",
+    "renki-config::which_layers_git_is_not_to_track": "b7f1fff568c63c931c48f0d77c63f570572df31675033cdda1046c3c383f7ef3"
+  }
+}

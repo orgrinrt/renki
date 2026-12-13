@@ -110,3 +110,22 @@ fn a_refusal_names_the_definition_it_stands_at() {
         Maybe::Is(("q", BadPredicate::Loop("p", "q")))
     );
 }
+
+// Fails when a name whose segment holds an escape is taken as the text it
+// decodes to, or is refused by another name than the segment as spelled, or
+// is passed over when the table is read: `predicate_name` answering such a
+// segment as a name fails it.
+#[test]
+fn a_name_that_spells_an_escape_is_refused_by_its_spelled_segment() {
+    let spelled = "\"a\\\"b\"";
+    let t = format!("meta.predicates.{spelled}.env = \"A\"\n");
+    assert_eq!(
+        refused(&t, None),
+        Maybe::Is((spelled, BadPredicate::Malformed(spelled)))
+    );
+    // the control: a quoted name with no escape is a name, and defined
+    assert_eq!(
+        refused("meta.predicates.\"a b\".env = \"A\"\n", None),
+        Maybe::Isnt
+    );
+}
