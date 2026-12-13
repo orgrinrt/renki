@@ -282,6 +282,16 @@ fn the_variables_the_readme_names_are_the_ones_a_launcher_reads() {
     want.push(WIDGET.config_env());
     want.push(per_setting);
     want.push(file);
+
+    // The one a run reads to take no row of a built file, and the two the engine
+    // is handed: where it came from, and the commit it runs. All three are
+    // derived from the short name in `src/start.rs`, out of an integration
+    // test's reach, and the crate's own tests of `start` pin each to the
+    // spelling written here. Removing one of these lines fails this test on the
+    // readme naming a variable the expected set lacks.
+    want.push("WIDGET_NO_BUILT_ENGINE".to_string());
+    want.push("WIDGET_ENGINE_FROM".to_string());
+    want.push("WIDGET_ENGINE_COMMIT".to_string());
     // As sets: the prose above the table names some of these before the table
     // does, and the order of first mention is not the claim.
     want.sort();
@@ -402,6 +412,7 @@ const NAMEABLE: &[&str] = &[
     "Anchor::ConfigFile",
     "Anchor::Marker",
     "Backend",
+    "BuiltFile",
     "Cargo",
     "Check",
     "Cli",
@@ -462,6 +473,8 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _: fn(&renki::extension::Descriptor, &Path) -> Result<(), String> =
         <renki::extension::Git as renki::extension::Backend>::materialise;
     let _: fn() -> bool = <renki::extension::Local as renki::extension::Backend>::places_itself;
+    let _: fn(&renki::extension::BuiltPlan, &Path) -> Result<(), String> =
+        <renki::extension::BuiltFile as renki::extension::Backend>::materialise;
     let _: fn(&renki::extension::Descriptor) -> Result<(), String> =
         renki::extension::Descriptor::check;
     let _: renki::extension::Registered =
@@ -472,7 +485,7 @@ fn every_name_here_is_a_name_this_crate_has() {
 
     assert_eq!(
         NAMEABLE.len(),
-        35,
+        36,
         "a row was added without a reference above"
     );
 }
