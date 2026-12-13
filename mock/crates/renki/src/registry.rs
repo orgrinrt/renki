@@ -400,7 +400,7 @@ pub(crate) struct Recording<'a> {
 /// The point is not the length. It is that a value failing this cannot contain
 /// a path separator, a `..`, a leading `/`, or anything else that makes
 /// `builds_dir.join(key)` denote a directory outside the cache.
-fn is_build_key(key: &str) -> bool {
+pub(crate) fn is_build_key(key: &str) -> bool {
     matches!(key.len(), 16 | 64)
         && key
             .bytes()
@@ -490,13 +490,12 @@ pub(crate) fn record_and_collect(
                 removed.len()
             );
         }
-        // The two leftovers nothing else collects, on the same schedule and
-        // for the same reason. Both used to be swept only by the path that
-        // creates them, which for `--engine` meant a user who passed the flag
-        // once and never again kept the checkout and its target directory
-        // forever, and for branch resolutions meant never.
+        // The leftovers nothing else collects, on the same schedule: an `--engine`
+        // checkout with its target, a branch's last resolution, and the scratch a
+        // killed read of a built file left under `builds/`.
         crate::engine::sweep(cache_root);
         crate::pin::sweep_branch_resolutions(cache_root, tool.cache_retention);
+        crate::build_scratch::sweep(cache_root);
         // And the tool cache, which nothing else reaches. A tool has no
         // registry row to evict on, because it is named by a workspace's own
         // configuration rather than resolved through a pin, so it ages out on

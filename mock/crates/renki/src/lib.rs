@@ -103,6 +103,7 @@ compile_error!(
 mod args;
 mod ask;
 mod build_dir;
+mod build_scratch;
 mod built_route;
 mod built_table;
 mod cache;
