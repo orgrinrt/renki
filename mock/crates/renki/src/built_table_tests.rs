@@ -193,6 +193,68 @@ fn a_row_of_another_target_is_checked_too() {
 }
 
 #[test]
+fn a_target_with_dots_is_taken_from_a_quoted_table_name() {
+    // Mutation: splitting the table's key by its dots, so a target is cut at its first dot,
+    // fails the row and the second half.
+    let dir = repo();
+    let name = "thumbv8m.main-none-eabi";
+    let path = file(
+        dir.path(),
+        "t.toml",
+        &format!(
+            "[t_built.\"{name}\"]\nrev = \"{REV}\"\nurl = \"https://e.example/a\"\nsha256 = \"{SHA}\"\n"
+        ),
+    );
+    let table = Table::read_for(&T, &path, name).unwrap();
+    assert!(table.present);
+    assert_eq!(table.row.expect("the row of the quoted target").rev, REV);
+    // the target the launcher was not built for leaves a table with no row
+    assert_eq!(Table::read_for(&T, &path, "thumbv8m").unwrap().row, None);
+}
+
+#[test]
+fn a_key_that_is_no_target_refuses_the_read_by_the_name_it_spells() {
+    // Mutation: naming the key by its spelling in the file, with its quotes, fails this.
+    let dir = repo();
+    let path = file(
+        dir.path(),
+        "t.toml",
+        &format!(
+            "[t_built.\"X 86\"]\nrev = \"{REV}\"\nurl = \"https://e.example/a\"\nsha256 = \"{SHA}\"\n"
+        ),
+    );
+    assert_eq!(
+        Table::read(&T, &path).unwrap_err(),
+        format!(
+            "{}: t_built.X 86: \"X 86\" is no target triple: two to four segments of a-z, 0-9, _ and . joined by -",
+            path.display()
+        )
+    );
+}
+
+#[test]
+fn a_built_key_that_holds_no_table_is_refused_with_no_dot_after_the_key() {
+    // Mutation: joining the key and the refusal by a dot, as every other line of the table is,
+    // or passing over a key that holds no table, fails each.
+    let dir = repo();
+    for (text, held) in [
+        ("t_built = \"x\"\n", "\"x\""),
+        ("t_built = 3\n", "an integer"),
+        ("t_built = [\"a\"]\n", "a list"),
+    ] {
+        let path = file(dir.path(), "t.toml", text);
+        assert_eq!(
+            Table::read(&T, &path).unwrap_err(),
+            format!(
+                "{}: t_built holds {held}, where the built files are a table keyed by target",
+                path.display()
+            ),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_missing_file_has_no_table() {
     // The control for the file not being there: nobody wrote it, so there is nothing to refuse.
     let dir = repo();

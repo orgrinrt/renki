@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Built as BuiltRow, BuiltTable, Sha256, Stack, Walk};
+use renki_config::{BadBuilt, Built as BuiltRow, BuiltTable, Sha256, Stack, Walk};
 use renki_manifest::Toml;
 
 use crate::tool::Tool;
@@ -82,12 +82,15 @@ impl Table {
                 while let Maybe::Is(step) = rows.step() {
                     let (named, row) = match step {
                         Outcome::Ok(found) => found,
+                        Outcome::Err(bad @ BadBuilt::Table(_)) => {
+                            return Err(format!("{}: {key} {bad}", path.display()));
+                        },
                         Outcome::Err(bad) => {
                             return Err(format!("{}: {key}.{bad}", path.display()));
                         },
                     };
                     if !row.may_sit_in::<Toml>(layer.part(), untracked) {
-                        let bad = renki_config::BadBuilt::tracked(named, layer.part());
+                        let bad = BadBuilt::tracked(named, layer.part());
                         return Err(format!("{}: {key}.{bad}", path.display()));
                     }
                     table.present = true;
