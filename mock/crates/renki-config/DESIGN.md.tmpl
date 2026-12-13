@@ -283,7 +283,11 @@ decides; a definition in an overlay is refused by name. The table is checked
 whole when it is read, whether anything uses a definition or not: one that
 holds no kind, two kinds, or a kind over a value of the wrong shape, a `Not`,
 `All` or `Any` naming what the table does not define, and a loop among them,
-is refused then, by name. The check takes the definitions in the order the
+is refused then, by name. A definition whose name's segment holds an escape
+names no definition, since a name is borrowed from the document for as long
+as it lives and the decoded bytes are not the document's: it is refused then
+as `BadPredicate::Malformed`, named by the segment as the store spells it,
+quotes and escapes included. The check takes the definitions in the order the
 base and then `defaults` hold them and follows each one's names depth first in
 the order written, so both readers meet the same refusal first: a loop is
 refused as the first name met again on the path that reached it, with the
@@ -425,7 +429,10 @@ by `dotted::name`, as the target, and the `serde` reader takes the same key of
 the table it is handed, so the two readers meet one name and refuse alike. A
 key that is no `Target` is refused as `BadBuilt::Field` with an empty field,
 written `<key>: <the BadPin line>`, `<key>` being the name `dotted::name`
-gives. A field that is no text is refused by its
+gives. A key whose segment holds an escape names no target, since a target
+holds none of the characters the store spells by an escape, and is refused as
+`BadBuilt::Field` with an empty field, written `<the segment as the store
+spells it>: <the BadPin line>`. A field that is no text is refused by its
 kind's line over the words for what it holds, `a boolean`, `an integer`, `a
 list` or `a table`, which no kind takes. A `<prefix>_built` that holds no table
 is refused as `BadBuilt::Table` at the walk's first step, so a malformed table
