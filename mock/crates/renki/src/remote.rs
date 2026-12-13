@@ -362,7 +362,8 @@ pub(crate) fn lacks_commit(
         return false;
     }
     let lacks = (|| {
-        let mut init = std::process::Command::new("git");
+        // The scratch repository is made by the git the fetch runs.
+        let mut init = std::process::Command::new(sources.git());
         init.args(["init", "-q", "--bare"]).arg(&scratch);
         let what = format!("git init {}", scratch.display());
         let made = run_within(init, deadline.saturating_sub(started.elapsed()), &what).ok()?;

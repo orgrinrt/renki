@@ -241,6 +241,30 @@ fn only_a_commit_the_remote_never_had_is_lost() {
 }
 
 #[test]
+fn the_scratch_repository_of_a_lost_commit_is_made_by_the_git_the_fetch_runs() {
+    // Mutation: making the scratch repository with the `git` on the path and not the one
+    // `SshSources::git` names leaves the init out of the stand-in's calls and fails this.
+    let r = Remote::new();
+    r.commit("one");
+    let scratch = r.scratch("cache");
+    let git = crate::test_fixtures::GitStandingIn::new(&r.scratch("git"), "");
+    let never = "1".repeat(40);
+    assert!(lacks_commit(
+        &git,
+        &r.url(),
+        &full(&never),
+        &scratch,
+        ASK_DEADLINE
+    ));
+    let calls: Vec<String> = git.calls().collect();
+    assert!(
+        calls.iter().any(|c| c.starts_with("init -q --bare ")),
+        "{calls:?}"
+    );
+    assert!(calls.iter().any(|c| c.contains(" fetch ")), "{calls:?}");
+}
+
+#[test]
 fn a_deadline_passed_in_the_ask_is_no_lost_commit() {
     // Mutation: reading an ask the deadline cut short as `not our ref` fails this.
     let r = Remote::new();
