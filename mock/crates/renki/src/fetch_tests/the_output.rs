@@ -10,22 +10,20 @@ use super::*;
 const OUTPUT_IS_A_SOCKET: &str =
     "if [ ! -S /dev/stdout ]; then echo 'standard output is no socket' >&2; exit 3; fi";
 
-/// The files of the temporary directory the launcher's scratch files are named in.
-fn scratch_files() -> Vec<std::path::PathBuf> {
-    let pid = std::process::id();
-    let prefix = format!("renki-ask-{pid}-");
+/// Every file of the temporary directory the launcher's scratch files are named in, of any name.
+fn temporary_files() -> Vec<std::path::PathBuf> {
     std::fs::read_dir(std::env::temp_dir())
         .unwrap()
         .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
         .map(|entry| entry.path())
         .collect()
 }
 
-/// Whether any of the launcher's scratch files holds `marker`; a file gone while it is read holds
-/// nothing.
-fn some_scratch_holds(marker: &str) -> bool {
-    scratch_files().iter().any(|file| {
+/// Whether any file of the temporary directory holds `marker`; a file gone or unreadable while it
+/// is read holds nothing.
+fn some_file_holds(marker: &str) -> bool {
+    temporary_files().iter().any(|file| {
         std::fs::read(file)
             .map(|bytes| bytes.windows(marker.len()).any(|w| w == marker.as_bytes()))
             .unwrap_or(false)
@@ -51,17 +49,18 @@ fn the_childs_output_is_one_end_of_a_pair_of_unix_sockets() {
     assert_eq!(sink, b"served");
 }
 
-// Fails if what the child writes is kept in a file of the temporary directory: the stand-in
-// writes a marker, then searches every scratch file of this process for it while the read is
-// still going, and the test searches them again after it.
+// Fails if what the child writes is kept in a file of the temporary directory, of any name: the
+// stand-in writes a marker, then searches every file there for it while the read is still going,
+// and the test searches them again after it. A copy of each chunk `take` writes to a file named
+// `kept-<pid>` there fails it, which a search of `renki-ask-*` alone passed.
 #[test]
 fn no_file_of_the_childs_output_is_in_the_temporary_directory() {
     let dir = tempfile::tempdir().unwrap();
     let marker = a_marker("output");
     let found = dir.path().join("found");
     let body = format!(
-        "printf '{marker}'\nsleep 0.3\ngrep -l '{marker}' '{tmp}'/renki-ask-* > '{found}' \
-         2>/dev/null\nexit 0",
+        "printf '{marker}'\nsleep 0.3\nfind '{tmp}' -maxdepth 1 -type f -exec grep -l '{marker}' {{}} + \
+         > '{found}' 2>/dev/null\nexit 0",
         tmp = std::env::temp_dir().display(),
         found = found.display(),
     );
@@ -71,7 +70,7 @@ fn no_file_of_the_childs_output_is_in_the_temporary_directory() {
     assert_eq!(sink, marker.as_bytes());
     let during = std::fs::read_to_string(&found).unwrap();
     assert_eq!(during, "", "the marker was in {during}");
-    assert!(!some_scratch_holds(&marker));
+    assert!(!some_file_holds(&marker));
 }
 
 // Fails if a child is let write past the limit to anything the launcher has not read: the stand-in
