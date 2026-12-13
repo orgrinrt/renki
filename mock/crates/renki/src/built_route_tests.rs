@@ -203,6 +203,78 @@ fn a_file_that_cannot_be_read_builds_from_source() {
     assert_eq!((built.from, asked.get()), (EngineFrom::Source, 1));
 }
 
+// Fails if a file of the row's digest that this target cannot run is kept, run, or not replaced
+// by the build of the commit from source: a text file with no `#!`, an empty one, bytes of no
+// format and the launcher's own header with its machine changed, each refused and left nowhere.
+#[test]
+fn a_file_this_target_cannot_run_is_removed_and_the_commit_built_from_source() {
+    let mut other_machine = crate::look::launcher_header().as_bytes().to_vec();
+    other_machine[18] ^= 0xFF;
+    let mut contents = vec![b"echo hi\n".to_vec(), Vec::new(), vec![0; 64]];
+    if other_machine.starts_with(b"\x7fELF") {
+        contents.push(other_machine);
+    }
+    for content in contents {
+        let f = Fixture::new();
+        std::fs::write(&f.source, &content).unwrap();
+        let sha = digest_of(&content);
+        let at = f.at(COMMIT, f.table(Some(f.row(COMMIT, sha))));
+        let asked = Cell::new(0);
+        let built = f.run(&at, counting(&asked)).unwrap();
+        assert_eq!(
+            (built.from, asked.get()),
+            (EngineFrom::Source, 1),
+            "{content:?}"
+        );
+        let kept: Vec<String> = std::fs::read_dir(f.builds())
+            .map(|d| {
+                d.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            kept.iter()
+                .all(|n| !n.starts_with('.') && *n != sha.to_string()),
+            "{content:?} left {kept:?}"
+        );
+    }
+}
+
+// Fails if a script, or a file of the launcher's own header, is refused by the look: each is taken
+// and run as the built engine.
+#[test]
+fn a_script_and_a_file_of_the_launchers_own_header_are_taken() {
+    for content in [BODY.to_vec(), crate::look::launcher_header().as_bytes().to_vec()] {
+        let f = Fixture::new();
+        std::fs::write(&f.source, &content).unwrap();
+        let at = f.at(COMMIT, f.table(Some(f.row(COMMIT, digest_of(&content)))));
+        let built = f.run(&at, never).unwrap();
+        assert_eq!(built.from, EngineFrom::Built, "{content:?}");
+        assert_eq!(std::fs::read(&built.bin).unwrap(), content);
+    }
+}
+
+// Fails if the line of a file this target cannot run is worded other than the design's, or says
+// nothing of the reason.
+#[test]
+fn the_line_of_a_file_this_target_cannot_run_names_the_url_the_target_and_the_reason() {
+    use crate::look::Unrunnable;
+    let line = refused_line(
+        "widget",
+        "https://example.test/engine",
+        &Refusal::NotRunnable(Unrunnable::Machine),
+        COMMIT,
+    );
+    assert_eq!(
+        line,
+        format!(
+            "widget: https://example.test/engine is no executable {TARGET} runs (it is for \
+             another machine); building {COMMIT} from source"
+        )
+    );
+}
+
 // Fails if any of the four reasons no row is taken still reads the file, or does not build the
 // commit from source.
 #[test]

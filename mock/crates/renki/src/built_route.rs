@@ -115,6 +115,13 @@ pub(crate) fn refused_line(short: &str, url: &str, refusal: &Refusal, commit: &s
                 "{short}: {url} is not the file its sha256 names; building {commit} from source"
             )
         },
+        Refusal::NotRunnable(why) => {
+            format!(
+                "{short}: {url} is no executable {TARGET} runs ({}); building {commit} from \
+                 source",
+                why.reason()
+            )
+        },
     }
 }
 

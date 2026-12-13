@@ -142,6 +142,108 @@ fn a_file_address_that_is_not_there_is_unread() {
     assert_eq!(names(&builds), Vec::<String>::new());
 }
 
+/// The plan to place `content`, written to a file of the temporary directory and read as a
+/// `file:` address, under a limit of `limit`.
+fn plan_of(dir: &Path, content: &[u8], limit: u64) -> BuiltPlan {
+    let source = dir.join("source");
+    std::fs::write(&source, content).unwrap();
+    plan(
+        &format!("file://{}", source.display()),
+        digest_of(content),
+        limit,
+    )
+}
+
+/// The first bytes of this test binary, which is the launcher's own executable.
+fn own_header() -> Vec<u8> {
+    crate::look::launcher_header().as_bytes().to_vec()
+}
+
+// Fails if the look is not made of a file whose digest holds: a text file with no `#!`, an empty
+// file, bytes of no format and, on an ELF target, the launcher's own header with its machine
+// changed are each placed, or are refused for another reason than the look's, or leave anything.
+#[test]
+fn a_file_this_target_cannot_run_is_refused_by_its_reason_and_leaves_nothing() {
+    let mut other_machine = own_header();
+    other_machine[18] ^= 0xFF;
+    let mut cases: Vec<(Vec<u8>, Unrunnable)> = vec![
+        (b"echo hi\n".to_vec(), Unrunnable::Format),
+        (Vec::new(), Unrunnable::Empty),
+        (vec![0; 64], Unrunnable::Format),
+    ];
+    if own_header().starts_with(b"\x7fELF") {
+        cases.push((other_machine, Unrunnable::Machine));
+    }
+    for (content, why) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (builds, root) = target(dir.path());
+        let refused = place_built(&plan_of(dir.path(), &content, 1024), &root);
+        assert_eq!(refused, Err(Refusal::NotRunnable(why)), "{content:?}");
+        assert!(!root.exists(), "{content:?}");
+        assert_eq!(names(&builds), Vec::<String>::new(), "{content:?}");
+    }
+}
+
+// Fails if a script, or a file with the launcher's own header, is refused by the look, or placed
+// with no execute bit.
+#[test]
+fn a_script_and_a_file_of_the_launchers_own_header_are_placed_executable() {
+    for content in [BODY.to_vec(), own_header()] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, root) = target(dir.path());
+        place_built(&plan_of(dir.path(), &content, 1024), &root).unwrap();
+        let engine = root.join("bin").join("engine");
+        assert_eq!(std::fs::read(&engine).unwrap(), content);
+        assert_ne!(engine.metadata().unwrap().permissions().mode() & 0o111, 0);
+    }
+}
+
+// Fails if the look is made after the file is made executable: a refused file is never given the
+// execute bit, which `keep` leaves in place for the caller to remove.
+#[test]
+fn a_refused_file_is_never_made_executable() {
+    let dir = tempfile::tempdir().unwrap();
+    let into = dir.path().join("into");
+    let plan = plan_of(dir.path(), b"echo hi\n", 1024);
+    let refused = keep(&plan, &into, crate::fetch::fetch);
+    assert_eq!(refused, Err(Refusal::NotRunnable(Unrunnable::Format)));
+    let engine = into.join("bin").join("engine");
+    assert_eq!(engine.metadata().unwrap().permissions().mode() & 0o111, 0);
+}
+
+// Fails if a limit of nothing lets a file in: a file of any size is refused as past the limit, and
+// an empty one, which a limit of nothing does hold, is refused by the look for being empty.
+#[test]
+fn a_limit_of_nothing_takes_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, root) = target(dir.path());
+    match place_built(&plan_of(dir.path(), BODY, 0), &root) {
+        Err(Refusal::Unread(why)) => assert!(why.contains("limit"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        place_built(&plan_of(dir.path(), b"", 0), &root),
+        Err(Refusal::NotRunnable(Unrunnable::Empty))
+    );
+}
+
+// Fails if the refusal of a file this target cannot run is worded other than the line of the
+// design, its reason in the parentheses.
+#[test]
+fn the_contract_answers_the_look_as_a_message_naming_the_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = plan_of(dir.path(), b"echo hi\n", 1024);
+    let message = BuiltFile::materialise(&plan, &dir.path().join("into")).unwrap_err();
+    assert_eq!(
+        message,
+        format!(
+            "{} is no executable {TARGET} runs (it is neither a script nor of the launcher's \
+             executable format)",
+            plan.address
+        )
+    );
+}
+
 // Fails if the backend's name, its fingerprint or where it places itself differ from the
 // design's: named `built`, nothing to key on, placed through a scratch and a rename.
 #[test]

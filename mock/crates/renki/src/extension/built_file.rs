@@ -18,6 +18,8 @@ use notko::Outcome;
 use renki_config::{Address, Sha256};
 
 use super::{Backend, place};
+use crate::look::{Unrunnable, header_of, launcher_header, look};
+use crate::target::TARGET;
 
 /// What a [`BuiltFile`] is told to place: the address of the file, the digest
 /// its bytes must have, the most bytes it may be and the time it may take, and
@@ -59,6 +61,8 @@ pub(crate) enum Refusal {
     Unread(String),
     /// The bytes read do not have the digest the row names.
     NotTheFile,
+    /// The file is the one the row names and this target cannot run it.
+    NotRunnable(Unrunnable),
 }
 
 impl From<String> for Refusal {
@@ -73,6 +77,13 @@ impl Refusal {
         match self {
             Refusal::Unread(why) => format!("{} could not be read ({why})", plan.address),
             Refusal::NotTheFile => format!("{} is not the file its sha256 names", plan.address),
+            Refusal::NotRunnable(why) => {
+                format!(
+                    "{} is no executable {TARGET} runs ({})",
+                    plan.address,
+                    why.reason()
+                )
+            },
         }
     }
 }
@@ -130,9 +141,19 @@ fn keep(plan: &BuiltPlan, into: &Path, read: impl Read) -> Result<(), Refusal> {
     }
     file.flush()
         .and_then(|()| file.sync_all())
-        .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(0o755)))
+        .map_err(|e| format!("{} could not be kept: {e}", path.display()))?;
+    looked_at(&path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("{} could not be kept: {e}", path.display()))?;
     Ok(())
+}
+
+/// Refuse the file at `path` unless this target can run it, by the look at its
+/// first bytes against the launcher's own executable's.
+fn looked_at(path: &Path) -> Result<(), Refusal> {
+    let file =
+        header_of(path).ok_or_else(|| format!("{} could not be read back", path.display()))?;
+    look(file.as_bytes(), launcher_header().as_bytes()).map_err(Refusal::NotRunnable)
 }
 
 impl Backend for BuiltFile {

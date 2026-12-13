@@ -119,6 +119,7 @@ mod handover;
 mod hash;
 mod install_record;
 mod lock;
+mod look;
 mod manifest;
 mod nested;
 mod pin;
