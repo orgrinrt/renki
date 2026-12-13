@@ -28,10 +28,6 @@
 
 use std::path::{Path, PathBuf};
 
-use notko::Maybe;
-use renki_config::Walk;
-use renki_manifest::Toml;
-
 use crate::tool::{SelfUpdate, Tool};
 
 /// Re-check the launcher's branch at most this often.
@@ -134,37 +130,12 @@ fn installed_source(tool: &Tool) -> Option<InstalledSource> {
 /// key cannot reach, so the table is walked by its entries, each named by its
 /// key as the file wrote it.
 fn installed_source_from(launcher: &str, crates_toml: &str) -> Option<InstalledSource> {
-    let mut shelves = crate::toml::Shelved::for_text(crates_toml);
-    let doc = crate::toml::parse(".crates.toml", crates_toml, &mut shelves).ok()?;
-    let Maybe::Is(v1) = Toml::entry(&doc, "v1") else {
-        return None;
-    };
-    let prefix = format!("{launcher} ");
-    let mut decoded = vec![0u8; crates_toml.len()];
-    let mut children = v1.children();
-    while let Maybe::Is(child) = children.step() {
-        let Some(key) = child.parsed().key() else {
-            continue;
-        };
-        let name = key.name();
-        let spec = match name.as_borrowed() {
-            Some(s) => s,
-            None => {
-                let Ok(s) = name.decode_into(&mut decoded) else {
-                    continue;
-                };
-                s
-            },
-        };
-        if !spec.starts_with(&prefix) {
-            continue;
-        }
-        // `<launcher> 0.1.0 (git+<url>?branch=<b>#<rev>)`
-        let inner = spec.split_once('(')?.1;
-        let inner = inner.strip_suffix(')').unwrap_or(inner);
-        return parse_git_branch_spec(inner);
-    }
-    None
+    // `<launcher> 0.1.0 (git+<url>?branch=<b>#<rev>)`, the first package of the
+    // launcher's name.
+    crate::install_record::first_package(crates_toml, |name, _version, source| {
+        (name == launcher).then(|| parse_git_branch_spec(source))
+    })
+    .flatten()
 }
 
 /// Parse a cargo git source spec, returning `Some` only for a `?branch=` pin.
