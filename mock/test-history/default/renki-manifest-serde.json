@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "flavour": "",
+  "member": "renki-manifest-serde",
+  "green": {
+    "full": "549e67dba123bdbf9cb630df7e693266d8f92a74a2784079fd4769fec4ba741d",
+    "own": {
+      "renki-config": "c711cefaa2dcc4dbc24a394617b1193b910b76b13e855ffd6779ca8262ad98b6",
+      "renki-manifest": "1529f892d72bf5cb9f7631c557ed9ca8e2d277b8dc155b7265a4692cc952d5f8",
+      "renki-manifest-serde": "d6446f90158ac9d61b29183c6af523d1b48cb4d2c9a02922417c4c89f0636154"
+    }
+  },
+  "tests": {},
+  "bins": {
+    "renki-manifest-serde": "b835881f75a46f6ea0c29a086a1f3c5ade835a027d8108ddcba01f323a1bb16b",
+    "renki-manifest-serde::a_quoted_name_is_handed_without_its_quotes": "83d2e7521adab2d96a8daa9f4a11b63aecf0d1b52b46e51b96e46d8691f1559b",
+    "renki-manifest-serde::every_refusal_names_where_it_stands": "5b285a3e962ff8189e948f3e5465427b07dbb663950775aef053fbefd091bc6a",
+    "renki-manifest-serde::reading_into_a_type": "f0f8f816319fbffebea21c1ae9bc7dccc3e4ffe43e02b1b72b600dbcf3a1aa8c",
+    "renki-manifest-serde::reading_one_layer_built_by_hand": "350f3e1ba325bb6c15251b0f0a73b86b07782c49f1ba49f4305121fe4dd81314",
+    "renki-manifest-serde::the_readme_tells_the_truth_about_the_package": "e152159157744002b4089e51b65ff09be26660ac1cca91c1accef886dea91a81"
+  }
+}
