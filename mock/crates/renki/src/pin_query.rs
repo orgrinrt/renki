@@ -205,7 +205,12 @@ pub(crate) fn checked(
         commit:  &stand.commit,
         version: stand.version.as_deref(),
     };
-    let record = follow::ask(tool, &at.pin, &standing, &ThisProcess, now, deadline);
+    // An answer that is no commit is said and leaves no record.
+    let record =
+        follow::ask(tool, &at.pin, &standing, &ThisProcess, now, deadline).unwrap_or_else(|line| {
+            say.say(&line);
+            None
+        });
     if let Some(r) = &record {
         let written = follow::record_path(state_root, &at.lock)
             .ok_or_else(|| "the lock's directory is not there".to_string())

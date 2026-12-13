@@ -229,6 +229,35 @@ fn a_branch_moved_past_its_lock_says_so_and_one_at_it_does_not() {
     );
 }
 
+// Fails if a branch head that is no commit is kept without being read as a `Commit`: taking the
+// `Commit::parse` out of `ask` writes the record and says the head as newer, and the assertions on
+// the line and on no record fail.
+#[test]
+fn a_branch_head_that_is_no_commit_is_said_and_writes_no_record() {
+    let f = Fixture::new();
+    let first = f.remote.commit("one");
+    let reference = Reference::Branch("dev".into());
+    Locked::new(reference.clone(), &f.remote.url(), &first, None, None)
+        .write(&f.lock, "widget")
+        .unwrap();
+    let at = f.at(reference);
+    let git = crate::test_fixtures::GitStandingIn::new(
+        &f.remote.scratch("git"),
+        "case \" $* \" in *\" ls-remote \"*) printf 'abc1234\\trefs/heads/dev\\n'; exit 0;; esac",
+    );
+    let said = daily(&T, &at, &f.state, false, &git, NOW, ASK_DEADLINE);
+    assert_eq!(
+        said,
+        Some(format!(
+            "widget: {} answered abc1234 for branch dev, which is no commit: \"abc1234\" is no full \
+             commit: 40 or 64 lowercase hex digits",
+            f.remote.url()
+        ))
+    );
+    assert_eq!(f.record(&at), None);
+    assert_eq!(f.records(), 0);
+}
+
 // Fails if the ask is made again within the day, or is not made when the day is up: the
 // boundary is a whole day since the last ask, read through the clock handed in.
 #[test]

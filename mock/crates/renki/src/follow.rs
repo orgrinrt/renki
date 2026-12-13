@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use notko::Outcome;
-use renki_config::{Version, VersionPin};
+use renki_config::{Commit, Version, VersionPin};
 
 use crate::ask::SshSources;
 use crate::hash::Fnv;
@@ -174,7 +174,8 @@ pub(crate) struct Standing<'a> {
 
 /// Ask the remote now what is newer than `standing` for `pin`, inside `deadline`. `None` for a
 /// pin that follows nothing. A remote that cannot be asked, or a lock holding no version to
-/// compare, is a record that was not answered.
+/// compare, is a record that was not answered. A branch head is read as a [`Commit`] before it
+/// is kept: one that is none is the line a run refuses such an answer by, and no record.
 pub(crate) fn ask(
     tool: &Tool,
     pin: &Pin,
@@ -182,7 +183,7 @@ pub(crate) fn ask(
     sources: &impl SshSources,
     now: u64,
     deadline: Duration,
-) -> Option<Record> {
+) -> Result<Option<Record>, String> {
     let mut record = Record {
         of:            Asked::new(pin, standing.commit),
         asked:         now,
@@ -195,6 +196,9 @@ pub(crate) fn ask(
     match &pin.reference {
         Reference::Branch(b) => {
             if let Ok(answer) = remote::branch(sources, url, b, short, deadline) {
+                if let Outcome::Err(bad) = Commit::parse(&answer.commit) {
+                    return Err(crate::pin::no_commit(tool, pin, &answer.commit, &bad));
+                }
                 record.answered = true;
                 if answer.commit != standing.commit {
                     record.newer_head = answer.commit;
@@ -222,9 +226,9 @@ pub(crate) fn ask(
                 record.newer_outside = newer.outside.unwrap_or_default();
             }
         },
-        Reference::Tag(_) | Reference::Rev(_) => return None,
+        Reference::Tag(_) | Reference::Rev(_) => return Ok(None),
     }
-    Some(record)
+    Ok(Some(record))
 }
 
 /// The one line a run says of `record`, or `None` where nothing newer was found. A version
@@ -285,7 +289,12 @@ pub(crate) fn daily(
         commit:  &locked.commit,
         version: locked.version.as_deref(),
     };
-    let record = ask(tool, pin, &standing, sources, now, deadline)?;
+    // An answer that is no commit is said and leaves no record.
+    let record = match ask(tool, pin, &standing, sources, now, deadline) {
+        Ok(Some(record)) => record,
+        Ok(None) => return None,
+        Err(line) => return Some(line),
+    };
     // A record that cannot be written costs the ask again on the next run, and says nothing.
     let _ = write(&path, &record);
     notice(tool, pin, &at.lock, &record)

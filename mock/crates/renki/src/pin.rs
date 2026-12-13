@@ -205,16 +205,31 @@ pub(crate) fn ask(
     match Commit::parse(&answer.commit) {
         Outcome::Ok(_) => Ok(answer),
         Outcome::Err(bad) => {
-            Err(Unanswered::NotThere(format!(
-                "{}: {} answered {} for {} {}, which is no commit: {bad}",
-                tool.short,
-                pin.url,
-                answer.commit,
-                pin.reference.form(),
-                pin.reference.value()
+            Err(Unanswered::NotThere(no_commit(
+                tool,
+                pin,
+                &answer.commit,
+                &bad,
             )))
         },
     }
+}
+
+/// The line an answer `text` of the remote of `pin` that is no commit is refused by, `bad` the
+/// refusal of it as a [`Commit`].
+pub(crate) fn no_commit(
+    tool: &Tool,
+    pin: &Pin,
+    text: &str,
+    bad: &impl std::fmt::Display,
+) -> String {
+    format!(
+        "{}: {} answered {text} for {} {}, which is no commit: {bad}",
+        tool.short,
+        pin.url,
+        pin.reference.form(),
+        pin.reference.value()
+    )
 }
 
 /// What the remote of `pin` answers, as it said it.
