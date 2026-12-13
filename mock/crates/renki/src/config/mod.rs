@@ -286,7 +286,7 @@ fn passed_over(tool: &Tool, key: &str) -> bool {
 /// The two stacks' keys against the schema, and the settings resolved over
 /// them.
 // lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
-fn resolve_stacks<'a>(
+pub(crate) fn resolve_stacks<'a>(
     tool: &Tool,
     cli: &'a Cli,
     repo: &'a [Maybe<Layer<'a, Toml>>],

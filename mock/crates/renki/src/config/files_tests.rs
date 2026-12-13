@@ -194,6 +194,46 @@ fn a_layer_of_a_word_the_base_does_not_name_is_not_untracked() {
     assert!(header.untracked, "the url came from the local layer");
 }
 
+// Fails when a run reads the repository's file more than once, so a shell predicate that counts its
+// calls is asked twice, or when the pin, the table of built files or a setting is taken from
+// another read than the layer a predicate switches gives them.
+#[test]
+fn a_run_reads_the_files_once_and_a_predicate_switched_layer_gives_pin_table_and_setting() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    git_init(dir.path());
+    let count = dir.path().join("count");
+    let repo = file(
+        dir.path(),
+        "t.toml",
+        &format!(
+            "t_version = \"1.0\"\n[meta.predicates.p]\nshell = \"echo x >> {}\"\n",
+            count.display()
+        ),
+    );
+    file(
+        dir.path(),
+        "t.local.toml",
+        &format!(
+            "meta.when = \"p\"\nt_rev = \"{REV}\"\nstrict = true\n[t_built.{}]\nrev = \"{REV}\"\nurl = \
+             \"file:///opt/engine\"\nsha256 = \"{SHA}\"\n",
+            crate::target::TARGET
+        ),
+    );
+    let user = dir.path().join("absent.toml");
+    let (cli, _) = Cli::take_with(Vec::new(), Vec::new()).expect("no arguments");
+    let files = crate::run_files::RunFiles::read(&T, &cli, &user, Some(&repo)).expect("read");
+    let asked = std::fs::read_to_string(&count).expect("the predicate ran");
+    assert_eq!(asked.lines().count(), 1, "{asked:?}");
+    let header = files.pin.header.expect("the header");
+    assert_eq!(header.pin, Some(Reference::Rev(REV.into())));
+    assert!(header.untracked);
+    let table = files.pin.built.expect("the table");
+    assert!(table.present);
+    assert_eq!(table.row.expect("the row").url, "file:///opt/engine");
+    let strict = files.settings.iter().find(|s| s.key() == "strict");
+    assert_eq!(strict.map(|s| s.text()), Some("true"));
+}
+
 /// The same tool declaring no setting.
 const NO_SETTINGS: Tool = Tool {
     settings: &[],

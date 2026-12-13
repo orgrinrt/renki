@@ -130,6 +130,7 @@ mod registry;
 mod remote;
 mod resolution;
 mod retry;
+mod run_files;
 mod selfupdate;
 mod start;
 mod target;
@@ -432,11 +433,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
 
     // `locate` hard-errors, blocking the run, when a marker-anchored repo has
     // more than one config. `None` means none, `Some` exactly one.
-    let located = discover::locate(tool, &root)?;
-    let workdir = located
-        .as_ref()
-        .map(|l| l.workdir.clone())
-        .unwrap_or_else(|| tool.workdir_default(&root));
+    let found = discover::locate_config(tool, &root)?;
 
     // A repo state that would silently route the user somewhere else is refused
     // rather than tolerated. A retired cargo alias shadowing the launcher is the
@@ -458,7 +455,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // pinned revision. The launcher cannot fail for any of those reasons.
     //
     // Best-effort by contract: it must not stop the command the user ran.
-    if located.is_some()
+    if found.is_some()
         && let Some(prepare) = tool.hooks.prepare_repo
     {
         prepare(&root);
@@ -467,13 +464,14 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     let cache_root = cache::cache_root(tool)?;
     let state_root = cache::state_root(tool)?;
 
-    // The settings, resolved once: the flag, the variable, the repository's
-    // file, the person's file, the default. The engine gets the result as its
-    // environment and never has two answers to choose from.
+    // The two files, read once: the settings from the flag, the variable, the
+    // repository's file, the person's file and the default, and the pin, its
+    // built table and the working directory from the repository's.
     let user_file = config::user_file(tool)?;
-    let repo_file = located.as_ref().map(|l| l.config_path.clone());
-    let settings = config::resolve_files(tool, &cli, &user_file, repo_file.as_deref())?;
-    let envs = config::engine_env(tool, &user_file, &settings);
+    let repo_file = found.as_ref().map(|(config_path, _)| config_path.clone());
+    let files = run_files::RunFiles::read(tool, &cli, &user_file, repo_file.as_deref())?;
+    let envs = config::engine_env(tool, &user_file, &files.settings);
+    let (located, workdir) = files.pin.located(tool, &root, found);
 
     // The scratch path: build the engine from a checkout on disk and run this
     // repo against it. No pin is resolved, nothing is recorded in the registry
@@ -495,7 +493,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ());
     }
 
-    let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir)?;
+    let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir, &files.pin)?;
     let built = resolved_and_built(
         tool,
         &at,

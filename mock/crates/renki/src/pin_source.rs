@@ -11,6 +11,7 @@ use std::path::Path;
 use crate::built_table::Table;
 use crate::discover;
 use crate::resolution::PinAt;
+use crate::run_files::PinFiles;
 use crate::tool::Tool;
 
 /// Where a resolved pin came from, so the registry can tell a repo that has
@@ -23,12 +24,14 @@ pub(crate) enum PinSource {
 }
 
 /// The pin: the config's own key, then whatever legacy fallback the tool
-/// honours, which keeps a repo mid-migration running until it adopts one.
+/// honours, which keeps a repo mid-migration running until it adopts one. The
+/// repository's file is read already, as `files`, so a run reads it once.
 pub(crate) fn resolve_pin(
     tool: &Tool,
     located: Option<&discover::Located>,
     root: &Path,
     workdir: &Path,
+    files: &PinFiles,
 ) -> Result<(PinAt, PinSource), String> {
     let where_to = located
         .map(|l| l.config_path.clone())
@@ -39,14 +42,14 @@ pub(crate) fn resolve_pin(
     // The repository's file is read with its layers, so a layer overrides a pin
     // as it overrides a setting. A file that cannot be read is told below, with
     // the repair its refusal wants.
-    let read = located.map(|l| crate::manifest::read_header(tool, &l.config_path));
-    if let Some(Ok(header)) = &read
+    let read = located.map(|_| &files.header);
+    if let Some(Ok(header)) = read
         && let Some(pin) = header.to_pin(tool)
     {
         let untracked = header.untracked_file.clone();
         // Checked whole before anything is read or built.
         let built = match located {
-            Some(l) => Table::read(tool, &l.config_path)?,
+            Some(_) => files.built.clone()?,
             None => Table::none(tool),
         };
         return Ok((
@@ -88,7 +91,7 @@ pub(crate) fn resolve_pin(
     // A file the layers refuse is not a file with no pin either: say what the
     // read refused.
     if let Some(Err(why)) = read {
-        return Err(why);
+        return Err(why.clone());
     }
     // A key that was aimed at this tool and missed. Telling somebody to add a
     // pin to a file that, to them, already carries one sends them looking in

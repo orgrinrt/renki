@@ -216,12 +216,13 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         ));
     }
     let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
-    let located = discover::locate(tool, &root)?;
-    let workdir = located
-        .as_ref()
-        .map(|l| l.workdir.clone())
-        .unwrap_or_else(|| tool.workdir_default(&root));
-    let (at, _) = crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir)?;
+    let found = discover::locate_config(tool, &root)?;
+    let files = match &found {
+        Some((config_path, _)) => crate::run_files::PinFiles::read(tool, config_path),
+        None => crate::run_files::PinFiles::none(tool),
+    };
+    let (located, workdir) = files.located(tool, &root, found);
+    let (at, _) = crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir, &files)?;
     let cache_root = cache::cache_root(tool)?;
     let state_root = cache::state_root(tool)?;
     let text = match verb {

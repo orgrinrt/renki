@@ -173,7 +173,14 @@ fn an_engine_flag_with_no_path_is_refused_rather_than_running_the_pinned_engine(
 #[test]
 fn the_missing_pin_message_names_the_tools_own_key() {
     let d = tempfile::tempdir().unwrap();
-    let err = resolve_pin(&T, None, d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        None,
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::none(&T),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(err.contains("t.toml"), "{err}");
 }
@@ -183,7 +190,14 @@ fn the_missing_pin_message_names_the_tools_own_key() {
 #[test]
 fn the_missing_pin_message_shows_a_range() {
     let d = tempfile::tempdir().unwrap();
-    let err = resolve_pin(&T, None, d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        None,
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::none(&T),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version = \"^0.1\""), "{err}");
     assert!(!err.contains("\"0.1.0\""), "{err}");
 }
@@ -201,7 +215,14 @@ fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(
         err.contains("not readable as TOML"),
         "the parse failure was reported as something else: {err}"
@@ -235,12 +256,26 @@ fn the_table_of_built_files_beside_the_pin_is_read_with_it() {
         crate::target::TARGET
     );
     let located = pinned_with(d.path(), &table);
-    let (at, _) = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap();
+    let (at, _) = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap();
     assert!(at.built.present);
     assert_eq!(at.built.row.unwrap().sha256.to_string(), BUILT_SHA);
     // the control: a file with no table has none
     let located = pinned_with(d.path(), "");
-    let (at, _) = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap();
+    let (at, _) = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap();
     assert!(!at.built.present);
 }
 
@@ -254,7 +289,14 @@ fn a_malformed_table_of_built_files_refuses_the_pin_read_by_its_line() {
         crate::target::TARGET
     );
     let located = pinned_with(d.path(), &table);
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert_eq!(
         err,
         format!(
@@ -277,7 +319,14 @@ fn a_config_that_is_toml_and_names_no_pin_still_says_to_add_one() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(
         !err.contains("not readable as TOML"),
@@ -298,7 +347,14 @@ fn the_missing_pin_message_names_a_key_that_nearly_was_one() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_ref"), "the near miss is not named: {err}");
     assert!(
         err.contains("t_version"),
@@ -317,7 +373,14 @@ fn a_config_carrying_nothing_pin_shaped_gets_no_near_miss_line() {
         workdir:     d.path().to_path_buf(),
         config_path: config.clone(),
     };
-    let err = resolve_pin(&T, Some(&located), d.path(), d.path()).unwrap_err();
+    let err = resolve_pin(
+        &T,
+        Some(&located),
+        d.path(),
+        d.path(),
+        &crate::run_files::PinFiles::read(&T, &located.config_path),
+    )
+    .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(
         !err.contains("not one of the keys read"),
