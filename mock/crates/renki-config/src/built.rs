@@ -75,29 +75,7 @@ impl<'a> Built<'a> {
         layer: Part<'_>,
         untracked: Maybe<Literal<'_, St>>,
     ) -> bool {
-        if !self.url.is_local() {
-            return true;
-        }
-        let Part::Layer(name) = layer else {
-            return false;
-        };
-        let word = name.word();
-        if word == "defaults" {
-            return false;
-        }
-        match untracked {
-            Maybe::Is(Literal::List(list)) => {
-                let mut items = St::items(list);
-                while let Maybe::Is(item) = items.step() {
-                    if matches!(item, Literal::Str(w) if w == word) {
-                        return true;
-                    }
-                }
-                false
-            },
-            Maybe::Is(_) => false,
-            Maybe::Isnt => Meta::<'_, St>::UNTRACKED.contains(&word),
-        }
+        !self.url.is_local() || Meta::<'_, St>::names_untracked(layer, untracked)
     }
 }
 
@@ -105,6 +83,8 @@ impl<'a> Built<'a> {
 /// and the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadBuilt<'a> {
+    /// The `<prefix>_built` key holds something that is no table of rows.
+    Table(Got<'a>),
     /// The target holds something that is no table.
     // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Shape(&'a str, Got<'a>),
@@ -139,6 +119,12 @@ impl<'a> BadBuilt<'a> {
 impl fmt::Display for BadBuilt<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            BadBuilt::Table(got) => {
+                write!(
+                    f,
+                    "holds {got}, where the built files are a table keyed by target"
+                )
+            },
             BadBuilt::Shape(t, got) => {
                 write!(f, "{t} holds {got}, where a row of a built file is a table")
             },
@@ -186,12 +172,24 @@ impl<'d, St: Store> BuiltTable<'d, St> {
         }
     }
 
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a count of its segments. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+    /// The key of the target `key` sits under: the table's key and the one
+    /// segment after it, whole, a quoted segment with its dots and quotes.
+    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and the length of its head. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn target_key(&self, key: &'d str) -> Maybe<&'d str> {
-        let segments = self.key.split('.').count() + 1;
-        match dotted::under(key, self.key) {
-            Maybe::Is(rest) if !rest.is_empty() => Maybe::Is(dotted::first(key, segments)),
-            _ => Maybe::Isnt,
+        let Maybe::Is(rest) = dotted::below(key, self.key) else {
+            return Maybe::Isnt;
+        };
+        let (segment, _) = dotted::split(rest);
+        let head = key.len() - rest.len() + segment.len();
+        Maybe::Is(key.split_at(head).0)
+    }
+
+    /// What the document holds at `key`, as a refusal names it.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+    fn held(&self, key: &str) -> Got<'d> {
+        match St::get(&self.doc, key) {
+            Maybe::Is(lit) => lit.got(),
+            Maybe::Isnt => Got::List,
         }
     }
 
@@ -213,7 +211,13 @@ impl<'d, St: Store> BuiltTable<'d, St> {
 
     // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn row(&self, target_key: &'d str) -> Outcome<(Target<'d>, Built<'d>), BadBuilt<'d>> {
-        let name = dotted::under(target_key, self.key).unwrap_or(target_key);
+        let segment = dotted::under(target_key, self.key).unwrap_or(target_key);
+        // A name that holds an escape is decoded into bytes that are not the
+        // document's, and no target borrows them: it is refused as spelled.
+        let name = match dotted::name(segment, &mut []) {
+            Outcome::Ok(dotted::Name::Borrowed(name)) => name,
+            _ => segment,
+        };
         let target = match Target::parse(name) {
             Outcome::Ok(t) => t,
             Outcome::Err(bad) => return Outcome::Err(BadBuilt::Field(name, "", bad)),
@@ -221,11 +225,7 @@ impl<'d, St: Store> BuiltTable<'d, St> {
         if let Maybe::Is(shape) = St::shape(&self.doc, target_key)
             && shape != Shape::Table
         {
-            let got = match St::get(&self.doc, target_key) {
-                Maybe::Is(lit) => lit.got(),
-                Maybe::Isnt => Got::List,
-            };
-            return Outcome::Err(BadBuilt::Shape(name, got));
+            return Outcome::Err(BadBuilt::Shape(name, self.held(target_key)));
         }
         let (mut rev, mut url, mut sha256) = (Maybe::Isnt, Maybe::Isnt, Maybe::Isnt);
         let mut keys = St::keys(&self.doc);
@@ -301,6 +301,15 @@ impl<'d, St: Store> Walk for BuiltTable<'d, St> {
     fn step(&mut self) -> Maybe<Self::Item> {
         if self.ended {
             return Maybe::Isnt;
+        }
+        // The first step looks at the table's own key, so a key that holds no
+        // table is refused and never passed over.
+        if self.next == 0
+            && let Maybe::Is(shape) = St::shape(&self.doc, self.key)
+            && shape != Shape::Table
+        {
+            self.ended = true;
+            return Maybe::Is(Outcome::Err(BadBuilt::Table(self.held(self.key))));
         }
         let mut keys = St::keys(&self.doc);
         let mut at = 0;

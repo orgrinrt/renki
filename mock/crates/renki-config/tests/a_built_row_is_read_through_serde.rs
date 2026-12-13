@@ -9,7 +9,21 @@
 //! The text comes from serde's own value deserializers, so no format crate is
 //! a dependency.
 
-use renki_config::{Address, Built, Commit, Requirement, Sha256, Target, Version};
+mod common;
+
+use common::{Toy, doc};
+use notko::{Maybe, Outcome};
+use renki_config::{
+    Address,
+    Built,
+    BuiltTable,
+    Commit,
+    Requirement,
+    Sha256,
+    Target,
+    Version,
+    Walk,
+};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::{Error, MapDeserializer};
@@ -100,4 +114,46 @@ fn a_built_row_is_read_through_serde_and_each_malformed_one_is_refused() {
         row(&[("rev", REV), ("url", "file:///tmp/engine"), ("sha256", SHA), ("sig", "x")]).is_err()
     );
     assert!(row(&[("rev", "abc"), ("url", "file:///tmp/engine"), ("sha256", SHA)]).is_err());
+}
+
+/// The target of each row the walk of `tool_built` gives, or the line it
+/// refuses with.
+fn walked_targets(text: &str) -> Vec<String> {
+    let mut table = BuiltTable::<Toy>::new(doc(text), "tool_built");
+    let mut out = Vec::new();
+    while let Maybe::Is(step) = table.step() {
+        out.push(match step {
+            Outcome::Ok((target, _)) => target.to_string(),
+            Outcome::Err(bad) => bad.to_string(),
+        });
+    }
+    out
+}
+
+// Fails when the walk and the `serde` reader take a target's name by different
+// rules: a name with dots taken by one and not the other, or a key that is no
+// target refused by one and taken by the other.
+#[test]
+fn the_walk_and_the_serde_reader_meet_one_target_name_and_refuse_alike() {
+    let name = "thumbv8m.main-none-eabi";
+    let text = format!(
+        "tool_built.\"{name}\".rev = \"{REV}\"\ntool_built.\"{name}\".url = \"https://example.com/a\"\n\
+         tool_built.\"{name}\".sha256 = \"{SHA}\"\n"
+    );
+    assert_eq!(walked_targets(&text), vec![name.to_owned()]);
+    assert_eq!(Target::deserialize(Borrowed(name)).unwrap().as_str(), name);
+    // a key that is no target is refused by both, by the walk with the line of
+    // `Target`
+    let bad = "X 86";
+    let text = format!(
+        "tool_built.\"{bad}\".rev = \"{REV}\"\ntool_built.\"{bad}\".url = \"https://example.com/a\"\n\
+         tool_built.\"{bad}\".sha256 = \"{SHA}\"\n"
+    );
+    let line = format!("{bad}: \"{bad}\" is no target triple");
+    assert!(
+        walked_targets(&text)[0].starts_with(&line),
+        "{:?}",
+        walked_targets(&text)
+    );
+    assert!(Target::deserialize(Borrowed(bad)).is_err());
 }

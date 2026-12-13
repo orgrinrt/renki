@@ -21,7 +21,7 @@ const USER_INFORMATION: &str = "it holds user information, which would be sent a
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const FRAGMENT: &str = "it holds a fragment, which is never sent";
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-const FILE_HOST: &str = "a file: address names no host";
+const FILE_HOST: &str = "a file: address names a host";
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const FILE_PERCENT: &str = "a file: path holds a %, which is not decoded";
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
@@ -33,7 +33,7 @@ const CONTROL: &str = "it holds a space or a control character";
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const NO_HOST: &str = "an https address names no host";
 // lint:allow(no-bare-static-str) reason: a static sentence of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-const NOT_ABSOLUTE: &str = "a file: path is not absolute";
+const NOT_ABSOLUTE: &str = "a file: address is not file:/// and an absolute path";
 
 /// One of two shapes and nothing else. An https address is the lowercase
 /// scheme `https://`, a host of letters, digits, `-` and `.`, or an IPv6

@@ -188,7 +188,7 @@ fn every_reason_an_address_is_refused_has_its_line() {
             "https://host/x#frag",
             "file:///a#b",
         ]),
-        ("a file: address names no host", &["file://host/x"]),
+        ("a file: address names a host", &["file://host/x"]),
         ("a file: path holds a %, which is not decoded", &[
             "file:///a%20b",
         ]),
@@ -217,8 +217,9 @@ fn every_reason_an_address_is_refused_has_its_line() {
             "https://:443/",
             "https://[]/",
         ]),
-        ("a file: path is not absolute", &[
+        ("a file: address is not file:/// and an absolute path", &[
             "file:x",
+            "file:/x",
             "file:relative/path",
         ]),
     ];
