@@ -193,3 +193,33 @@ fn a_layer_of_a_word_the_base_does_not_name_is_not_untracked() {
     assert_eq!(header.url.as_deref(), Some("https://example.com/mine"));
     assert!(header.untracked, "the url came from the local layer");
 }
+
+/// The same tool declaring no setting.
+const NO_SETTINGS: Tool = Tool {
+    settings: &[],
+    ..T
+};
+
+// Fails when a tool with no settings resolves any, refuses a key of either file because no setting
+// names it, or takes `--cfg` off its arguments, which the engine reads then.
+#[test]
+fn a_tool_with_no_settings_resolves_none_and_refuses_no_key() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    git_init(dir.path());
+    let repo = file(
+        dir.path(),
+        "t.toml",
+        "t_version = \"1.0\"\nunknown_key = 1\n",
+    );
+    let user = file(dir.path(), "user.toml", "anything = true\n");
+    let args: Vec<OsString> = ["--cfg", "a=b", "run"].iter().map(OsString::from).collect();
+    let (cli, rest) = Cli::take(&NO_SETTINGS, args.clone()).expect("no flag is taken");
+    assert_eq!(rest, args);
+    assert_eq!(
+        resolve_files(&NO_SETTINGS, &cli, &user, Some(&repo)),
+        Ok(Vec::new())
+    );
+    // the control: a tool that declares settings refuses the same files
+    let (cli, _) = Cli::take_with(Vec::new(), Vec::new()).expect("no arguments");
+    assert!(resolve_files(&T, &cli, &user, Some(&repo)).is_err());
+}

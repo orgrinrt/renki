@@ -292,6 +292,11 @@ fn resolve_stacks<'a>(
     repo: &'a [Maybe<Layer<'a, Toml>>],
     user: &'a [Maybe<Layer<'a, Toml>>],
 ) -> Result<Vec<ResolvedSetting>, String> {
+    // A tool with no settings resolves none and refuses no key: every key of
+    // its files is the engine's to read.
+    if tool.settings.is_empty() {
+        return Ok(Vec::new());
+    }
     // The person's file holds settings and nothing else: a pin key there is an
     // unknown key.
     if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user).step() {
