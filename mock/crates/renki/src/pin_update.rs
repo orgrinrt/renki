@@ -16,6 +16,7 @@ use crate::lock::Locked;
 use crate::pin;
 use crate::remote::Unanswered;
 use crate::resolution::{Build, PinAt, Run, asked, wrote};
+use crate::say::Say;
 use crate::tool::Tool;
 
 /// The label a lock names its engine by: its tag where it has one, else its commit.
@@ -41,6 +42,7 @@ pub(crate) fn updated(
     root: &Path,
     sources: &impl SshSources,
     deadline: Duration,
+    say: &impl Say,
     mut build: impl Build,
 ) -> Result<String, String> {
     let (pin, short) = (&at.pin, tool.short);
@@ -83,6 +85,7 @@ pub(crate) fn updated(
         root,
         toolchain: &toolchain,
         built: &at.built,
+        say,
     };
     let new_label = resolved.label().to_string();
     let built = run.have(resolved, &mut build).map_err(|e| {

@@ -14,11 +14,12 @@ use crate::cache::{self, BuildLock, builds_dir};
 use crate::pin::{Pin, Resolved};
 use crate::pin_source::PinSource;
 use crate::resolution::{Build, Built, message_forgetting_a_refusal};
+use crate::say::Say;
 use crate::start::{self, EngineFrom, Told};
 use crate::target::TARGET;
 use crate::tool::Tool;
 
-/// How many times a build evicted out from under us is re-materialised before
+/// How many times a build evicted from under the run is re-materialised before
 /// the run gives up.
 ///
 /// Each attempt is a full `cargo install` when it fires at all, so this is not
@@ -28,11 +29,9 @@ pub(crate) const EVICTION_RETRIES: usize = 3;
 
 /// What a build that keeps vanishing says on the way out.
 ///
-/// Extracted so it can be asserted on. Reaching the branch itself needs a build
-/// that disappears three times in a row, which nothing here can arrange, and the
-/// message went out doubly prefixed for exactly as long as that was true:
-/// `run_without_sanitizing` already puts the tool's name in front of every
-/// error, and this one carried a second copy of its own.
+/// A function of its own so a test reads it: reaching the branch needs a build
+/// that disappears three times in a row. `run_without_sanitizing` puts the
+/// tool's name in front of every error, so the message carries none.
 pub(crate) fn eviction_exhausted(bin: &Path) -> String {
     format!(
         "the engine was rebuilt {EVICTION_RETRIES} times and was gone again each \
@@ -44,8 +43,7 @@ pub(crate) fn eviction_exhausted(bin: &Path) -> String {
 
 /// What a run hands over with: where it runs, what it runs, and what the
 /// engine is given.
-#[derive(Clone, Copy)]
-pub(crate) struct Handover<'a> {
+pub(crate) struct Handover<'a, S> {
     pub(crate) tool:       &'a Tool,
     pub(crate) cache_root: &'a Path,
     pub(crate) state_root: &'a Path,
@@ -55,6 +53,7 @@ pub(crate) struct Handover<'a> {
     pub(crate) source:     PinSource,
     pub(crate) args:       &'a [OsString],
     pub(crate) envs:       &'a [(String, OsString)],
+    pub(crate) say:        &'a S,
 }
 
 /// Record the run, make the engine again where a collection pass took it, and
@@ -63,7 +62,7 @@ pub(crate) struct Handover<'a> {
 /// A built file the `exec` of which fails with an error of the file's own, as
 /// `start::is_the_files` says, is removed, the commit built from source, and
 /// that build run. Every other error is refused and the file stays.
-pub(crate) fn run(h: &Handover<'_>, built: Built) -> Result<(), String> {
+pub(crate) fn run(h: &Handover<'_, impl Say>, built: Built) -> Result<(), String> {
     run_with(
         h,
         built,
@@ -76,7 +75,7 @@ pub(crate) fn run(h: &Handover<'_>, built: Built) -> Result<(), String> {
 /// nothing. `exec` is given the engine, what the tool adds to its arguments and
 /// what the engine is told, and answers the error of its failure.
 pub(crate) fn run_with(
-    h: &Handover<'_>,
+    h: &Handover<'_, impl Say>,
     built: Built,
     mut exec: impl FnMut(&Path, &[String], &Told) -> std::io::Error,
     mut build: impl Build,
@@ -103,8 +102,8 @@ pub(crate) fn run_with(
     record(h, &resolved, &toolchain, &key);
 
     // A concurrent launcher's collection pass protects only its own resolved
-    // key, so it could have evicted this build between our build and this exec.
-    // Re-materialise if so, a bounded number of times: a build that keeps
+    // key, so it could have evicted this build between the run's build and its
+    // exec. The build is made again if so, a bounded number of times: a build that keeps
     // vanishing is a fault rather than a race. A built file is not fetched
     // again, its commit is built from source, and the registry is told of that
     // build in place of the file's.
@@ -140,11 +139,11 @@ pub(crate) fn run_with(
     }
     let commit = resolved.commit.as_str();
     remove(h, &key);
-    eprintln!(
+    h.say.say(&format!(
         "{}: the built engine for {TARGET} at {commit} could not be run here ({err}); removed, \
          and building {commit} from source",
         tool.short
-    );
+    ));
     let (key, bin, toolchain) = from_source(h, &resolved, &mut build)?;
     record(h, &resolved, &toolchain, &key);
     let err = exec(&bin, &extra, &Told::of(EngineFrom::Source, &resolved));
@@ -152,7 +151,7 @@ pub(crate) fn run_with(
 }
 
 /// Tell the registry which build this run resolved to.
-fn record(h: &Handover<'_>, resolved: &Resolved, toolchain: &str, key: &str) {
+fn record(h: &Handover<'_, impl Say>, resolved: &Resolved, toolchain: &str, key: &str) {
     crate::registry::record_and_collect(
         h.tool,
         h.cache_root,
@@ -164,13 +163,14 @@ fn record(h: &Handover<'_>, resolved: &Resolved, toolchain: &str, key: &str) {
         resolved,
         toolchain,
         key,
+        h.say,
     );
 }
 
 /// The commit of `resolved` built from source, and the key and engine of it with
 /// the toolchain the key was made from.
 fn from_source(
-    h: &Handover<'_>,
+    h: &Handover<'_, impl Say>,
     resolved: &Resolved,
     build: &mut impl Build,
 ) -> Result<(String, PathBuf, String), String> {
@@ -183,7 +183,7 @@ fn from_source(
 
 /// Remove the directory of the built file kept as `key`, under its lock.
 /// Best-effort: a lock that cannot be taken leaves the file for a later run.
-fn remove(h: &Handover<'_>, key: &str) {
+fn remove(h: &Handover<'_, impl Say>, key: &str) {
     let at = std::path::absolute(h.cache_root).unwrap_or_else(|_| h.cache_root.into());
     let builds = builds_dir(&at);
     if let Ok(_held) = BuildLock::take(&builds, key, h.tool.short) {

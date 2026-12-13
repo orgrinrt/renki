@@ -133,6 +133,7 @@ mod remote;
 mod resolution;
 mod retry;
 mod run_files;
+mod say;
 mod selfupdate;
 mod start;
 mod target;
@@ -157,6 +158,7 @@ pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 use crate::resolution::resolved_and_built;
+use crate::say::Say as _;
 pub use crate::target::TARGET;
 pub use crate::tool::{
     Anchor,
@@ -440,18 +442,14 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // A repo state that would silently route the user somewhere else is refused
     // rather than tolerated. A retired cargo alias shadowing the launcher is the
     // case this exists for: the two spellings must be the same tool.
-    // Every run that found a root, config or none. A repo with no config is a
-    // repo that has not adopted the launcher, which is where a stale route left
-    // over from whatever it used before is most likely to still be in place, so
-    // gating this on a config found would skip the case it exists for.
+    // Every run that found a root, config or none: a repo with no config is where
+    // a stale route from whatever it used before is most likely still in place.
     if let Some(verify) = tool.hooks.verify_repo_state {
         verify(&root)?;
     }
 
     // Whatever the tool keeps planted in a repo goes in BEFORE the engine is
-    // built.
-    //
-    // Leaving it to the engine leaves a window nothing covers: every way the
+    // built. Leaving it to the engine leaves a window nothing covers: every way the
     // engine can fail to run also leaves the repo unprepared, silently. Its
     // build can fail on a bad pin, on no network, or on a compile error in the
     // pinned revision. The launcher cannot fail for any of those reasons.
@@ -463,8 +461,8 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         prepare(&root);
     }
 
-    let cache_root = cache::cache_root(tool)?;
-    let state_root = cache::state_root(tool)?;
+    let (cache_root, state_root) = (cache::cache_root(tool)?, cache::state_root(tool)?);
+    let err = say::stderr();
 
     // The two files, read once: the settings from the flag, the variable, the
     // repository's file, the person's file and the default, and the pin, its
@@ -481,11 +479,11 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     // and the question is what it does right now.
     if let Some(raw) = engine_override {
         let source = engine::locate(tool, &raw)?;
-        eprintln!(
+        err.say(&format!(
             "{}: ENGINE OVERRIDE: running the engine at {} instead of this repo's pinned engine",
             tool.short,
             source.display()
-        );
+        ));
         let bin = engine::build(tool, &cache_root, &source, &root)?;
         let extra = tool
             .hooks
@@ -503,6 +501,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         &root,
         &ask::ThisProcess,
         ask::ASK_DEADLINE,
+        &err,
         cache::ensure_built,
     )?;
     // Told of a newer engine at most once a day, after this one is had and before it runs.
@@ -515,7 +514,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         now_secs(),
         ask::ASK_DEADLINE,
     ) {
-        eprintln!("{line}");
+        err.say(&line);
     }
     handover::run(
         &handover::Handover {
@@ -528,6 +527,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
             source,
             args,
             envs: &envs,
+            say: &err,
         },
         built,
     )

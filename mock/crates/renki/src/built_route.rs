@@ -24,6 +24,7 @@ use crate::extension::{BuiltPlan, Refusal, place_built};
 use crate::pin::Resolved;
 use crate::resolution::{Build, Built, Run};
 use crate::retry::BuildError;
+use crate::say::Say;
 use crate::start::EngineFrom;
 use crate::target::TARGET;
 
@@ -125,7 +126,7 @@ pub(crate) fn refused_line(short: &str, url: &str, refusal: &Refusal, commit: &s
     }
 }
 
-impl Run<'_> {
+impl<S: Say> Run<'_, S> {
     /// The key a row's file is kept under, its directory and its engine.
     fn built_at(&self, row: &Row) -> (String, PathBuf, PathBuf) {
         let key = row.sha256.to_string();
@@ -166,11 +167,14 @@ impl Run<'_> {
             return self.have_from_source(resolved, build);
         }
         if let Some(line) = standing.why_not(short, &self.built.file, &commit) {
-            eprintln!("{line}");
+            self.say.say(&line);
         } else if let Standing::Taken(row) = standing {
             match self.placed(row, &commit) {
                 Ok((key, bin)) => return Ok(built(resolved, key, bin)),
-                Err(refusal) => eprintln!("{}", refused_line(short, &row.url, &refusal, &commit)),
+                Err(refusal) => {
+                    self.say
+                        .say(&refused_line(short, &row.url, &refusal, &commit));
+                },
             }
         }
         self.have_from_source(resolved, build)
@@ -202,10 +206,10 @@ impl Run<'_> {
                     bin.display()
                 )));
             }
-            eprintln!(
+            self.say.say(&format!(
                 "{}: running the built engine for {TARGET} at {commit}, checked against its sha256",
                 tool.short
-            );
+            ));
         }
         Ok((key, bin))
     }

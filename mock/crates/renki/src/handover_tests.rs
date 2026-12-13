@@ -35,6 +35,8 @@ struct Fixture {
     built:      Cell<usize>,
     /// The key the registry held for the repository at each start.
     registered: RefCell<Vec<Option<String>>>,
+    /// Every line the run said, as it was written.
+    said:       RefCell<Vec<u8>>,
 }
 
 impl Fixture {
@@ -55,7 +57,13 @@ impl Fixture {
             calls: RefCell::new(Vec::new()),
             built: Cell::new(0),
             registered: RefCell::new(Vec::new()),
+            said: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Every line the run said, as it was written.
+    fn said(&self) -> String {
+        String::from_utf8(self.said.borrow().clone()).unwrap()
     }
 
     /// The registry as the run has left it so far.
@@ -101,6 +109,7 @@ impl Fixture {
             source:     PinSource::Config,
             args:       &[],
             envs:       &self.envs,
+            say:        &self.said,
         };
         let calls = &self.calls;
         run_with(
@@ -111,7 +120,9 @@ impl Fixture {
                 let held = self.registry().consumers.first().map(|c| c.key.clone());
                 self.registered.borrow_mut().push(held);
                 let nth = calls.borrow().len() - 1;
-                std::io::Error::from_raw_os_error(errnos[nth])
+                // A start past those listed fails with an error that is not the file's, so a
+                // run that starts again answers by the assertions of the test and not by a panic.
+                std::io::Error::from_raw_os_error(errnos.get(nth).copied().unwrap_or(13))
             },
             |_, cache_root: &Path, key: &str, _, _| {
                 self.built.set(self.built.get() + 1);
@@ -144,6 +155,22 @@ fn a_built_file_that_is_no_format_this_machine_runs_is_removed_and_the_commit_ru
     assert_ne!(calls[1].0, calls[0].0, "the same engine was run again");
     assert_eq!(calls[0].1.commit.as_deref(), Some(COMMIT));
     assert_eq!(calls[1].1.commit.as_deref(), Some(COMMIT));
+}
+
+// Fails if the line of a removed file is not said, is said after the registry's line of the source
+// build that replaced it, or words the error other than the one the start returned.
+#[test]
+fn a_file_removed_for_a_failed_start_says_so_before_it_builds_from_source() {
+    let f = Fixture::new();
+    f.run(EngineFrom::Built, &[8, 13]).unwrap_err();
+    let err = std::io::Error::from_raw_os_error(8);
+    assert_eq!(
+        f.said(),
+        format!(
+            "widget: the built engine for {TARGET} at {COMMIT} could not be run here ({err}); \
+             removed, and building {COMMIT} from source\nwidget: removed 1 superseded engine build(s)\n"
+        )
+    );
 }
 
 // Fails if the registry is not told of the source build before it is started, in place of the
@@ -196,7 +223,8 @@ fn the_registry_names_the_source_build_in_place_of_a_file_that_is_gone() {
 }
 
 // Fails if an error of the machine or the moment removes the file: each is refused as a failed
-// exec is, and the file stays, with nothing built.
+// exec is, and the file stays, with nothing built. The mutation that treats every error as the
+// file's fails the assertion on the file kept, on the builds and on the starts, never a panic.
 #[test]
 fn an_error_that_is_not_the_files_leaves_it_and_builds_nothing() {
     for errno in [7, 12, 26, 13, 1] {
@@ -253,6 +281,7 @@ fn run_started(f: &Fixture, body: &[u8]) -> Result<(), String> {
         source:     PinSource::Config,
         args:       &[],
         envs:       &[],
+        say:        &f.said,
     };
     run_with(
         &h,

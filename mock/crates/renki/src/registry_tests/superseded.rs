@@ -53,6 +53,7 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
         &resolved,
         "tc",
         key,
+        &crate::say::stderr(),
     );
 }
 

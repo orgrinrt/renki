@@ -84,7 +84,16 @@ impl Fixture {
     }
 
     fn show(&self, at: &PinAt) -> Result<String, String> {
-        shown(&T, at, &self.cache, &self.state, &self.root, ASK_DEADLINE)
+        let say = crate::say::stderr();
+        shown(
+            &T,
+            at,
+            &self.cache,
+            &self.state,
+            &self.root,
+            ASK_DEADLINE,
+            &say,
+        )
     }
 
     fn check(&self, at: &PinAt, now: u64) -> Result<String, String> {
@@ -96,6 +105,7 @@ impl Fixture {
             &self.root,
             now,
             ASK_DEADLINE,
+            &crate::say::stderr(),
         )
     }
 

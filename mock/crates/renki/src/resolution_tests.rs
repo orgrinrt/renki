@@ -114,8 +114,8 @@ impl Fixture {
         deadline: Duration,
         build: impl Build,
     ) -> Result<Built, String> {
-        let process = &ThisProcess;
-        resolved_and_built(tool, at, &self.cache, &self.root, process, deadline, build)
+        let (cache, root, say) = (&self.cache, &self.root, crate::say::stderr());
+        resolved_and_built(tool, at, cache, root, &ThisProcess, deadline, &say, build)
     }
 
     fn locked(&self) -> Option<Locked> {

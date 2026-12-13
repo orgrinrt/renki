@@ -74,11 +74,31 @@ impl Fixture {
     }
 
     fn run(&self, at: &PinAt, git: &GitStandingIn, build: impl Build) -> Result<Built, String> {
-        resolved_and_built(&T, at, &self.cache, &self.root, git, ASK_DEADLINE, build)
+        let say = crate::say::stderr();
+        resolved_and_built(
+            &T,
+            at,
+            &self.cache,
+            &self.root,
+            git,
+            ASK_DEADLINE,
+            &say,
+            build,
+        )
     }
 
     fn update(&self, at: &PinAt, git: &GitStandingIn, build: impl Build) -> Result<String, String> {
-        updated(&T, at, &self.cache, &self.root, git, ASK_DEADLINE, build)
+        let say = crate::say::stderr();
+        updated(
+            &T,
+            at,
+            &self.cache,
+            &self.root,
+            git,
+            ASK_DEADLINE,
+            &say,
+            build,
+        )
     }
 }
 

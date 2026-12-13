@@ -178,6 +178,7 @@ fn the_collectors_pass_sweeps_a_killed_reads_scratch() {
         &resolved,
         "",
         SOURCE_KEY,
+        &crate::say::stderr(),
     );
     assert!(!killed.exists());
 }

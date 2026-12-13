@@ -20,6 +20,7 @@ use crate::lock::Locked;
 use crate::pin::{self, Pin, Reference, Resolved};
 use crate::remote::{self, Answer, Unanswered};
 use crate::retry::BuildError;
+use crate::say::Say;
 use crate::start::EngineFrom;
 use crate::tool::Tool;
 
@@ -66,6 +67,7 @@ pub(crate) fn resolved_and_built(
     root: &Path,
     sources: &impl SshSources,
     deadline: Duration,
+    say: &impl Say,
     mut build: impl Build,
 ) -> Result<Built, String> {
     let toolchain = crate::cache::rustc_fingerprint(Some(root));
@@ -78,12 +80,13 @@ pub(crate) fn resolved_and_built(
         root,
         toolchain: &toolchain,
         built: &at.built,
+        say,
     };
     if let Some(file) = &at.untracked {
-        eprintln!(
+        say.say(&format!(
             "{short}: running the pin {form} {value} from {file}, which git does not track; {lock} \
              is left as it is"
-        );
+        ));
         let resolved = match asked(tool, pin, cache_root, sources, deadline) {
             Ok(answer) => pin::of_answer(tool, pin, &answer),
             Err(Unanswered::NotThere(line)) => return Err(line),
@@ -143,10 +146,14 @@ pub(crate) fn resolved_and_built(
         answer.version,
     );
     let written = locked.write(&at.lock, short);
-    eprintln!(
-        "{}",
-        wrote(short, &lock, &locked, held.as_ref(), &label, written)
-    );
+    say.say(&wrote(
+        short,
+        &lock,
+        &locked,
+        held.as_ref(),
+        &label,
+        written,
+    ));
     Ok(built)
 }
 
@@ -230,16 +237,17 @@ pub(crate) fn asked(
 }
 
 /// One run's resolution: what the build of each key reads.
-pub(crate) struct Run<'r> {
+pub(crate) struct Run<'r, S> {
     pub(crate) tool:       &'r Tool,
     pub(crate) pin:        &'r Pin,
     pub(crate) cache_root: &'r Path,
     pub(crate) root:       &'r Path,
     pub(crate) toolchain:  &'r str,
     pub(crate) built:      &'r Table,
+    pub(crate) say:        &'r S,
 }
 
-impl Run<'_> {
+impl<S: Say> Run<'_, S> {
     /// The cache's builds directory, the cache root made absolute.
     pub(crate) fn builds(&self) -> PathBuf {
         let at = std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into());
@@ -328,8 +336,9 @@ impl Run<'_> {
         let (tool, pin) = (self.tool, self.pin);
         if let Reference::Branch(b) = &pin.reference {
             let sha = pin::last_resolution(self.cache_root, &pin.url, b)?;
-            eprintln!("{why}");
-            eprintln!("using the last known revision for {b}: {sha}");
+            self.say.say(why);
+            self.say
+                .say(&format!("using the last known revision for {b}: {sha}"));
             let resolved = pin::of_answer(tool, pin, &Answer {
                 commit:  sha,
                 tag:     None,
@@ -347,14 +356,14 @@ impl Run<'_> {
         } else {
             EngineFrom::Source
         };
-        eprintln!(
+        self.say.say(&format!(
             "{}: {} could not be asked, so {} {} runs the engine kept from before it was \
              locked; a run with the network locks it",
             tool.short,
             pin.url,
             pin.reference.form(),
             pin.reference.value()
-        );
+        ));
         Some(Ok(Built {
             resolved,
             toolchain: self.toolchain.to_string(),
@@ -387,3 +396,7 @@ mod tests;
 #[cfg(test)]
 #[path = "answer_tests.rs"]
 mod answer_tests;
+
+#[cfg(test)]
+#[path = "resolution_lines_tests.rs"]
+mod lines_tests;

@@ -21,6 +21,7 @@ use crate::lock::Locked;
 use crate::pin::{self, Reference, Resolved};
 use crate::remote::Unanswered;
 use crate::resolution::{PinAt, Run, unasked};
+use crate::say::Say;
 use crate::tool::Tool;
 use crate::{cache, discover};
 
@@ -41,7 +42,12 @@ struct Stand {
 
 /// What the pin of `at` stands at: the lock where it holds the pin, else what the remote says,
 /// else what an earlier launcher kept or a branch last resolved to. Writes nothing.
-fn stand(tool: &Tool, at: &PinAt, run: &Run<'_>, deadline: Duration) -> Result<Stand, String> {
+fn stand(
+    tool: &Tool,
+    at: &PinAt,
+    run: &Run<'_, impl Say>,
+    deadline: Duration,
+) -> Result<Stand, String> {
     let (pin, short) = (&at.pin, tool.short);
     let lock = at.lock.display().to_string();
     let held = if at.untracked.is_none() {
@@ -108,7 +114,7 @@ fn stand(tool: &Tool, at: &PinAt, run: &Run<'_>, deadline: Duration) -> Result<S
 }
 
 /// The `key=value` lines of the query for `stand`, `record` the last ask of newer engines.
-fn lines(at: &PinAt, run: &Run<'_>, stand: &Stand, record: Option<&Record>) -> String {
+fn lines(at: &PinAt, run: &Run<'_, impl Say>, stand: &Stand, record: Option<&Record>) -> String {
     let pin = &at.pin;
     let follows = follow::follows(&pin.reference);
     let engine = run
@@ -154,6 +160,7 @@ pub(crate) fn shown(
     state_root: &Path,
     root: &Path,
     deadline: Duration,
+    say: &impl Say,
 ) -> Result<String, String> {
     let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
@@ -163,6 +170,7 @@ pub(crate) fn shown(
         root,
         toolchain: &toolchain,
         built: &at.built,
+        say,
     };
     let stand = stand(tool, at, &run, deadline)?;
     let record = follow::held(state_root, &at.lock, &at.pin, &stand.commit);
@@ -180,6 +188,7 @@ pub(crate) fn checked(
     root: &Path,
     now: u64,
     deadline: Duration,
+    say: &impl Say,
 ) -> Result<String, String> {
     let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
@@ -189,6 +198,7 @@ pub(crate) fn checked(
         root,
         toolchain: &toolchain,
         built: &at.built,
+        say,
     };
     let stand = stand(tool, at, &run, deadline)?;
     let standing = Standing {
@@ -201,7 +211,10 @@ pub(crate) fn checked(
             .ok_or_else(|| "the lock's directory is not there".to_string())
             .and_then(|path| follow::write(&path, r));
         if let Err(why) = written {
-            eprintln!("{}: the ask could not be recorded ({why})", tool.short);
+            say.say(&format!(
+                "{}: the ask could not be recorded ({why})",
+                tool.short
+            ));
         }
     }
     Ok(lines(at, &run, &stand, record.as_ref()))
@@ -227,6 +240,7 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     let (at, _) = crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir, &files)?;
     let cache_root = cache::cache_root(tool)?;
     let state_root = cache::state_root(tool)?;
+    let err = crate::say::stderr();
     let text = match verb {
         Some(Some("update")) => {
             let line = crate::pin_update::updated(
@@ -236,9 +250,10 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
                 &root,
                 &ThisProcess,
                 ASK_DEADLINE,
+                &err,
                 cache::ensure_built,
             )?;
-            eprintln!("{line}");
+            err.say(&line);
             return Ok(());
         },
         Some(Some("check")) => {
@@ -250,9 +265,20 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
                 &root,
                 crate::now_secs(),
                 ASK_DEADLINE,
+                &err,
             )?
         },
-        _ => shown(tool, &at, &cache_root, &state_root, &root, ASK_DEADLINE)?,
+        _ => {
+            shown(
+                tool,
+                &at,
+                &cache_root,
+                &state_root,
+                &root,
+                ASK_DEADLINE,
+                &err,
+            )?
+        },
     };
     std::io::stdout()
         .write_all(text.as_bytes())

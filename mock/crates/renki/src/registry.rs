@@ -37,6 +37,7 @@ use serde::Deserialize;
 use crate::PinSource;
 use crate::manifest::{Pin, Reference};
 use crate::pin::Resolved;
+use crate::say::Say;
 use crate::tool::Tool;
 
 /// GC runs at most this often; a `last_gc` within the window skips the pass.
@@ -442,6 +443,7 @@ pub(crate) fn record_and_collect(
     resolved: &Resolved,
     toolchain: &str,
     key: &str,
+    say: &impl Say,
 ) {
     let path = registry_path(state_root);
     // From the load to the save, one launcher at a time: two that interleave
@@ -476,19 +478,19 @@ pub(crate) fn record_and_collect(
     // moved three times in a day does not hold three engines until the daily pass.
     let superseded = reg.drop_unresolved(cache_root, key);
     if superseded > 0 {
-        eprintln!(
-            "{}: removed {} superseded engine build(s)",
-            tool.short, superseded
-        );
+        say.say(&format!(
+            "{}: removed {superseded} superseded engine build(s)",
+            tool.short
+        ));
     }
     if reg.gc_due(now) {
         let removed = reg.gc(cache_root, key, tool.cache_retention, now);
         if !removed.is_empty() {
-            eprintln!(
+            say.say(&format!(
                 "{}: cache gc removed {} unused engine build(s)",
                 tool.short,
                 removed.len()
-            );
+            ));
         }
         // The leftovers nothing else collects, on the same schedule: an `--engine`
         // checkout with its target, a branch's last resolution, and the scratch a
@@ -507,11 +509,11 @@ pub(crate) fn record_and_collect(
             std::time::SystemTime::now(),
         );
         if !gone.is_empty() {
-            eprintln!(
+            say.say(&format!(
                 "{}: cache gc removed {} unused tool(s)",
                 tool.short,
                 gone.len()
-            );
+            ));
         }
     }
     reg.save(&path);

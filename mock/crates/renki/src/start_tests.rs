@@ -137,6 +137,7 @@ fn told_of_the_engine_kept_from_before(
         &root,
         &ThisProcess,
         ASK_DEADLINE,
+        &crate::say::stderr(),
         |_: &Tool, _: &Path, _: &str, _: &Resolved, _: &Path| -> Result<PathBuf, BuildError> {
             panic!("a build was asked for")
         },

@@ -7,7 +7,7 @@
 //! the build handed in as a function so no test needs `cargo`, and a built file read from a
 //! `file:` path so no test needs `curl` or a network.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use renki_config::Sha256;
@@ -46,6 +46,7 @@ struct Fixture {
     cache:  PathBuf,
     root:   PathBuf,
     source: PathBuf,
+    said:   RefCell<Vec<u8>>,
 }
 
 impl Fixture {
@@ -63,6 +64,7 @@ impl Fixture {
             cache,
             root,
             source,
+            said: RefCell::new(Vec::new()),
         }
     }
 
@@ -104,8 +106,14 @@ impl Fixture {
             &self.root,
             &ThisProcess,
             ASK_DEADLINE,
+            &self.said,
             build,
         )
+    }
+
+    /// Every line the runs of this fixture said, as it was written.
+    fn said(&self) -> String {
+        String::from_utf8(self.said.borrow().clone()).unwrap()
     }
 
     fn builds(&self) -> PathBuf {
@@ -463,6 +471,7 @@ fn kept(f: &Fixture, at: &PinAt) -> Option<PathBuf> {
         root:       &f.root,
         toolchain:  &toolchain,
         built:      &at.built,
+        say:        &f.said,
     };
     run.kept_engine(&Resolved::without_network(&T, &at.pin, None).unwrap())
 }
@@ -485,3 +494,6 @@ fn the_kept_engine_is_the_built_files_where_the_row_is_taken_and_kept() {
     g.kept_source();
     assert_eq!(kept(&g, &at), Some(placed), "the built file comes first");
 }
+
+#[path = "built_route_lines_tests.rs"]
+mod lines;
