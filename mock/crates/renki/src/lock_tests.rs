@@ -19,11 +19,7 @@ fn a_text_that_is_no_toml_is_refused_as_the_document_with_the_stores_line() {
     let BadLock::Document(text) = &bad else {
         panic!("a text that is no TOML was refused as {bad:?}");
     };
-    assert!(text.starts_with("the lock is "), "{text}");
-    assert!(
-        text.contains("line 2"),
-        "the store's refusal names no line: {text}"
-    );
+    assert_eq!(text, "the lock is not a document, at line 2");
     assert_eq!(
         bad.to_string(),
         *text,

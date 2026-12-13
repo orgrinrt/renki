@@ -78,6 +78,42 @@ impl Fixture {
     fn lock(&self) -> String {
         self.lock.display().to_string()
     }
+
+    /// The refusal of the run of `at`, every build answering a path.
+    fn refused(&self, at: &PinAt) -> String {
+        let out = RefCell::new(Vec::new());
+        resolved_and_built(
+            &T,
+            at,
+            &self.cache,
+            &self.root,
+            &ThisProcess,
+            ASK_DEADLINE,
+            &out,
+            |_: &Tool, _: &Path, key: &str, _: &Resolved, _: &Path| {
+                Ok::<PathBuf, BuildError>(PathBuf::from(format!("built/{key}")))
+            },
+        )
+        .err()
+        .expect("the run was not refused")
+    }
+
+    /// An address nothing answers at.
+    fn gone(&self) -> String {
+        self.remote
+            .scratch("gone")
+            .join("remote.git")
+            .display()
+            .to_string()
+    }
+
+    /// The reason the remote of `at` could not be asked, as the ask words it.
+    fn why(&self, at: &PinAt) -> String {
+        match asked(&T, &at.pin, &self.cache, &ThisProcess, ASK_DEADLINE) {
+            Err(Unanswered::Unasked(why)) => why,
+            _ => panic!("the remote of {} was asked", at.pin.url),
+        }
+    }
 }
 
 // Fails if a first lock says another line than the design's, or says it more than once.
@@ -117,8 +153,8 @@ fn a_changed_pin_says_what_the_lock_held() {
     );
 }
 
-// Fails if a lock that cannot be written stops the run, or says nothing of it: the line opens and
-// closes as the design has it, with the reason of the write between.
+// Fails if a lock that cannot be written stops the run, or says nothing of it, or words the line
+// other than the design's, the reason of the write, which the same write gives, between.
 #[test]
 fn a_lock_that_cannot_be_written_says_so_and_the_run_goes_on() {
     let f = Fixture::new();
@@ -130,17 +166,22 @@ fn a_lock_that_cannot_be_written_says_so_and_the_run_goes_on() {
         .scratch("no-such")
         .join("missing")
         .join("widget.lock");
-    let said = f.said(&at);
-    let lock = at.lock.display();
-    assert!(
-        said.starts_with(&format!("widget: {lock} could not be written (")),
-        "{said}"
+    let why = Locked::new(
+        at.pin.reference.clone(),
+        &at.pin.url,
+        &commit,
+        Some("v1".into()),
+        None,
+    )
+    .write(&at.lock, "widget")
+    .unwrap_err();
+    assert_eq!(
+        f.said(&at),
+        format!(
+            "widget: {} could not be written ({why}); running v1 at {commit} without it\n",
+            at.lock.display()
+        )
     );
-    assert!(
-        said.ends_with(&format!("); running v1 at {commit} without it\n")),
-        "{said}"
-    );
-    assert_eq!(said.lines().count(), 1, "{said}");
 }
 
 // Fails if a pin from a layer git does not track says anything but the one line, or the line of a
@@ -197,28 +238,83 @@ fn a_pin_update_of_an_untracked_pin_refuses_by_the_designs_line() {
 }
 
 // Fails if `pin update` with a remote that cannot be asked writes a lock or words its refusal
-// other than the design's: the line opens and closes as the design has it.
+// other than the design's, the reason of the ask between.
 #[test]
 fn a_pin_update_that_cannot_ask_the_remote_leaves_the_lock_and_says_so() {
     let f = Fixture::new();
-    let gone = f
-        .remote
-        .scratch("gone")
-        .join("remote.git")
-        .display()
-        .to_string();
-    let (said, answer) = updated_of(&f, &f.at(Reference::Tag("v1".into()), &gone));
-    let line = answer.unwrap_err();
-    assert!(
-        line.starts_with(&format!("widget: {gone} could not be asked for tag v1 (")),
-        "{line}"
-    );
-    assert!(
-        line.ends_with(&format!("), so {} is left as it is", f.lock())),
-        "{line}"
+    let at = f.at(Reference::Tag("v1".into()), &f.gone());
+    let (said, answer) = updated_of(&f, &at);
+    assert_eq!(
+        answer.unwrap_err(),
+        format!(
+            "widget: {} could not be asked for tag v1 ({}), so {} is left as it is",
+            at.pin.url,
+            f.why(&at),
+            f.lock()
+        )
     );
     assert_eq!(said, "");
     assert!(!f.lock.exists(), "a lock was written");
+}
+
+// Fails if a pin whose remote cannot be asked, with no lock to run from, is refused by another
+// line than the design's, the reason of the ask between.
+#[test]
+fn a_run_that_cannot_ask_and_has_no_lock_says_there_is_none_to_run_from() {
+    let f = Fixture::new();
+    let at = f.at(Reference::Range("^1".into()), &f.gone());
+    assert_eq!(
+        f.refused(&at),
+        format!(
+            "widget: {} could not be asked for range ^1 ({}), and there is no lock to run from",
+            at.pin.url,
+            f.why(&at)
+        )
+    );
+}
+
+// Fails if a lock of another pin is run from or its pin is left out of the line, which names it
+// as the pin before it was changed.
+#[test]
+fn a_run_that_cannot_ask_names_the_pin_a_lock_of_another_pin_holds() {
+    let f = Fixture::new();
+    let at = f.at(Reference::Range("^1".into()), &f.gone());
+    Locked::new(
+        Reference::Range("^0".into()),
+        &at.pin.url,
+        &"a".repeat(40),
+        Some("0.1.0".into()),
+        Some("0.1.0".into()),
+    )
+    .write(&f.lock, "widget")
+    .unwrap();
+    assert_eq!(
+        f.refused(&at),
+        format!(
+            "widget: {} could not be asked for range ^1 ({}), and {} holds range ^0, the pin \
+             before it was changed",
+            at.pin.url,
+            f.why(&at),
+            f.lock()
+        )
+    );
+}
+
+// Fails if a lock that does not read is run from or written over, or its line words the lock's
+// refusal other than the design's.
+#[test]
+fn a_lock_that_does_not_read_is_refused_by_the_designs_line() {
+    let f = Fixture::new();
+    f.remote.commit("one");
+    f.remote.tag("v1");
+    std::fs::write(&f.lock, "form = \"head\"\n").unwrap();
+    assert_eq!(
+        f.refused(&f.at(Reference::Tag("v1".into()), &f.remote.url())),
+        format!(
+            "widget: {} does not read: the lock has no value; `widget pin update` writes it again",
+            f.lock()
+        )
+    );
 }
 
 // Fails if an engine kept from before a lock is run in silence, or the line names the pin's form
@@ -226,12 +322,7 @@ fn a_pin_update_that_cannot_ask_the_remote_leaves_the_lock_and_says_so() {
 #[test]
 fn an_engine_kept_from_before_a_lock_says_it_runs_until_a_run_with_the_network_locks() {
     let f = Fixture::new();
-    let gone = f
-        .remote
-        .scratch("gone")
-        .join("remote.git")
-        .display()
-        .to_string();
+    let gone = f.gone();
     let toolchain = crate::cache::rustc_fingerprint(Some(&f.root));
     let key = crate::cache::compute_key(&gone, "tag:v1", &toolchain);
     let bin = crate::cache::builds_dir(&f.cache).join(key).join("bin");

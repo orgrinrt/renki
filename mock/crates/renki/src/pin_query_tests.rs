@@ -467,6 +467,21 @@ fn the_query_is_the_name_the_tool_gives_and_takes_check_and_update_only() {
     }
 }
 
+// Fails if the query reads past a lock that does not read, or words its refusal other than the
+// design's line for it.
+#[test]
+fn a_lock_that_does_not_read_is_refused_by_the_designs_line() {
+    let f = Fixture::new();
+    std::fs::write(&f.lock, "form = \"head\"\n").unwrap();
+    assert_eq!(
+        f.show(&f.at(Reference::Tag("v1".into()))).unwrap_err(),
+        format!(
+            "widget: {} does not read: the lock has no value; `widget pin update` writes it again",
+            f.lock.display()
+        )
+    );
+}
+
 // What the query prints of the ask, per lock, and the newer versions it names.
 #[path = "pin_query_tests/per_lock.rs"]
 mod per_lock;

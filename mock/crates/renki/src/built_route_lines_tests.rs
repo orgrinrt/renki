@@ -134,22 +134,24 @@ fn a_file_that_is_not_the_one_its_digest_names_says_so_and_builds() {
     );
 }
 
-// Fails if a file that cannot be read is said to be anything else: the line opens and closes as the
-// design has it, with the reason of the read between.
+// Fails if a file that cannot be read is said to be anything else, or the reason in the parentheses
+// is other than the fetch's words over the error the read gave.
 #[test]
 fn a_file_that_cannot_be_read_says_why_and_builds() {
     let f = Fixture::new();
     let row = f.row(COMMIT, digest_of(BODY));
     let url = row.url.clone();
     std::fs::remove_file(&f.source).unwrap();
-    let said = said_of(&f, COMMIT, f.table(Some(row)));
-    let (first, rest) = said.split_once('\n').unwrap();
-    assert!(
-        first.starts_with(&format!("widget: {url} could not be read ("))
-            && first.ends_with(&format!("); building {COMMIT} from source")),
-        "{first}"
+    let missing = std::io::Error::from_raw_os_error(2);
+    assert_eq!(
+        said_of(&f, COMMIT, f.table(Some(row))),
+        format!(
+            "widget: {url} could not be read ({} could not be read: {missing}); building \
+             {COMMIT} from source\n{}",
+            f.source.display(),
+            locked_line(&f, COMMIT)
+        )
     );
-    assert_eq!(rest, locked_line(&f, COMMIT));
 }
 
 /// The variable that tells the test binary, started again by the next test, to run the run.
