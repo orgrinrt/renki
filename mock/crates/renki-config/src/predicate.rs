@@ -130,7 +130,12 @@ impl<'d, St: Store> Predicates<'d, St> {
                 let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
                     continue;
                 };
-                let (name, _) = dotted::split(rest);
+                let name = match predicate_name(dotted::split(rest).0) {
+                    Outcome::Ok(name) => name,
+                    Outcome::Err(spelled) => {
+                        return Outcome::Err((spelled, BadPredicate::Malformed(spelled)));
+                    },
+                };
                 let named = match table.get(name) {
                     Outcome::Ok(Maybe::Is(Predicate::Not(other))) => Maybe::Is(other),
                     Outcome::Ok(Maybe::Is(Predicate::All(list) | Predicate::Any(list))) => {
@@ -169,7 +174,9 @@ impl<'d, St: Store> Predicates<'d, St> {
                 let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
                     continue;
                 };
-                let (name, _) = dotted::split(rest);
+                let Outcome::Ok(name) = predicate_name(dotted::split(rest).0) else {
+                    continue;
+                };
                 if let Outcome::Err(e) = answer(name, &table, &quiet, Maybe::Isnt) {
                     return Outcome::Err(stands(name, e));
                 }
@@ -207,6 +214,18 @@ fn stands<'d>(name: &'d str, e: BadPredicate<'d>) -> (&'d str, BadPredicate<'d>)
     (at, e)
 }
 
+/// The name a segment of `meta.predicates.<name>.<kind>` spells, by
+/// `dotted::name`. A name holding an escape is no name a definition is held
+/// under, since a name is borrowed from the document for as long as it lives,
+/// and is answered as the segment spelled, which a refusal names.
+// lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+fn predicate_name(segment: &str) -> Outcome<&str, &str> {
+    match dotted::name(segment, &mut []) {
+        Outcome::Ok(dotted::Name::Borrowed(name)) => Outcome::Ok(name),
+        _ => Outcome::Err(segment),
+    }
+}
+
 // lint:allow(no-bare-string) reason: a predicate's name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn definition<'d, 'n, St: Store>(
     layer: &Layer<'d, St>,
@@ -218,12 +237,15 @@ fn definition<'d, 'n, St: Store>(
         let Maybe::Is(rest) = dotted::below(key, PREDICATES) else {
             continue;
         };
-        let kind = match dotted::under(rest, name) {
-            // the definition itself held as a value, or as a table holding nothing
-            Maybe::Is("") => return Outcome::Err(BadPredicate::Malformed(name)),
-            Maybe::Is(kind) => kind,
-            Maybe::Isnt => continue,
-        };
+        let (segment, kind) = dotted::split(rest);
+        match predicate_name(segment) {
+            Outcome::Ok(named) if named == name => {},
+            _ => continue,
+        }
+        // the definition itself held as a value, or as a table holding nothing
+        if kind.is_empty() {
+            return Outcome::Err(BadPredicate::Malformed(name));
+        }
         let value = St::get(layer.doc(), key);
         let one = match (kind, value) {
             ("env", Maybe::Is(Literal::Str(v))) => Predicate::Env(v),
