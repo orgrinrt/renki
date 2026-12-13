@@ -84,16 +84,13 @@ pub(crate) fn run_with(
     let Handover {
         tool,
         cache_root,
-        state_root,
         root,
-        workdir,
         pin,
-        source,
         ..
     } = *h;
     let Built {
         resolved,
-        toolchain,
+        mut toolchain,
         mut key,
         mut bin,
         mut from,
@@ -103,22 +100,22 @@ pub(crate) fn run_with(
     // no repository resolves to any more, and at most once a day those every
     // repository resolving to has left idle past the retention. Best-effort
     // throughout: the registry is a cache, never a reason to fail a run.
-    crate::registry::record_and_collect(
-        tool, cache_root, state_root, root, workdir, pin, source, &resolved, &toolchain, &key,
-    );
+    record(h, &resolved, &toolchain, &key);
 
     // A concurrent launcher's collection pass protects only its own resolved
     // key, so it could have evicted this build between our build and this exec.
     // Re-materialise if so, a bounded number of times: a build that keeps
     // vanishing is a fault rather than a race. A built file is not fetched
-    // again, its commit is built from source.
+    // again, its commit is built from source, and the registry is told of that
+    // build in place of the file's.
     for _ in 0 .. EVICTION_RETRIES {
         if bin.is_file() {
             break;
         }
         if from == EngineFrom::Built {
-            (key, bin) = from_source(h, &resolved, &mut build)?;
+            (key, bin, toolchain) = from_source(h, &resolved, &mut build)?;
             from = EngineFrom::Source;
+            record(h, &resolved, &toolchain, &key);
             continue;
         }
         bin = build(tool, cache_root, &key, &resolved, root)
@@ -148,22 +145,40 @@ pub(crate) fn run_with(
          and building {commit} from source",
         tool.short
     );
-    let (_, bin) = from_source(h, &resolved, &mut build)?;
+    let (key, bin, toolchain) = from_source(h, &resolved, &mut build)?;
+    record(h, &resolved, &toolchain, &key);
     let err = exec(&bin, &extra, &Told::of(EngineFrom::Source, &resolved));
     Err(failed(&bin, &err))
 }
 
-/// The commit of `resolved` built from source, and the key and engine of it.
+/// Tell the registry which build this run resolved to.
+fn record(h: &Handover<'_>, resolved: &Resolved, toolchain: &str, key: &str) {
+    crate::registry::record_and_collect(
+        h.tool,
+        h.cache_root,
+        h.state_root,
+        h.root,
+        h.workdir,
+        h.pin,
+        h.source,
+        resolved,
+        toolchain,
+        key,
+    );
+}
+
+/// The commit of `resolved` built from source, and the key and engine of it with
+/// the toolchain the key was made from.
 fn from_source(
     h: &Handover<'_>,
     resolved: &Resolved,
     build: &mut impl Build,
-) -> Result<(String, PathBuf), String> {
+) -> Result<(String, PathBuf, String), String> {
     let toolchain = cache::rustc_fingerprint(Some(h.root));
     let key = cache::compute_key(&h.pin.url, &resolved.key_rev, &toolchain);
     let bin = build(h.tool, h.cache_root, &key, resolved, h.root)
         .map_err(|e| message_forgetting_a_refusal(e, h.pin, h.cache_root, resolved))?;
-    Ok((key, bin))
+    Ok((key, bin, toolchain))
 }
 
 /// Remove the directory of the built file kept as `key`, under its lock.

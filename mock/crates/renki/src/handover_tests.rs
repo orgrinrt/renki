@@ -28,11 +28,13 @@ const KEY: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234
 
 /// A run ready to hand over: a built file kept under `KEY`, in a cache of its own.
 struct Fixture {
-    dir:   tempfile::TempDir,
-    pin:   Pin,
-    envs:  Vec<(String, OsString)>,
-    calls: RefCell<Vec<(PathBuf, Told)>>,
-    built: Cell<usize>,
+    dir:        tempfile::TempDir,
+    pin:        Pin,
+    envs:       Vec<(String, OsString)>,
+    calls:      RefCell<Vec<(PathBuf, Told)>>,
+    built:      Cell<usize>,
+    /// The key the registry held for the repository at each start.
+    registered: RefCell<Vec<Option<String>>>,
 }
 
 impl Fixture {
@@ -41,6 +43,8 @@ impl Fixture {
         let bin = dir.path().join("cache/builds").join(KEY).join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("engine"), "kept").unwrap();
+        // The registry drops a repository whose root is not there.
+        std::fs::create_dir_all(dir.path().join("repo")).unwrap();
         Fixture {
             dir,
             pin: Pin {
@@ -50,7 +54,15 @@ impl Fixture {
             envs: Vec::new(),
             calls: RefCell::new(Vec::new()),
             built: Cell::new(0),
+            registered: RefCell::new(Vec::new()),
         }
+    }
+
+    /// The registry as the run has left it so far.
+    fn registry(&self) -> crate::registry::Registry {
+        crate::registry::Registry::load(&crate::registry::registry_path(
+            &self.dir.path().join("state"),
+        ))
     }
 
     fn cache(&self) -> PathBuf {
@@ -96,6 +108,8 @@ impl Fixture {
             self.built(from),
             |bin, _, told| {
                 calls.borrow_mut().push((bin.to_path_buf(), told.clone()));
+                let held = self.registry().consumers.first().map(|c| c.key.clone());
+                self.registered.borrow_mut().push(held);
                 let nth = calls.borrow().len() - 1;
                 std::io::Error::from_raw_os_error(errnos[nth])
             },
@@ -130,6 +144,55 @@ fn a_built_file_that_is_no_format_this_machine_runs_is_removed_and_the_commit_ru
     assert_ne!(calls[1].0, calls[0].0, "the same engine was run again");
     assert_eq!(calls[0].1.commit.as_deref(), Some(COMMIT));
     assert_eq!(calls[1].1.commit.as_deref(), Some(COMMIT));
+}
+
+// Fails if the registry is not told of the source build before it is started, in place of the
+// file's: the repository's row names the file's key at the first start and the source build's at
+// the second, and the rows of builds name the source build's alone once the run is over.
+#[test]
+fn the_registry_names_the_source_build_in_place_of_a_file_removed_for_a_failed_start() {
+    let f = Fixture::new();
+    f.run(EngineFrom::Built, &[8, 13]).unwrap_err();
+    let calls = f.calls.borrow();
+    let source_key = calls[1]
+        .0
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap();
+    let source_key = source_key.to_string_lossy().into_owned();
+    assert_ne!(source_key, KEY);
+    assert_eq!(*f.registered.borrow(), [
+        Some(KEY.to_string()),
+        Some(source_key.clone())
+    ]);
+    let builds: Vec<String> = f.registry().builds.iter().map(|b| b.key.clone()).collect();
+    assert_eq!(builds, [source_key]);
+}
+
+// Fails if the registry keeps naming a built file a collection pass took, once its commit is built
+// from source: the row names the source build's key at the one start.
+#[test]
+fn the_registry_names_the_source_build_in_place_of_a_file_that_is_gone() {
+    let f = Fixture::new();
+    std::fs::remove_dir_all(f.kept()).unwrap();
+    f.run(EngineFrom::Built, &[13]).unwrap_err();
+    let calls = f.calls.borrow();
+    let source_key = calls[0]
+        .0
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap();
+    let source_key = source_key.to_string_lossy().into_owned();
+    assert_ne!(source_key, KEY);
+    assert_eq!(*f.registered.borrow(), [Some(source_key.clone())]);
+    let builds: Vec<String> = f.registry().builds.iter().map(|b| b.key.clone()).collect();
+    assert_eq!(builds, [source_key]);
 }
 
 // Fails if an error of the machine or the moment removes the file: each is refused as a failed
