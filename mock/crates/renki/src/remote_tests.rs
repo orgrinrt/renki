@@ -18,6 +18,13 @@ fn requirement(text: &str) -> Requirement<'_> {
     }
 }
 
+fn full(text: &str) -> Commit<'_> {
+    match Commit::parse(text) {
+        Outcome::Ok(c) => c,
+        Outcome::Err(e) => panic!("{e}"),
+    }
+}
+
 fn not_there(answer: Result<Answer, Unanswered>) -> String {
     match answer {
         Err(Unanswered::NotThere(line)) => line,
@@ -209,14 +216,14 @@ fn only_a_commit_the_remote_never_had_is_lost() {
     assert!(lacks_commit(
         &ThisProcess,
         &r.url(),
-        &never,
+        &full(&never),
         &scratch,
         ASK_DEADLINE
     ));
     assert!(!lacks_commit(
         &ThisProcess,
         &r.url(),
-        &old,
+        &full(&old),
         &scratch,
         ASK_DEADLINE
     ));
@@ -225,7 +232,7 @@ fn only_a_commit_the_remote_never_had_is_lost() {
     assert!(!lacks_commit(
         &ThisProcess,
         &gone,
-        &never,
+        &full(&never),
         &scratch,
         ASK_DEADLINE
     ));
@@ -243,7 +250,7 @@ fn a_deadline_passed_in_the_ask_is_no_lost_commit() {
     assert!(!lacks_commit(
         &ThisProcess,
         &r.url(),
-        &never,
+        &full(&never),
         &scratch,
         Duration::ZERO
     ));

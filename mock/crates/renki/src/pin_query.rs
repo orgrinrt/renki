@@ -232,6 +232,7 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
                 &at,
                 &cache_root,
                 &root,
+                &ThisProcess,
                 ASK_DEADLINE,
                 cache::ensure_built,
             )?;

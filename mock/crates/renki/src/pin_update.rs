@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::ask::SshSources;
 use crate::lock::Locked;
 use crate::pin;
 use crate::remote::Unanswered;
@@ -38,6 +39,7 @@ pub(crate) fn updated(
     at: &PinAt,
     cache_root: &Path,
     root: &Path,
+    sources: &impl SshSources,
     deadline: Duration,
     mut build: impl Build,
 ) -> Result<String, String> {
@@ -51,7 +53,7 @@ pub(crate) fn updated(
         ));
     }
     let held = Locked::read(&at.lock).ok().flatten();
-    let answer = match asked(tool, pin, cache_root, deadline) {
+    let answer = match asked(tool, pin, cache_root, sources, deadline) {
         Ok(answer) => answer,
         Err(Unanswered::NotThere(line)) => return Err(line),
         Err(Unanswered::Unasked(why)) => {
@@ -62,7 +64,7 @@ pub(crate) fn updated(
             ));
         },
     };
-    let new_label = answer.tag.as_deref().unwrap_or(&answer.commit).to_string();
+    let resolved = pin::of_answer(tool, pin, &answer);
     let same = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url));
     if let Some(l) = same
         && l.commit == answer.commit
@@ -82,19 +84,19 @@ pub(crate) fn updated(
         toolchain: &toolchain,
         built: &at.built,
     };
-    let built = run
-        .have(pin::of_answer(tool, pin, &answer), &mut build)
-        .map_err(|e| {
-            let still = match &held {
-                Some(l) => format!("{lock} still holds {} at {}", label(l), l.commit),
-                None => "no lock was written".to_string(),
-            };
-            format!(
-                "{}\n{short}: {new_label} at {} did not build, so {still}",
-                e.into_message(),
-                answer.commit
-            )
-        })?;
+    let new_label = resolved.label().to_string();
+    let built = run.have(resolved, &mut build).map_err(|e| {
+        let still = match &held {
+            Some(l) => format!("{lock} still holds {} at {}", label(l), l.commit),
+            None => "no lock was written".to_string(),
+        };
+        format!(
+            "{}\n{short}: {new_label} at {} did not build, so {still}",
+            e.into_message(),
+            answer.commit
+        )
+    })?;
+    let new_label = built.resolved.label();
     let locked = Locked::new(
         pin.reference.clone(),
         &pin.url,

@@ -499,6 +499,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         &at,
         &cache_root,
         &root,
+        &ask::ThisProcess,
         ask::ASK_DEADLINE,
         cache::ensure_built,
     )?;

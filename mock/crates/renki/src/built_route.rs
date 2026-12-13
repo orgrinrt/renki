@@ -130,7 +130,7 @@ impl Run<'_> {
     /// The engine kept for `resolved`: the built file's where the pin takes a
     /// row and its file is kept, else the source build's.
     pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {
-        if let Standing::Taken(row) = standing(self.built, resolved.git_ref().1) {
+        if let Standing::Taken(row) = standing(self.built, &resolved.commit) {
             let (_, _, bin) = self.built_at(row);
             if bin.is_file() {
                 return Some(bin);
@@ -147,7 +147,7 @@ impl Run<'_> {
         resolved: Resolved,
         build: &mut impl Build,
     ) -> Result<Built, BuildError> {
-        let (short, commit) = (self.tool.short, resolved.git_ref().1.to_owned());
+        let (short, commit) = (self.tool.short, resolved.commit.clone());
         let standing = standing(self.built, &commit);
         if let Standing::Taken(row) = standing {
             let (key, _, bin) = self.built_at(row);

@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 
 use super::*;
-use crate::ask::ASK_DEADLINE;
+use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::manifest::{Pin, Reference};
 use crate::resolution::PinAt;
 use crate::retry::BuildError;
@@ -88,7 +88,15 @@ impl Fixture {
     }
 
     fn update(&self, at: &PinAt, build: impl Build) -> Result<String, String> {
-        updated(&T, at, &self.cache, &self.root, ASK_DEADLINE, build)
+        updated(
+            &T,
+            at,
+            &self.cache,
+            &self.root,
+            &ThisProcess,
+            ASK_DEADLINE,
+            build,
+        )
     }
 
     fn locked(&self) -> Option<Locked> {
@@ -315,6 +323,81 @@ fn a_pin_from_an_untracked_layer_has_no_lock_to_move() {
     );
     assert!(!f.lock.exists());
     assert!(seen.builds.borrow().is_empty());
+}
+
+// Fails if a registry build is named by the tag the lock will hold and not by its version, as a run
+// names it, or if what the lock held is named by anything but its tag.
+#[test]
+fn a_registry_build_is_named_by_its_version_and_what_a_lock_held_by_its_tag() {
+    const V: Tool = Tool {
+        version_source: crate::tool::VersionSource::RegistryThenGitTag,
+        hooks: crate::tool::Hooks {
+            version_tags: Some(|v| vec![format!("v{v}")]),
+            ..crate::tool::Hooks::NONE
+        },
+        ..T
+    };
+    let f = Fixture::new();
+    let first = f.release("v0.4.1");
+    Locked::new(
+        Reference::Range("^0.4".into()),
+        &f.remote.url(),
+        &first,
+        Some("v0.4.1".into()),
+        Some("0.4.1".into()),
+    )
+    .write(&f.lock, "widget")
+    .unwrap();
+    let second = f.release("v0.4.2");
+    let seen = Seen::new();
+    let said = updated(
+        &V,
+        &f.range(),
+        &f.cache,
+        &f.root,
+        &ThisProcess,
+        ASK_DEADLINE,
+        seen.build(&f, Ok(())),
+    )
+    .unwrap();
+    assert_eq!(
+        said,
+        format!(
+            "widget: {} moved from v0.4.1 at {first} to 0.4.2 at {second}",
+            f.lock.display()
+        )
+    );
+    assert_eq!(
+        seen.builds.borrow()[0].0,
+        "0.4.2",
+        "the registry is built first"
+    );
+}
+
+// Fails if what a lock held with no tag is named by anything but its commit.
+#[test]
+fn what_a_lock_held_with_no_tag_is_named_by_its_commit() {
+    let f = Fixture::new();
+    let first = f.remote.commit("one");
+    let at = f.at(Reference::Branch("dev".into()));
+    Locked::new(at.pin.reference.clone(), &at.pin.url, &first, None, None)
+        .write(&f.lock, "widget")
+        .unwrap();
+    let second = f.remote.commit("two");
+    let seen = Seen::new();
+    let err = f
+        .update(
+            &at,
+            seen.build(&f, Err(BuildError::Refused("broke".into()))),
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        format!(
+            "broke\nwidget: {second} at {second} did not build, so {} still holds {first} at {first}",
+            f.lock.display()
+        )
+    );
 }
 
 // Fails if a tag that moved is not moved to in the lock by update, which is the one act that

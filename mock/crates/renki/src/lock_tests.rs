@@ -8,7 +8,27 @@ use super::*;
 const C: &str = "0123456789abcdef0123456789abcdef01234567";
 
 fn of(text: &str) -> String {
-    Locked::parse(text).unwrap_err()
+    Locked::parse(text).unwrap_err().to_string()
+}
+
+#[test]
+fn a_text_that_is_no_toml_is_refused_as_the_document_with_the_stores_line() {
+    // Mutation: answering the store's refusal as any other variant, or dropping its words,
+    // fails the match and the line.
+    let bad = Locked::parse("form = \"tag\"\nvalue = \n").unwrap_err();
+    let BadLock::Document(text) = &bad else {
+        panic!("a text that is no TOML was refused as {bad:?}");
+    };
+    assert!(text.starts_with("the lock is "), "{text}");
+    assert!(
+        text.contains("line 2"),
+        "the store's refusal names no line: {text}"
+    );
+    assert_eq!(
+        bad.to_string(),
+        *text,
+        "the variant says the store's words and no more"
+    );
 }
 
 #[test]

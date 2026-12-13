@@ -62,7 +62,7 @@ fn every_git_build_of_a_resolved_pin_selects_its_commit_by_rev() {
             vec![vec!["--git", "u", "--rev", C, "engine"]],
             "{r:?}"
         );
-        assert_eq!(r.git_ref(), ("rev", C), "{r:?}");
+        assert_eq!(r.git_ref(), Some(("rev", C)), "{r:?}");
     }
 }
 
@@ -114,7 +114,7 @@ fn a_short_rev_is_built_as_written() {
         tag:     None,
         version: None,
     });
-    assert_eq!(r.git_ref(), ("rev", "abc1234"));
+    assert_eq!(r.git_ref(), Some(("rev", "abc1234")));
     assert_eq!(r.attempts[0][3], "abc1234");
 }
 
@@ -163,7 +163,17 @@ fn an_earlier_launchers_keys_are_the_tag_and_the_version_alone() {
 fn a_rev_resolves_without_the_network_and_without_a_lock() {
     // Mutation: refusing a rev with no lock fails this.
     let r = Resolved::without_network(&T, &pin(Reference::Rev(C.into())), None).unwrap();
-    assert_eq!(r.git_ref(), ("rev", C));
+    assert_eq!(r.git_ref(), Some(("rev", C)));
+}
+
+#[test]
+fn the_engine_an_earlier_launcher_kept_answers_no_ref() {
+    // Mutation: answering `("rev", "")` for it, as the empty commit it holds, fails this, and a
+    // hook would then be handed an empty rev to build a dependency at.
+    for reference in [Reference::Tag("v9".into()), Reference::Version("1.2.3".into())] {
+        let kept = kept_from_before(&pin(reference)).unwrap();
+        assert_eq!(kept.git_ref(), None, "{kept:?}");
+    }
 }
 
 #[test]

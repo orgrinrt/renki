@@ -63,10 +63,10 @@ impl Told {
     /// registry built is told no commit, since none was asked of it, and
     /// neither is one kept from before a lock, which has none.
     pub(crate) fn of(from: EngineFrom, resolved: &Resolved) -> Told {
-        let commit = resolved.git_ref().1;
+        let commit = resolved.git_ref().map(|(_, commit)| commit.to_owned());
         Told {
             from,
-            commit: (from != EngineFrom::Registry && !commit.is_empty()).then(|| commit.to_owned()),
+            commit: commit.filter(|_| from != EngineFrom::Registry),
         }
     }
 

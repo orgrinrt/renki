@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 
 use super::*;
-use crate::ask::ASK_DEADLINE;
+use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::test_remote::Remote;
 use crate::tool::VersionSource;
 
@@ -114,7 +114,8 @@ impl Fixture {
         deadline: Duration,
         build: impl Build,
     ) -> Result<Built, String> {
-        resolved_and_built(tool, at, &self.cache, &self.root, deadline, build)
+        let process = &ThisProcess;
+        resolved_and_built(tool, at, &self.cache, &self.root, process, deadline, build)
     }
 
     fn locked(&self) -> Option<Locked> {
@@ -209,7 +210,7 @@ fn a_locked_run_runs_its_commit_with_no_remote_and_a_moved_tag_changes_nothing()
     );
     assert_eq!(
         offline.unwrap().resolved.git_ref(),
-        ("rev", commit.as_str())
+        Some(("rev", commit.as_str()))
     );
 }
 

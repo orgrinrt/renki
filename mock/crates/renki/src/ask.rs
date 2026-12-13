@@ -149,6 +149,12 @@ pub(crate) trait SshSources {
     fn ssh_command(&self) -> Option<OsString>;
     fn ssh(&self) -> Option<OsString>;
     fn core_ssh_command(&self, deadline: Duration) -> Option<OsString>;
+
+    /// The program that is `git`: the one the path names, unless a source holds
+    /// another.
+    fn git(&self) -> OsString {
+        OsString::from("git")
+    }
 }
 
 /// This process's environment and the git configuration of the directory it
@@ -180,7 +186,7 @@ impl SshSources for ThisProcess {
 /// The sources are read in rank order and stop at the first that answers, so
 /// the configuration is only asked when the environment says nothing.
 pub(crate) fn quiet_git(sources: &impl SshSources, deadline: Duration) -> Command {
-    let mut git = Command::new("git");
+    let mut git = Command::new(sources.git());
     // A global option, so it goes ahead of whatever the caller adds, and it
     // holds for this one call without writing any configuration.
     git.args(["-c", "credential.interactive=never"]);

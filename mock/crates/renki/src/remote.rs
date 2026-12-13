@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use notko::Outcome;
-use renki_config::{Requirement, Version, VersionPin};
+use renki_config::{Commit, Requirement, Version, VersionPin};
 
 use crate::ask::{SshSources, quiet_git, run_within};
 
@@ -339,15 +339,19 @@ pub(crate) fn version_pin<'a>(text: &'a str, short: &str) -> Result<VersionPin<'
 /// with `not our ref`: the one answer that says the remote never had it.
 ///
 /// The fetch goes into an empty scratch repository under `scratch_in`, inside
-/// `deadline`, and the repository is removed after. Every other answer, the
-/// commit fetched, any other refusal, the deadline passed, is `false`.
+/// `deadline`, and the repository is removed after. Only a full [`Commit`] is
+/// asked for, and `--end-of-options` stands before it, so nothing a file wrote
+/// is read by git as an option. Every other answer, the commit fetched, any
+/// other refusal, the deadline passed, a git that does not know the flag, is
+/// `false`.
 pub(crate) fn lacks_commit(
     sources: &impl SshSources,
     url: &str,
-    commit: &str,
+    commit: &Commit<'_>,
     scratch_in: &Path,
     deadline: Duration,
 ) -> bool {
+    let commit = commit.as_str();
     let started = Instant::now();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -373,6 +377,7 @@ pub(crate) fn lacks_commit(
             "fetch",
             "--depth=1",
             "--no-tags",
+            "--end-of-options",
             url,
             commit,
         ]);

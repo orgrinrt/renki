@@ -13,7 +13,7 @@ use std::path::Path;
 use renki_config::Sha256;
 
 use super::*;
-use crate::ask::ASK_DEADLINE;
+use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::digest::EngineDigest;
 use crate::manifest::{Pin, Reference};
 use crate::resolution::{PinAt, resolved_and_built};
@@ -97,7 +97,15 @@ impl Fixture {
     }
 
     fn run(&self, at: &PinAt, build: impl Build) -> Result<Built, String> {
-        resolved_and_built(&T, at, &self.cache, &self.root, ASK_DEADLINE, build)
+        resolved_and_built(
+            &T,
+            at,
+            &self.cache,
+            &self.root,
+            &ThisProcess,
+            ASK_DEADLINE,
+            build,
+        )
     }
 
     fn builds(&self) -> PathBuf {

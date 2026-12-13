@@ -10,6 +10,9 @@ use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
+
+use crate::ask::SshSources;
 
 /// A command for `curl` whose `PATH`, and the `PATH` of nothing else, has a
 /// `curl` of `body` first. The test process's own environment is not touched,
@@ -26,6 +29,77 @@ pub(crate) fn curl_standing_in(dir: &Path, body: &str) -> Command {
     let mut command = Command::new("curl");
     command.env("PATH", path);
     command
+}
+
+/// A `git` a test hands to the launcher's questions of a remote in place of the one on the path.
+///
+/// A script of its own that writes each call's arguments, one line a call, to a log, then runs
+/// `body`; where `body` does not end the call, the call goes to the real `git`. Only the calls that
+/// are handed this source reach it, so no other test can.
+pub(crate) struct GitStandingIn {
+    script: PathBuf,
+    log:    PathBuf,
+}
+
+impl GitStandingIn {
+    /// A stand-in in `dir` that runs `body` before it hands a call on.
+    pub(crate) fn new(dir: &Path, body: &str) -> GitStandingIn {
+        let script = dir.join("git-standing-in");
+        let log = dir.join("git-calls");
+        std::fs::write(&log, "").unwrap();
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n{body}\nexec git \"$@\"\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Another test's child forked while the script was open for writing may still hold it, and
+        // the file is then busy to run until that child has started: ask until it runs.
+        for _ in 0 .. 500 {
+            match Command::new(&script).arg("version").output() {
+                Err(e) if e.raw_os_error() == Some(26) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                },
+                _ => break,
+            }
+        }
+        std::fs::write(&log, "").unwrap();
+        GitStandingIn {
+            script,
+            log,
+        }
+    }
+
+    /// The arguments of each call so far, one string a call.
+    pub(crate) fn calls(&self) -> impl Iterator<Item = String> {
+        std::fs::read_to_string(&self.log)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
+
+impl SshSources for GitStandingIn {
+    fn ssh_command(&self) -> Option<OsString> {
+        None
+    }
+
+    fn ssh(&self) -> Option<OsString> {
+        None
+    }
+
+    fn core_ssh_command(&self, _deadline: Duration) -> Option<OsString> {
+        None
+    }
+
+    fn git(&self) -> OsString {
+        self.script.clone().into_os_string()
+    }
 }
 
 /// A crate called `engine` with one binary and nothing to fetch, outside any workspace, at

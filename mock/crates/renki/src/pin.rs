@@ -13,6 +13,9 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use notko::Outcome;
+use renki_config::Commit;
+
 use crate::hash::Fnv;
 use crate::lock::Locked;
 pub(crate) use crate::manifest::{Pin, Reference};
@@ -43,8 +46,9 @@ pub struct Resolved {
     /// leaving it reachable would mean a caller could rewrite the plan out from
     /// under the rest of the struct.
     pub(crate) attempts: Vec<Vec<String>>,
-    /// The commit the pin resolved to, or a short rev as written. Read it
-    /// through [`Resolved::git_ref`].
+    /// The commit the pin resolved to, or a short rev as written, and empty
+    /// for the engine an earlier launcher kept. A hook reads it through
+    /// [`Resolved::git_ref`].
     pub(crate) commit:   String,
     /// What the engine is told it is. Read it through [`Resolved::label`].
     pub(crate) label:    String,
@@ -64,9 +68,11 @@ impl Resolved {
 
     /// The ref the engine was built from, for a hook building a dependency
     /// pinned to the same source: `("rev", <commit>)` for every pin resolved to
-    /// a full commit, and `("rev", <rev>)` for a short rev as written.
-    pub fn git_ref(&self) -> (&'static str, &str) {
-        ("rev", self.commit.as_str())
+    /// a full commit, and `("rev", <rev>)` for a short rev as written. The
+    /// engine an earlier launcher kept, which no commit names, has none, so no
+    /// caller is handed an empty rev to build at.
+    pub fn git_ref(&self) -> Option<(&'static str, &str)> {
+        (!self.commit.is_empty()).then_some(("rev", self.commit.as_str()))
     }
 
     /// Resolve a pin without touching the network, so a tool can build one of
@@ -183,8 +189,36 @@ pub(crate) fn kept_from_before(pin: &Pin) -> Option<Resolved> {
 }
 
 /// Ask the remote of `pin` what it resolves to now, inside `deadline`. A rev
-/// is its own commit and asks nothing.
+/// is its own commit and asks nothing. What a remote answers is read as a full
+/// [`Commit`] before anything is built or written for it, and an answer that is
+/// none is refused by its line.
 pub(crate) fn ask(
+    tool: &Tool,
+    pin: &Pin,
+    sources: &impl crate::ask::SshSources,
+    deadline: Duration,
+) -> Result<Answer, Unanswered> {
+    let answer = answer_of(tool, pin, sources, deadline)?;
+    if let Reference::Rev(_) = &pin.reference {
+        return Ok(answer);
+    }
+    match Commit::parse(&answer.commit) {
+        Outcome::Ok(_) => Ok(answer),
+        Outcome::Err(bad) => {
+            Err(Unanswered::NotThere(format!(
+                "{}: {} answered {} for {} {}, which is no commit: {bad}",
+                tool.short,
+                pin.url,
+                answer.commit,
+                pin.reference.form(),
+                pin.reference.value()
+            )))
+        },
+    }
+}
+
+/// What the remote of `pin` answers, as it said it.
+fn answer_of(
     tool: &Tool,
     pin: &Pin,
     sources: &impl crate::ask::SshSources,

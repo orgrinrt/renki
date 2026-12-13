@@ -11,7 +11,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::ask::ThisProcess;
+use notko::Outcome;
+use renki_config::Commit;
+
+use crate::ask::SshSources;
 use crate::built_table::Table;
 use crate::lock::Locked;
 use crate::pin::{self, Pin, Reference, Resolved};
@@ -33,6 +36,7 @@ pub(crate) struct PinAt {
 
 /// The pin resolved, the toolchain and key it is cached under, the engine binary had for it, and
 /// where that came from.
+#[derive(Debug)]
 pub(crate) struct Built {
     pub(crate) resolved:  Resolved,
     pub(crate) toolchain: String,
@@ -50,7 +54,7 @@ pub(crate) trait Build:
 impl<F: FnMut(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError>> Build for F {}
 
 /// Resolve the pin of `at`, key it, and have the engine for it, `build` being the build, every
-/// question of the remote inside `deadline`.
+/// question of the remote inside `deadline` and through `sources`.
 ///
 /// A build that was refused forgets the branch resolution it was built from, so the next run of
 /// a branch that follows its head asks the remote for the tip (`pin::forget_resolution`). A
@@ -60,6 +64,7 @@ pub(crate) fn resolved_and_built(
     at: &PinAt,
     cache_root: &Path,
     root: &Path,
+    sources: &impl SshSources,
     deadline: Duration,
     mut build: impl Build,
 ) -> Result<Built, String> {
@@ -79,7 +84,7 @@ pub(crate) fn resolved_and_built(
             "{short}: running the pin {form} {value} from {file}, which git does not track; {lock} \
              is left as it is"
         );
-        let resolved = match asked(tool, pin, cache_root, deadline) {
+        let resolved = match asked(tool, pin, cache_root, sources, deadline) {
             Ok(answer) => pin::of_answer(tool, pin, &answer),
             Err(Unanswered::NotThere(line)) => return Err(line),
             Err(Unanswered::Unasked(why)) => {
@@ -97,8 +102,13 @@ pub(crate) fn resolved_and_built(
     if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
         let resolved = pin::of_lock(tool, pin, l);
         return run.have(resolved, &mut build).map_err(|e| {
+            // Only a full commit is asked for: a rev pin's short rev is not one.
             let lost = e.is_refused()
-                && remote::lacks_commit(&ThisProcess, &pin.url, &l.commit, cache_root, deadline);
+                && matches!(
+                    Commit::parse(&l.commit),
+                    Outcome::Ok(c)
+                        if remote::lacks_commit(sources, &pin.url, &c, cache_root, deadline)
+                );
             let refused = e.into_message();
             if !lost {
                 return refused;
@@ -111,7 +121,7 @@ pub(crate) fn resolved_and_built(
         });
     }
 
-    let answer = match asked(tool, pin, cache_root, deadline) {
+    let answer = match asked(tool, pin, cache_root, sources, deadline) {
         Ok(answer) => answer,
         Err(Unanswered::NotThere(line)) => return Err(line),
         Err(Unanswered::Unasked(why)) => {
@@ -209,9 +219,10 @@ pub(crate) fn asked(
     tool: &Tool,
     pin: &Pin,
     cache_root: &Path,
+    sources: &impl SshSources,
     deadline: Duration,
 ) -> Result<Answer, Unanswered> {
-    let answer = pin::ask(tool, pin, &ThisProcess, deadline)?;
+    let answer = pin::ask(tool, pin, sources, deadline)?;
     if let Reference::Branch(b) = &pin.reference {
         pin::record_resolution(cache_root, &pin.url, b, &answer.commit);
     }
@@ -372,3 +383,7 @@ pub(crate) fn message_forgetting_a_refusal(
 #[cfg(test)]
 #[path = "resolution_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "answer_tests.rs"]
+mod answer_tests;

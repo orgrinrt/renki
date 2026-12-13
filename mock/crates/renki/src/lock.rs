@@ -55,11 +55,14 @@ pub enum BadLock {
     Commit(&'static str, String),
     /// A rev pin's commit that is not the rev as written: the commit and the rev.
     Rev(String, String),
+    /// A text that is no TOML, as the store's refusal says it, with its line.
+    Document(String),
 }
 
 impl fmt::Display for BadLock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            BadLock::Document(refusal) => f.write_str(refusal),
             BadLock::Unknown(key) => {
                 write!(
                     f,
@@ -118,22 +121,22 @@ impl Locked {
     ///
     /// # Errors
     ///
-    /// Text that is not TOML, by the store's refusal; otherwise the first
-    /// [`BadLock`] it meets, as its line.
-    pub fn parse(text: &str) -> Result<Locked, String> {
+    /// Text that is not TOML, as [`BadLock::Document`] holding the store's
+    /// refusal; otherwise the first [`BadLock`] it meets.
+    pub fn parse(text: &str) -> Result<Locked, BadLock> {
         let mut shelves = Shelved::for_text(text);
-        let doc = parse("the lock", text, &mut shelves)?;
+        let doc = parse("the lock", text, &mut shelves).map_err(BadLock::Document)?;
         let mut held: Vec<(&'static str, String)> = Vec::new();
         let mut keys = Toml::keys(&doc);
         while let Maybe::Is(key) = keys.step() {
             let Some(known) = KEYS.iter().find(|k| **k == key) else {
-                return Err(BadLock::Unknown(key.to_string()).to_string());
+                return Err(BadLock::Unknown(key.to_string()));
             };
             if let Maybe::Is(Literal::Str(s)) = Toml::get(&doc, key) {
                 held.push((known, s.to_owned()));
             }
         }
-        Self::from_held(&held).map_err(|bad| bad.to_string())
+        Self::from_held(&held)
     }
 
     /// The lock of the keys held, each with its text; a key holding no text is
@@ -184,7 +187,11 @@ impl Locked {
     /// why where it does not read.
     pub(crate) fn read(path: &Path) -> Result<Option<Locked>, String> {
         match std::fs::read_to_string(path) {
-            Ok(text) => Locked::parse(&text).map(Some),
+            Ok(text) => {
+                Locked::parse(&text)
+                    .map(Some)
+                    .map_err(|bad| bad.to_string())
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.to_string()),
         }

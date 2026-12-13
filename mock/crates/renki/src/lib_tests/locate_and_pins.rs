@@ -389,3 +389,73 @@ fn a_config_carrying_nothing_pin_shaped_gets_no_near_miss_line() {
     assert!(!err.contains("unrelated"), "{err}");
     assert!(!err.contains("other"), "{err}");
 }
+
+/// A tool whose older keys pin a tag, read from nothing the repository's file holds.
+const LEGACY: Tool = Tool {
+    hooks: crate::tool::Hooks {
+        legacy_pin: Some(|_| {
+            Some(crate::manifest::Pin {
+                url:       "u".into(),
+                reference: crate::manifest::Reference::Tag("v1".into()),
+            })
+        }),
+        ..crate::tool::Hooks::NONE
+    },
+    ..T
+};
+
+// Fails if the lock of a legacy pin is kept beside anything but where the config file would stand
+// at the repository's root, or where a file stands, beside that file, or if the line that says it
+// was written names another file.
+#[test]
+fn the_lock_of_a_legacy_pin_is_beside_where_the_config_file_would_stand_and_is_named() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("root");
+    let work = d.path().join("elsewhere");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    let (at, source) = resolve_pin(
+        &LEGACY,
+        None,
+        &root,
+        &work,
+        &crate::run_files::PinFiles::none(&LEGACY),
+    )
+    .unwrap();
+    assert_eq!(source, crate::pin_source::PinSource::Legacy);
+    assert_eq!(at.lock, root.join("t.lock"));
+    let locked = crate::lock::Locked::new(
+        at.pin.reference.clone(),
+        &at.pin.url,
+        &"a".repeat(40),
+        Some("v1".into()),
+        None,
+    );
+    locked.write(&at.lock, "widget").unwrap();
+    assert!(root.join("t.lock").is_file());
+    let line = crate::resolution::wrote(
+        "widget",
+        &at.lock.display().to_string(),
+        &locked,
+        None,
+        "v1",
+        Ok(()),
+    );
+    assert!(
+        line.contains(&format!("in {}; commit it", root.join("t.lock").display())),
+        "{line}"
+    );
+    // A config file that names no pin is where the lock sits beside, a legacy pin or not.
+    let located = pinned_with(&work, "");
+    std::fs::write(&located.config_path, "unrelated = 1\n").unwrap();
+    let (at, source) = resolve_pin(
+        &LEGACY,
+        Some(&located),
+        &root,
+        &work,
+        &crate::run_files::PinFiles::read(&LEGACY, &located.config_path),
+    )
+    .unwrap();
+    assert_eq!(source, crate::pin_source::PinSource::Legacy);
+    assert_eq!(at.lock, work.join("t.lock"));
+}
