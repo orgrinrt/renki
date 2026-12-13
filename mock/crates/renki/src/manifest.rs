@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Layer, Literal, Meta, Part, Stack, Store, Value, Walk, dotted, stacked};
+use renki_config::{Literal, Meta, Part, Stack, Store, Value, Walk, dotted, stacked};
 use renki_manifest::Toml;
 
 use crate::toml::{Document, Shelved, parse};
@@ -252,36 +252,11 @@ fn text_at(doc: &Document<'_>, key: &str) -> Option<String> {
 fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, Option<String>)> {
     match stacked(stack, key) {
         Outcome::Ok(Maybe::Is((layer, Value::Stored(Literal::Str(s))))) => {
-            let untracked = layer_is_untracked(stack, layer).then(|| layer.label().to_owned());
+            let untracked = Meta::<Toml>::names_untracked(layer.part(), untracked_words(stack))
+                .then(|| layer.label().to_owned());
             Some((s.to_owned(), untracked))
         },
         _ => None,
-    }
-}
-
-/// Whether `layer` is a layer whose word the stack's base names in
-/// `meta.overlays.untracked`, which is `local`, `secret` and `private` where
-/// the base names none.
-fn layer_is_untracked(stack: &Stack<'_, Toml>, layer: &Layer<'_, Toml>) -> bool {
-    let Part::Layer(name) = layer.part() else {
-        return false;
-    };
-    let word = name.word();
-    if word == "defaults" {
-        return false;
-    }
-    match untracked_words(stack) {
-        Maybe::Is(Literal::List(list)) => {
-            let mut items = Toml::items(list);
-            while let Maybe::Is(item) = items.step() {
-                if matches!(item, Literal::Str(w) if w == word) {
-                    return true;
-                }
-            }
-            false
-        },
-        Maybe::Is(_) => false,
-        Maybe::Isnt => Meta::<'_, Toml>::UNTRACKED.contains(&word),
     }
 }
 
