@@ -145,12 +145,58 @@ fn walk_keys<'s>(
     }
 }
 
-/// The length of a key dotted, its names decoded.
+/// Whether every character of a name is a bare key's.
+fn bare_chars(mut chars: impl Iterator<Item = char>) -> bool {
+    let mut any = false;
+    chars.all(|c| {
+        any = true;
+        c.is_ascii_alphanumeric() || c == '_' || c == '-'
+    }) && any
+}
+
+/// A sink that counts the bytes written to it.
+struct Counted(usize);
+
+impl fmt::Write for Counted {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 += s.len();
+        Ok(())
+    }
+}
+
+/// A sink writing into a slice from an offset, refusing what does not fit.
+struct Slice<'b> {
+    into: &'b mut [u8],
+    at:   usize,
+}
+
+impl fmt::Write for Slice<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.at + s.len();
+        match self.into.get_mut(self.at .. end) {
+            Some(room) => {
+                room.copy_from_slice(s.as_bytes());
+                self.at = end;
+                Ok(())
+            },
+            None => Err(fmt::Error),
+        }
+    }
+}
+
+/// The length of a key dotted, its names decoded and spelled as the store
+/// spells them: bare, or quoted where they hold anything but a bare key's
+/// characters.
 pub(crate) fn dotted_len(path: &[Seg<'_>]) -> usize {
     let mut n = path.len().saturating_sub(1);
     for seg in path {
         n += match seg {
-            Seg::Name(s) => s.decoded_len(),
+            Seg::Name(s) if bare_chars(s.chars()) => s.decoded_len(),
+            Seg::Name(s) => {
+                let mut counted = Counted(0);
+                let _ = write_chars(s.chars(), &mut counted);
+                counted.0
+            },
             Seg::Index(i) => digits(*i),
         };
     }
@@ -174,10 +220,18 @@ fn spell(path: &[Seg<'_>], into: &mut [u8], mut at: usize) -> usize {
             at += 1;
         }
         match seg {
-            Seg::Name(s) => {
+            Seg::Name(s) if bare_chars(s.chars()) => {
                 for c in s.chars() {
                     at += c.encode_utf8(&mut into[at ..]).len();
                 }
+            },
+            Seg::Name(s) => {
+                let mut sink = Slice {
+                    into: &mut *into,
+                    at,
+                };
+                let _ = write_chars(s.chars(), &mut sink);
+                at = sink.at;
             },
             Seg::Index(i) => {
                 let len = digits(*i);

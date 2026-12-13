@@ -6,12 +6,57 @@
 //! An entry of a TOML document with what reading it needs of its document,
 //! for a reader that walks the entries itself.
 
-use notko::Maybe;
-use renki_config::Walk;
+use core::fmt;
+
+use notko::{Maybe, Outcome};
+use renki_config::{Walk, dotted};
 use tomlfuse_parse::{Children, Entry, Holds, Scalar};
 
-use crate::toml::line_of;
+use crate::toml::{line_of, write_chars};
 use crate::{Toml, TomlDocument, TomlList};
+
+/// The bytes a decoded name of a segment may take where a key is walked.
+const NAME_BYTES: usize = 256;
+
+/// A sink that takes only the text it is compared to, in order.
+struct Same<'a>(&'a str);
+
+impl fmt::Write for Same<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        match self.0.strip_prefix(s) {
+            Some(rest) => {
+                self.0 = rest;
+                Ok(())
+            },
+            None => Err(fmt::Error),
+        }
+    }
+}
+
+/// The child of `at` a segment as the store spells it names: by the name
+/// `dotted::name` gives it, decoded into bytes of this walk's own. Where an
+/// escaped name is longer than they hold, by the spelling the store gives each
+/// child's name, so a name of any length is reached by the spelling it has in
+/// the document.
+pub(crate) fn child_named<'s, 'n>(at: Entry<'s, 'n>, spelt: &str) -> Maybe<Entry<'s, 'n>> {
+    let mut spelling = [0u8; NAME_BYTES];
+    let found = match dotted::name(spelt, &mut spelling) {
+        Outcome::Ok(name) => at.child(name.text()),
+        Outcome::Err(dotted::BadName::Short) => {
+            at.children().find(|child| {
+                child.key().is_some_and(|key| {
+                    let mut same = Same(spelt);
+                    write_chars(key.name().chars(), &mut same).is_ok() && same.0.is_empty()
+                })
+            })
+        },
+        Outcome::Err(_) => None,
+    };
+    match found {
+        Some(child) => Maybe::Is(child),
+        None => Maybe::Isnt,
+    }
+}
 
 /// The parser's entry, with the decoded strings of the document it is in.
 #[derive(Debug, Clone, Copy)]
@@ -101,20 +146,27 @@ impl Toml {
     /// an array of tables or an array.
     pub fn entry<'t>(doc: &TomlDocument<'t>, key: &str) -> Maybe<TomlEntry<'t>> {
         let mut at = Toml::document(doc).root();
-        for seg in key.split('.') {
+        let mut rest = key;
+        loop {
+            let (spelt, after) = dotted::split(rest);
             let next = match at.holds() {
                 Holds::ArrayOfTables | Holds::Array => {
-                    match seg.parse::<usize>() {
-                        Ok(i) => at.children().nth(i),
-                        Err(_) => None,
+                    match spelt.parse::<usize>().map(|i| at.children().nth(i)) {
+                        Ok(Some(e)) => Maybe::Is(e),
+                        _ => Maybe::Isnt,
                     }
                 },
-                _ => at.child(seg),
+                _ => child_named(at, spelt),
             };
             match next {
-                Some(e) => at = e,
-                None => return Maybe::Isnt,
+                Maybe::Is(e) => at = e,
+                Maybe::Isnt => return Maybe::Isnt,
             }
+            // the segment is the whole rest where no dot follows it
+            if spelt.len() == rest.len() {
+                break;
+            }
+            rest = after;
         }
         Maybe::Is(TomlEntry {
             entry:   at,

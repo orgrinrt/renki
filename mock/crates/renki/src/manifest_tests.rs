@@ -226,6 +226,21 @@ fn a_key_aimed_at_this_tool_and_missing_is_named() {
 }
 
 #[test]
+fn a_near_miss_the_store_spells_quoted_is_named_without_its_quotes() {
+    // Mutation: naming the first segment as the store spells it, quotes on,
+    // which no longer begins with the keys' shared prefix.
+    assert_eq!(
+        near_miss(&T, "\"eng_r\u{e9}f\" = \"abc\"\n").as_deref(),
+        Some("eng_r\u{e9}f")
+    );
+    assert_eq!(
+        near_miss(&T, "\"eng_a\\tb\".c = 1\n").as_deref(),
+        Some("eng_a\tb")
+    );
+    assert_eq!(near_miss(&T, "\"other key\" = 1\n"), None);
+}
+
+#[test]
 fn a_tool_whose_keys_share_almost_nothing_gets_no_near_miss() {
     // The guard, and it is the reason `near_miss` can be wrong only by staying
     // quiet. With keys sharing one character or none there is no way to tell a

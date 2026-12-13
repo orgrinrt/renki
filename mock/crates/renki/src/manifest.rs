@@ -318,12 +318,19 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     let mut shelves = Shelved::for_text(text);
     let doc = parse("the config", text, &mut shelves).ok()?;
     // the top-level names, each once, from the dotted keys the document holds
-    let mut names: Vec<&str> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     let mut keys = Toml::keys(&doc);
     while let Maybe::Is(k) = keys.step() {
-        let (name, _) = dotted::split(k);
-        if !names.contains(&name) {
-            names.push(name);
+        // the name the first segment spells, a quoted one with its quotes and
+        // escapes off, in as many bytes as the segment has
+        let segment = dotted::split(k).0;
+        let mut spelling = vec![0u8; segment.len()];
+        let Outcome::Ok(name) = dotted::name(segment, &mut spelling) else {
+            continue;
+        };
+        let name = name.text();
+        if !names.iter().any(|seen| seen == name) {
+            names.push(name.to_owned());
         }
     }
     let k = &tool.pin_keys;
@@ -337,10 +344,9 @@ pub(crate) fn near_miss(tool: &Tool, text: &str) -> Option<String> {
     if prefix.chars().count() < 2 {
         return None;
     }
-    names
-        .into_iter()
-        .find(|name| name.starts_with(prefix) && !known.contains(name) && *name != k.built)
-        .map(str::to_owned)
+    names.into_iter().find(|name| {
+        name.starts_with(prefix) && !known.contains(&name.as_str()) && *name != k.built
+    })
 }
 
 /// The longest prefix every one of `names` begins with.

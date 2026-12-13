@@ -18,6 +18,9 @@ use crate::refusal::{At, Raised, place};
 /// The longest quoted key holding an escape that a walk decodes.
 const KEY: usize = 256;
 
+/// What a name that holds an escape and is longer than `KEY` is refused with.
+const LONG_NAME: &str = "the name holds an escape and is longer than 256 bytes";
+
 /// The names directly under `key` in any layer of the view, each once, in
 /// byte order; under the root, `meta` left out.
 pub(crate) struct Names<'r> {
@@ -98,9 +101,20 @@ impl<'r> de::MapAccess<'r> for Names<'r> {
             return Ok(None);
         };
         self.pending = Some(node);
-        seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(name))
-            .map(Some)
-            .map_err(|e| e.at(node.at()))
+        // the name the segment spells, quotes and escapes off: lent from the
+        // room where it holds no escape, decoded into bytes of this call's own
+        // where it does
+        let mut spelling = [0u8; KEY];
+        let handed = match Result::from(dotted::name(name, &mut spelling)) {
+            Ok(dotted::Name::Borrowed(text)) => {
+                seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(text))
+            },
+            Ok(dotted::Name::Decoded(text)) => {
+                seed.deserialize(StrDeserializer::<Raised<'r>>::new(text))
+            },
+            Err(_) => Err(de::Error::custom(LONG_NAME)),
+        };
+        handed.map(Some).map_err(|e| e.at(node.at()))
     }
 
     fn next_value_seed<V: DeserializeSeed<'r>>(&mut self, seed: V) -> Answer<'r, V::Value> {
@@ -124,7 +138,7 @@ fn named<'r, K: DeserializeSeed<'r>>(entry: TomlEntry<'r>, seed: K) -> Answer<'r
     let mut buf = [0u8; KEY];
     match name.decode_into(&mut buf) {
         Ok(s) => seed.deserialize(StrDeserializer::<Raised<'r>>::new(s)),
-        Err(_) => Err(de::Error::custom("a quoted key too long to decode")),
+        Err(_) => Err(de::Error::custom(LONG_NAME)),
     }
 }
 
