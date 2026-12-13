@@ -135,8 +135,12 @@ pub enum Name<'s, 'b> {
 impl<'s, 'b> Name<'s, 'b> {
     /// The name's text.
     // lint:allow(no-bare-string) reason: the name of a segment of a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    pub const fn text(&self) -> &str {
-        match *self {
+    pub const fn text<'a>(self) -> &'a str
+    where
+        's: 'a,
+        'b: 'a,
+    {
+        match self {
             Name::Borrowed(text) => text,
             Name::Decoded(text) => text,
         }
