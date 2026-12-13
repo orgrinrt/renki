@@ -165,7 +165,7 @@ pub(crate) fn shown(
         built: &at.built,
     };
     let stand = stand(tool, at, &run, deadline)?;
-    let record = follow::read(&follow::record_path(state_root, &at.pin));
+    let record = follow::held(state_root, &at.lock, &at.pin, &stand.commit);
     Ok(lines(at, &run, &stand, record.as_ref()))
 }
 
@@ -195,12 +195,14 @@ pub(crate) fn checked(
         commit:  &stand.commit,
         version: stand.version.as_deref(),
     };
-    let path = follow::record_path(state_root, &at.pin);
     let record = follow::ask(tool, &at.pin, &standing, &ThisProcess, now, deadline);
-    if let Some(r) = &record
-        && let Err(why) = follow::write(&path, r)
-    {
-        eprintln!("{}: the ask could not be recorded ({why})", tool.short);
+    if let Some(r) = &record {
+        let written = follow::record_path(state_root, &at.lock)
+            .ok_or_else(|| "the lock's directory is not there".to_string())
+            .and_then(|path| follow::write(&path, r));
+        if let Err(why) = written {
+            eprintln!("{}: the ask could not be recorded ({why})", tool.short);
+        }
     }
     Ok(lines(at, &run, &stand, record.as_ref()))
 }

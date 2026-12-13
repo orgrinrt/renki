@@ -9,6 +9,7 @@
 //! The clock and the remote's sources are handed in, so a test takes the day and
 //! the answer through the seam and never waits or sets the machine's clock.
 
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,9 +36,32 @@ pub(crate) fn follows(reference: &Reference) -> bool {
     )
 }
 
+/// The pin and the locked commit an ask was made for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    form:   String,
+    value:  String,
+    url:    String,
+    commit: String,
+}
+
+impl Asked {
+    /// What an ask of `pin` against the lock holding `commit` is made for.
+    pub(crate) fn new(pin: &Pin, commit: &str) -> Asked {
+        Asked {
+            form:   pin.reference.form().to_string(),
+            value:  pin.reference.value().to_string(),
+            url:    pin.url.clone(),
+            commit: commit.to_string(),
+        }
+    }
+}
+
 /// What an ask of the remote found, and when it ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
+    /// The pin and the locked commit the ask was made for.
+    pub(crate) of:            Asked,
     /// When the ask ran, in unix seconds.
     pub(crate) asked:         u64,
     /// Whether the remote answered.
@@ -54,7 +78,12 @@ impl Record {
     /// The record as the text [`Record::parse`] reads back, one `key=value` line each.
     pub(crate) fn render(&self) -> String {
         format!(
-            "asked={}\nanswered={}\nnewer_inside={}\nnewer_outside={}\nnewer_head={}\n",
+            "form={}\nvalue={}\nurl={}\ncommit={}\nasked={}\nanswered={}\nnewer_inside={}\n\
+             newer_outside={}\nnewer_head={}\n",
+            self.of.form,
+            self.of.value,
+            self.of.url,
+            self.of.commit,
             self.asked,
             if self.answered { "yes" } else { "no" },
             self.newer_inside,
@@ -67,6 +96,12 @@ impl Record {
     pub(crate) fn parse(text: &str) -> Option<Record> {
         let mut lines = text.lines();
         let mut value = |key: &str| lines.next()?.strip_prefix(key)?.strip_prefix('=');
+        let of = Asked {
+            form:   value("form")?.to_string(),
+            value:  value("value")?.to_string(),
+            url:    value("url")?.to_string(),
+            commit: value("commit")?.to_string(),
+        };
         let asked = value("asked")?.parse().ok()?;
         let answered = match value("answered")? {
             "yes" => true,
@@ -77,6 +112,7 @@ impl Record {
         let newer_outside = value("newer_outside")?.to_string();
         let newer_head = value("newer_head")?.to_string();
         Some(Record {
+            of,
             asked,
             answered,
             newer_inside,
@@ -92,18 +128,30 @@ impl Record {
     }
 }
 
-/// Where the record of `pin` is kept under `state_root`: one per url and pin text.
-pub(crate) fn record_path(state_root: &Path, pin: &Pin) -> PathBuf {
-    let mut h = Fnv::new();
-    h.write_field(&pin.url);
-    h.write_field(pin.reference.form());
-    h.write_field(pin.reference.value());
-    state_root.join("follows").join(h.hex())
+/// `lock` made canonical by the file system. A lock not yet written is its directory made
+/// canonical with its own name, so the path a record is named by is the one the lock will have.
+fn canonical(lock: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(lock).ok().or_else(|| {
+        let directory = lock.parent().filter(|p| !p.as_os_str().is_empty());
+        let directory = std::fs::canonicalize(directory.unwrap_or(Path::new("."))).ok()?;
+        Some(directory.join(lock.file_name()?))
+    })
 }
 
-/// The record at `path`, `None` where there is none or it does not read.
-pub(crate) fn read(path: &Path) -> Option<Record> {
-    Record::parse(&std::fs::read_to_string(path).ok()?)
+/// Where the record of the lock at `lock` is kept under `state_root`: one per lock, named by the
+/// lock's path made canonical, so a lock reached by two paths keeps one. `None` where no
+/// directory of the lock can be made canonical.
+pub(crate) fn record_path(state_root: &Path, lock: &Path) -> Option<PathBuf> {
+    let mut h = Fnv::new();
+    h.write_bytes(canonical(lock)?.as_os_str().as_bytes());
+    Some(state_root.join("follows").join(h.hex()))
+}
+
+/// The record of the lock at `lock` where it was made for `pin` and the locked `commit`, `None`
+/// where there is none, it does not read, or it is of another pin or another locked commit.
+pub(crate) fn held(state_root: &Path, lock: &Path, pin: &Pin, commit: &str) -> Option<Record> {
+    let record = Record::parse(&std::fs::read_to_string(record_path(state_root, lock)?).ok()?)?;
+    (record.of == Asked::new(pin, commit)).then_some(record)
 }
 
 /// Write `record` to `path`, to a scratch file beside it renamed over it.
@@ -136,6 +184,7 @@ pub(crate) fn ask(
     deadline: Duration,
 ) -> Option<Record> {
     let mut record = Record {
+        of:            Asked::new(pin, standing.commit),
         asked:         now,
         answered:      false,
         newer_inside:  String::new(),
@@ -225,8 +274,11 @@ pub(crate) fn daily(
         .ok()
         .flatten()
         .filter(|l| l.is_of(&pin.reference, &pin.url))?;
-    let path = record_path(state_root, pin);
-    if !Record::due(read(&path).as_ref(), now) {
+    let path = record_path(state_root, &at.lock)?;
+    if !Record::due(
+        held(state_root, &at.lock, pin, &locked.commit).as_ref(),
+        now,
+    ) {
         return None;
     }
     let standing = Standing {

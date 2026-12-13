@@ -456,3 +456,7 @@ fn the_query_is_the_name_the_tool_gives_and_takes_check_and_update_only() {
         );
     }
 }
+
+// What the query prints of the ask, per lock, and the newer versions it names.
+#[path = "pin_query_tests/per_lock.rs"]
+mod per_lock;

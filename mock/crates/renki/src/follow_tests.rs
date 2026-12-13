@@ -91,8 +91,22 @@ impl Fixture {
         daily(&T, at, &self.state, false, &ThisProcess, now, ASK_DEADLINE)
     }
 
+    /// The record kept for the lock of `at`, whatever pin and commit it was made for.
     fn record(&self, at: &PinAt) -> Option<Record> {
-        read(&record_path(&self.state, &at.pin))
+        let path = record_path(&self.state, &at.lock)?;
+        Record::parse(&std::fs::read_to_string(path).ok()?)
+    }
+
+    /// The commit the lock of `at` holds.
+    fn locked_commit(&self, at: &PinAt) -> String {
+        Locked::read(&at.lock).unwrap().unwrap().commit
+    }
+
+    /// How many records the state root holds.
+    fn records(&self) -> usize {
+        std::fs::read_dir(self.state.join("follows"))
+            .map(|d| d.count())
+            .unwrap_or(0)
     }
 }
 
@@ -241,7 +255,9 @@ fn a_record_from_the_future_does_not_hold_the_ask_back() {
     let f = Fixture::new();
     let at = f.range_locked();
     f.release("0.4.2");
-    write(&record_path(&f.state, &at.pin), &Record {
+    let path = record_path(&f.state, &at.lock).unwrap();
+    write(&path, &Record {
+        of:            Asked::new(&at.pin, &f.locked_commit(&at)),
         asked:         NOW + 10 * DAY,
         answered:      true,
         newer_inside:  String::new(),
@@ -345,15 +361,32 @@ fn a_lock_of_another_pin_is_not_compared_to() {
 #[test]
 fn a_record_reads_back_and_garbage_is_no_record() {
     let held = Record {
+        of:            Asked::new(&pin(), "c0ffee"),
         asked:         42,
         answered:      true,
         newer_inside:  "0.4.2".into(),
         newer_outside: String::new(),
         newer_head:    String::new(),
     };
-    assert_eq!(Record::parse(&held.render()), Some(held));
+    assert_eq!(Record::parse(&held.render()), Some(held.clone()));
+    let text = held.render();
+    for cut in ["form=", "value=", "url=", "commit="] {
+        let without: String = text
+            .lines()
+            .filter(|l| !l.starts_with(cut))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert_eq!(Record::parse(&without), None, "{cut}");
+    }
     for bad in ["", "asked=x\n", "asked=1\nanswered=maybe\n", "answered=yes\nasked=1\n"] {
         assert_eq!(Record::parse(bad), None, "{bad:?}");
+    }
+}
+
+fn pin() -> Pin {
+    Pin {
+        url:       "u".to_string(),
+        reference: Reference::Range("^0.4".into()),
     }
 }
 
@@ -361,6 +394,7 @@ fn a_record_reads_back_and_garbage_is_no_record() {
 #[test]
 fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
     let held = Record {
+        of:            Asked::new(&pin(), "c0ffee"),
         asked:         NOW,
         answered:      false,
         newer_inside:  String::new(),
@@ -372,3 +406,7 @@ fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
     assert!(!Record::due(Some(&held), NOW + DAY - 1));
     assert!(Record::due(Some(&held), NOW + DAY));
 }
+
+// The record of a lock: its path made canonical, the pin and the locked commit.
+#[path = "follow_tests/per_lock.rs"]
+mod per_lock;
