@@ -21,6 +21,21 @@ const KEY: usize = 256;
 /// What a name that holds an escape and is longer than `KEY` is refused with.
 const LONG_NAME: &str = "the name holds an escape and is longer than 256 bytes";
 
+/// What a name whose quotes do not close where its segment ends is refused with.
+const QUOTE_NAME: &str = "the name's quotes do not close where its segment ends";
+
+/// What a name holding an escape of no basic string is refused with.
+const ESCAPE_NAME: &str = "the name holds an escape that is no escape of a basic string";
+
+/// The words a key's name is refused with, true of what refused it.
+const fn refused_name(bad: dotted::BadName) -> &'static str {
+    match bad {
+        dotted::BadName::Quote => QUOTE_NAME,
+        dotted::BadName::Escape => ESCAPE_NAME,
+        dotted::BadName::Short => LONG_NAME,
+    }
+}
+
 /// The names directly under `key` in any layer of the view, each once, in
 /// byte order; under the root, `meta` left out.
 pub(crate) struct Names<'r> {
@@ -112,7 +127,7 @@ impl<'r> de::MapAccess<'r> for Names<'r> {
             Ok(dotted::Name::Decoded(text)) => {
                 seed.deserialize(StrDeserializer::<Raised<'r>>::new(text))
             },
-            Err(_) => Err(de::Error::custom(LONG_NAME)),
+            Err(bad) => Err(de::Error::custom(refused_name(bad))),
         };
         handed.map(Some).map_err(|e| e.at(node.at()))
     }
@@ -418,3 +433,7 @@ impl<'r> de::VariantAccess<'r> for Content<'r> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "access_tests.rs"]
+mod tests;
