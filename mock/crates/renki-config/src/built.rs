@@ -236,7 +236,13 @@ impl<'d, St: Store> BuiltTable<'d, St> {
             if rest.is_empty() {
                 continue;
             }
-            let (field, deeper) = dotted::split(rest);
+            let (spelled, deeper) = dotted::split(rest);
+            // A field is named as every reader names a segment; one that holds
+            // an escape is no field of a row and is named as spelled.
+            let field = match dotted::name(spelled, &mut []) {
+                Outcome::Ok(dotted::Name::Borrowed(name)) => name,
+                _ => spelled,
+            };
             let text = match (deeper.is_empty(), St::get(&self.doc, k)) {
                 (true, Maybe::Is(Literal::Str(s))) => s,
                 (true, Maybe::Is(lit)) => word_of(lit.got()),

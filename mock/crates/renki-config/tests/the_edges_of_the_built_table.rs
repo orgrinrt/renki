@@ -97,12 +97,32 @@ fn a_key_that_is_no_target_is_refused_by_the_name_it_spells() {
     assert_eq!(walked(&row_under("X86")), vec![format!(
         "X86: \"X86\" {no_target}"
     )]);
-    // a name holding an escape cannot be handed on as the text it decodes to, so
-    // it is refused as the segment spelled
+    // a segment that holds an escape is refused as spelled: a target is borrowed
+    // from the document, and the text the escape decodes to is not the
+    // document's. Through the TOML store a quoted target is decoded and spelled
+    // bare, so it is taken; this toy store keeps the spelling, so the refusal
+    // of a segment holding an escape is met here
     let escaped = "\"x86_64\\u002dunknown-linux-gnu\"";
     let lines = walked(&row_under(escaped));
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0], format!("{escaped}: {escaped:?} {no_target}"));
+}
+
+// Fails when a row's field is taken out of its key by a split alone and not
+// named by `dotted::name`, so a quoted field is named with its quotes.
+#[test]
+fn a_quoted_field_of_no_kind_is_named_without_its_quotes() {
+    let target = "x86_64-unknown-linux-gnu";
+    let text = format!("{}tool_built.{target}.\"a b\" = \"x\"\n", row_under(target));
+    assert_eq!(walked(&text), vec![format!(
+        "{target} has a b, which is none of rev, url and sha256"
+    )]);
+    // a quoted field that names a kind is that kind
+    let quoted = format!(
+        "tool_built.{target}.\"rev\" = \"{REV}\"\ntool_built.{target}.url = \"{URL}\"\n\
+         tool_built.{target}.sha256 = \"{SHA}\"\n"
+    );
+    assert_eq!(walked(&quoted), vec![format!("{target} {REV}")]);
 }
 
 // Fails when a field holding a boolean, an integer, a list or a table is taken

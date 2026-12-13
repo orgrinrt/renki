@@ -233,6 +233,47 @@ fn a_key_that_is_no_target_refuses_the_read_by_the_name_it_spells() {
 }
 
 #[test]
+fn a_key_that_spells_an_escape_refuses_the_read_by_its_spelled_segment() {
+    // Mutation: naming such a key by anything but its spelled segment, its quotes trimmed off
+    // among them, or taking it, fails this.
+    let dir = repo();
+    let path = file(
+        dir.path(),
+        "t.toml",
+        &format!(
+            "[t_built.\"a\\\"b\"]\nrev = \"{REV}\"\nurl = \"https://e.example/a\"\nsha256 = \"{SHA}\"\n"
+        ),
+    );
+    let spelled = "\"a\\\"b\"";
+    assert_eq!(
+        Table::read(&T, &path).unwrap_err(),
+        format!(
+            "{}: t_built.{spelled}: {spelled:?} is no target triple: two to four segments of a-z, 0-9, _ and . joined by -",
+            path.display()
+        )
+    );
+}
+
+#[test]
+fn a_quoted_field_of_no_kind_refuses_the_read_by_its_name_unquoted() {
+    // Mutation: taking a row's field out of its key by a split alone, so the field is named with
+    // its quotes, fails this.
+    let dir = repo();
+    let text = format!(
+        "{}\"a b\" = \"x\"\n",
+        row(TARGET, REV, "https://e.example/a", SHA)
+    );
+    let path = file(dir.path(), "t.toml", &text);
+    assert_eq!(
+        Table::read(&T, &path).unwrap_err(),
+        format!(
+            "{}: t_built.{TARGET} has a b, which is none of rev, url and sha256",
+            path.display()
+        )
+    );
+}
+
+#[test]
 fn a_built_key_that_holds_no_table_is_refused_with_no_dot_after_the_key() {
     // Mutation: joining the key and the refusal by a dot, as every other line of the table is,
     // or passing over a key that holds no table, fails each.
