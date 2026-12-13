@@ -81,6 +81,35 @@ impl Told {
     }
 }
 
+/// The command that starts the engine at `bin`. An engine had for a pin is
+/// `told` where it came from. One built from a working tree by `--engine` was
+/// resolved from no pin, so it is handed neither variable, and one inherited
+/// from an engine that called the launcher is removed from its environment.
+pub(crate) fn engine_command(
+    tool: &Tool,
+    bin: &Path,
+    workdir: &Path,
+    extra: &[String],
+    args: &[OsString],
+    envs: &[(String, OsString)],
+    told: Option<&Told>,
+) -> Command {
+    use std::os::unix::process::CommandExt;
+    let argv = crate::cache::engine_command_line(tool, workdir, extra, args);
+    let mut cmd = Command::new(bin);
+    cmd.arg0(&argv[0])
+        .args(&argv[1 ..])
+        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_os_str())));
+    match told {
+        Some(told) => told.hand(tool, &mut cmd),
+        None => {
+            cmd.env_remove(engine_from_env(tool))
+                .env_remove(engine_commit_env(tool));
+        },
+    }
+    cmd
+}
+
 /// Replace this process with the engine, answering the error where the `exec`
 /// itself fails, which is the only way it returns.
 pub(crate) fn exec(
@@ -93,15 +122,7 @@ pub(crate) fn exec(
     told: Option<&Told>,
 ) -> std::io::Error {
     use std::os::unix::process::CommandExt;
-    let argv = crate::cache::engine_command_line(tool, workdir, extra, args);
-    let mut cmd = Command::new(bin);
-    cmd.arg0(&argv[0])
-        .args(&argv[1 ..])
-        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_os_str())));
-    if let Some(told) = told {
-        told.hand(tool, &mut cmd);
-    }
-    cmd.exec()
+    engine_command(tool, bin, workdir, extra, args, envs, told).exec()
 }
 
 /// The target families whose errors of a failed start differ.

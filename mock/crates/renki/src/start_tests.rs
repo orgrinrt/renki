@@ -6,9 +6,11 @@
 //! What the engine is told, and which errors of a failed start are the file's.
 
 use std::ffi::OsStr;
+use std::path::PathBuf;
 
 use super::*;
 use crate::manifest::{Pin, Reference};
+use crate::retry::BuildError;
 
 const T: Tool = Tool {
     short: "widget",
@@ -88,6 +90,153 @@ fn an_engine_kept_from_before_a_lock_has_no_commit_to_be_told() {
     .unwrap();
     let told = Told::of(EngineFrom::Source, &kept);
     assert_eq!(told.commit, None);
+}
+
+/// What the engine a run keeps from before a lock is told, with the remote gone so that the pin
+/// is never resolved: the engine is kept under `key_rev` of the url, with cargo's record of
+/// `source` where one is given.
+fn told_of_the_engine_kept_from_before(
+    reference: Reference,
+    key_rev: &str,
+    source: Option<&str>,
+) -> Told {
+    use crate::ask::{ASK_DEADLINE, ThisProcess};
+    use crate::built_table::Table;
+    use crate::resolution::{PinAt, resolved_and_built};
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, root) = (dir.path().join("cache"), dir.path().join("repo"));
+    std::fs::create_dir_all(&root).unwrap();
+    let gone = dir
+        .path()
+        .join("gone")
+        .join("remote.git")
+        .display()
+        .to_string();
+    let toolchain = crate::cache::rustc_fingerprint(Some(&root));
+    let key = crate::cache::compute_key(&gone, key_rev, &toolchain);
+    let kept = crate::cache::builds_dir(&cache).join(key);
+    std::fs::create_dir_all(kept.join("bin")).unwrap();
+    std::fs::write(kept.join("bin").join(T.engine_bin_name()), "kept").unwrap();
+    if let Some(source) = source {
+        let record = format!("[v1]\n\"engine 1.2.3 ({source})\" = [\"engine\"]\n");
+        std::fs::write(kept.join(".crates.toml"), record).unwrap();
+    }
+    let at = PinAt {
+        pin:       Pin {
+            url: gone,
+            reference,
+        },
+        lock:      crate::lock::lock_path(&root.join("widget.toml")),
+        untracked: None,
+        built:     Table::default(),
+    };
+    let built = resolved_and_built(
+        &T,
+        &at,
+        &cache,
+        &root,
+        &ThisProcess,
+        ASK_DEADLINE,
+        |_: &Tool, _: &Path, _: &str, _: &Resolved, _: &Path| -> Result<PathBuf, BuildError> {
+            panic!("a build was asked for")
+        },
+    )
+    .unwrap();
+    Told::of(built.from, &built.resolved)
+}
+
+// Fails if the engine of the upgrade, kept from before a lock, is told a word other than the one
+// its record gives, or a commit: `source` for a tag and for a version whose record names no
+// registry, `registry` for a version whose record names one, and never a commit.
+#[test]
+fn an_engine_kept_from_before_a_lock_is_told_registry_or_source_and_no_commit() {
+    let registry = "registry+https://github.com/rust-lang/crates.io-index";
+    let cases = [
+        (
+            Reference::Tag("v1".into()),
+            "tag:v1",
+            None,
+            EngineFrom::Source,
+        ),
+        (
+            Reference::Version("1.2.3".into()),
+            "v:1.2.3",
+            Some(registry),
+            EngineFrom::Registry,
+        ),
+        (
+            Reference::Version("1.2.3".into()),
+            "v:1.2.3",
+            Some("sparse+https://index.example.org/"),
+            EngineFrom::Registry,
+        ),
+    ];
+    for (reference, key_rev, source, from) in cases {
+        let told = told_of_the_engine_kept_from_before(reference, key_rev, source);
+        assert_eq!(
+            told,
+            Told {
+                from,
+                commit: None
+            },
+            "{key_rev} {source:?}"
+        );
+        let mut cmd = Command::new("true");
+        told.hand(&T, &mut cmd);
+        assert_eq!(
+            env_of(&cmd, "WIDGET_ENGINE_FROM"),
+            Some(Some(OsStr::new(from.as_str())))
+        );
+        assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+    }
+}
+
+// Fails if an engine run by `--engine`, resolved from no pin, is handed either variable, or one it
+// inherited from an engine that called the launcher is left in its environment: the command removes
+// both, whatever the tool's own environment holds of them.
+#[test]
+fn an_engine_run_by_the_override_is_handed_neither_variable() {
+    let inherited = [
+        ("WIDGET_ENGINE_FROM".to_string(), "built".into()),
+        ("WIDGET_ENGINE_COMMIT".to_string(), COMMIT.into()),
+        ("WIDGET_OTHER".to_string(), "kept".into()),
+    ];
+    let cmd = engine_command(
+        &T,
+        Path::new("/engine"),
+        Path::new("/work"),
+        &[],
+        &[],
+        &inherited,
+        None,
+    );
+    assert_eq!(env_of(&cmd, "WIDGET_ENGINE_FROM"), Some(None));
+    assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+    assert_eq!(env_of(&cmd, "WIDGET_OTHER"), Some(Some(OsStr::new("kept"))));
+}
+
+// Fails if an engine had for a pin is handed its variables by anything but the command's own path:
+// the told engine is handed its word and its commit, and the removal belongs to the override alone.
+#[test]
+fn an_engine_had_for_a_pin_is_handed_what_it_is_told_by_the_command() {
+    let told = Told::of(EngineFrom::Built, &resolved());
+    let cmd = engine_command(
+        &T,
+        Path::new("/engine"),
+        Path::new("/work"),
+        &[],
+        &[],
+        &[],
+        Some(&told),
+    );
+    assert_eq!(
+        env_of(&cmd, "WIDGET_ENGINE_FROM"),
+        Some(Some(OsStr::new("built")))
+    );
+    assert_eq!(
+        env_of(&cmd, "WIDGET_ENGINE_COMMIT"),
+        Some(Some(OsStr::new(COMMIT)))
+    );
 }
 
 #[test]
