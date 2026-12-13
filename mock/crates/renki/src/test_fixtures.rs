@@ -21,14 +21,41 @@ pub(crate) fn curl_standing_in(dir: &Path, body: &str) -> Command {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let curl = bin.join("curl");
-    std::fs::write(&curl, format!("#!/bin/sh\n{body}\n")).unwrap();
+    // A call that sets the probe variable ends before the body, so the wait below runs nothing
+    // of it.
+    std::fs::write(
+        &curl,
+        format!("#!/bin/sh\nif [ -n \"$RENKI_STANDING_IN_PROBE\" ]; then exit 0; fi\n{body}\n"),
+    )
+    .unwrap();
     std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    runs_once_started(&curl);
     let mut path = OsString::from(&bin);
     path.push(":");
     path.push(std::env::var_os("PATH").unwrap_or_default());
     let mut command = Command::new("curl");
     command.env("PATH", path);
     command
+}
+
+/// Wait until `script`, only just written, can be run.
+///
+/// Another test's child forked while the script was open for writing may still hold it, and the
+/// file is then busy to run until that child has started: the script is run, with the probe
+/// variable set so it ends at once, until it starts.
+fn runs_once_started(script: &Path) {
+    for _ in 0 .. 500 {
+        let started = Command::new(script)
+            .env("RENKI_STANDING_IN_PROBE", "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        match started {
+            Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(Duration::from_millis(10)),
+            _ => break,
+        }
+    }
 }
 
 /// A `git` a test hands to the launcher's questions of a remote in place of the one on the path.
@@ -50,23 +77,14 @@ impl GitStandingIn {
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n{body}\nexec git \"$@\"\n",
+                "#!/bin/sh\nif [ -n \"$RENKI_STANDING_IN_PROBE\" ]; then exit 0; fi\nprintf '%s\\n' \
+                 \"$*\" >> '{}'\n{body}\nexec git \"$@\"\n",
                 log.display()
             ),
         )
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // Another test's child forked while the script was open for writing may still hold it, and
-        // the file is then busy to run until that child has started: ask until it runs.
-        for _ in 0 .. 500 {
-            match Command::new(&script).arg("version").output() {
-                Err(e) if e.raw_os_error() == Some(26) => {
-                    std::thread::sleep(Duration::from_millis(10));
-                },
-                _ => break,
-            }
-        }
-        std::fs::write(&log, "").unwrap();
+        runs_once_started(&script);
         GitStandingIn {
             script,
             log,

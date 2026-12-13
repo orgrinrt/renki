@@ -19,6 +19,8 @@
 
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -85,6 +87,16 @@ impl<'w, W: Write> Take<'w, W> {
         }
     }
 
+    /// The most the next read asks for: what the limit still holds, at most a
+    /// chunk, and one byte where it holds nothing, so a read never takes more
+    /// than the limit and the first byte past it is the one that refuses.
+    fn room(&self) -> usize {
+        match self.limit - self.count {
+            0 => 1,
+            left => left.min(CHUNK as u64) as usize,
+        }
+    }
+
     /// Count the chunk, refuse where the count passes the limit, digest it,
     /// write it. A refused chunk is not digested and not written.
     fn take(&mut self, chunk: &[u8]) -> Result<(), String> {
@@ -110,9 +122,9 @@ fn past(deadline: Duration) -> String {
     format!("it was not read within {deadline:?}")
 }
 
-/// The next chunk of `from`, at most `CHUNK` bytes, and `0` where it holds no
-/// more for now.
-fn next(from: &mut File, chunk: &mut [u8], what: &str) -> Result<usize, String> {
+/// The next bytes of `from`, as many as `chunk` holds, and `0` where it holds
+/// no more.
+fn next(from: &mut impl Read, chunk: &mut [u8], what: &str) -> Result<usize, String> {
     loop {
         match from.read(chunk) {
             Err(e) if e.kind() == ErrorKind::Interrupted => {},
@@ -151,7 +163,8 @@ fn read_file(
         if started.elapsed() >= deadline {
             return Err(past(deadline));
         }
-        match next(&mut file, &mut chunk, &what)? {
+        let room = take.room();
+        match next(&mut file, &mut chunk[.. room], &what)? {
             0 => return Ok(()),
             n => take.take(&chunk[.. n])?,
         }
@@ -170,12 +183,13 @@ fn whole_seconds(deadline: Duration) -> u64 {
 /// `Address` holds no user information, so no credential is sent. A redirect
 /// is followed only to https, and a read that stalls ends.
 ///
-/// `curl`'s standard output is a scratch file the launcher reads as it grows,
-/// in chunks, and its standard error another, read into the line. The
-/// launcher owns no thread and no pipe a child that stops writing could hold
-/// it on, so the deadline is kept whatever the child is doing. A child that
-/// writes faster than a look is taken can pass the limit by what it writes in
-/// that time, and none of that is digested or written.
+/// `curl`'s standard output is one end of a connected pair of unix sockets,
+/// read at the other end in chunks with no thread, each read waiting at most
+/// until the next look at the child or the deadline, so the deadline is kept
+/// whatever the child is doing. Nothing of the output is held on disk but what
+/// is written to the sink, and a child that writes past the limit is held back
+/// by what has not been read. Its standard error is a scratch file, read into
+/// the line.
 fn read_curl(
     mut curl: Command,
     address: Address<'_>,
@@ -183,10 +197,10 @@ fn read_curl(
     started: Instant,
     deadline: Duration,
 ) -> Result<(), String> {
-    let body = Scratch::new("curl")?;
     let words = Scratch::new("curl")?;
-    let mut growing = body.reader("curl")?;
-    let mut child = curl
+    let (mut output, childs) =
+        UnixStream::pair().map_err(|e| format!("curl could not be handed its output: {e}"))?;
+    let spawned = curl
         .args([
             "-q",
             "--fail",
@@ -211,17 +225,20 @@ fn read_curl(
         .args(["--output", "-", "--"])
         .arg(address.as_str())
         .stdin(Stdio::null())
-        .stdout(body.for_child("curl")?)
+        .stdout(Stdio::from(OwnedFd::from(childs)))
         .stderr(words.for_child("curl")?)
-        .spawn()
-        .map_err(|e| {
-            if e.kind() == ErrorKind::NotFound {
-                "curl is not on the path".to_string()
-            } else {
-                format!("curl could not be run: {e}")
-            }
-        })?;
-    let status = match follow(&mut child, &mut growing, take, started, deadline) {
+        .spawn();
+    // The command holds the child's end of the pair until it is dropped, and
+    // the output ends only where every holder of that end has closed it.
+    drop(curl);
+    let mut child = spawned.map_err(|e| {
+        if e.kind() == ErrorKind::NotFound {
+            "curl is not on the path".to_string()
+        } else {
+            format!("curl could not be run: {e}")
+        }
+    })?;
+    let status = match follow(&mut child, &mut output, take, started, deadline) {
         Ok(status) => status,
         Err(why) => {
             // Ended whatever it is doing.
@@ -248,39 +265,81 @@ fn read_curl(
     })
 }
 
+/// What one read of the child's output came to.
+enum Pull {
+    /// A chunk was handed to `take`.
+    Took,
+    /// Nothing came before the read's timeout.
+    Quiet,
+    /// The output has ended.
+    Closed,
+}
+
+/// One read of `output`, at most what `take` has room for, handed on.
+fn pull(
+    output: &mut UnixStream,
+    chunk: &mut [u8],
+    take: &mut Take<'_, impl Write>,
+) -> Result<Pull, String> {
+    let room = take.room();
+    match output.read(&mut chunk[.. room]) {
+        Ok(0) => Ok(Pull::Closed),
+        Ok(n) => take.take(&chunk[.. n]).map(|()| Pull::Took),
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+            ) =>
+        {
+            Ok(Pull::Quiet)
+        },
+        Err(e) => Err(format!("curl's output could not be read: {e}")),
+    }
+}
+
 /// Hand the chunks of what `child` writes to `take` as they come, until it has
 /// exited and what it wrote is read, or the deadline, a refusal of `take` or a
 /// failed read ends it.
+///
+/// Each read waits at most until the next look at the child or the deadline,
+/// whichever is sooner. A child that closes its output and keeps running is
+/// looked at every `LOOK` until it exits or the deadline passes.
 fn follow(
     child: &mut Child,
-    growing: &mut File,
+    output: &mut UnixStream,
     take: &mut Take<'_, impl Write>,
     started: Instant,
     deadline: Duration,
 ) -> Result<ExitStatus, String> {
     let mut chunk = vec![0_u8; CHUNK];
+    let mut closed = false;
     loop {
-        if started.elapsed() >= deadline {
-            return Err(past(deadline));
-        }
-        match next(growing, &mut chunk, "curl's output")? {
-            0 => {},
-            n => {
-                take.take(&chunk[.. n])?;
-                continue;
-            },
+        let left = match deadline.checked_sub(started.elapsed()) {
+            Some(left) if !left.is_zero() => left,
+            _ => return Err(past(deadline)),
+        };
+        let wait = left.min(LOOK);
+        if !closed {
+            output
+                .set_read_timeout(Some(wait))
+                .map_err(|e| format!("curl's output could not be waited on: {e}"))?;
+            match pull(output, &mut chunk, take)? {
+                Pull::Took => continue,
+                Pull::Quiet => {},
+                Pull::Closed => closed = true,
+            }
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                // What it wrote between the last read and its exit.
-                loop {
-                    match next(growing, &mut chunk, "curl's output")? {
-                        0 => return Ok(status),
-                        n => take.take(&chunk[.. n])?,
-                    }
-                }
+                // What it wrote before its exit is in the socket already.
+                output
+                    .set_nonblocking(true)
+                    .map_err(|e| format!("curl's output could not be read: {e}"))?;
+                while let Pull::Took = pull(output, &mut chunk, take)? {}
+                return Ok(status);
             },
-            Ok(None) => std::thread::sleep(LOOK),
+            Ok(None) if closed => std::thread::sleep(wait),
+            Ok(None) => {},
             Err(e) => return Err(format!("curl could not be waited for: {e}")),
         }
     }

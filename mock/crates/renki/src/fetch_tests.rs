@@ -221,7 +221,7 @@ fn a_file_over_the_limit_is_refused_with_no_byte_past_it_written() {
     let (out, sink, elapsed) = fetched(curl, 40, LONG);
     let why = err_of(out);
     assert!(why.contains("40 bytes"), "{why}");
-    assert!(sink.len() <= 40, "{} bytes written", sink.len());
+    assert_eq!(sink, [0_u8; 40]);
     assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
 }
 
@@ -354,7 +354,7 @@ fn a_local_file_over_the_limit_is_refused() {
     let (out, sink) = fetched_file(dir.path(), &file, 40, LONG);
     let why = err_of(out);
     assert!(why.contains("40 bytes"), "{why}");
-    assert!(sink.len() <= 40);
+    assert_eq!(sink, [7_u8; 40]);
 }
 
 // Fails if a directory is opened and read as a file.
@@ -403,3 +403,7 @@ fn a_local_read_past_the_deadline_is_refused() {
     assert!(why.contains("0ns"), "{why}");
     assert!(sink.is_empty());
 }
+
+// What the child's standard output is, and how far a child can get with it.
+#[path = "fetch_tests/the_output.rs"]
+mod the_output;
