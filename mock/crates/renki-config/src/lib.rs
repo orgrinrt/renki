@@ -72,7 +72,7 @@ mod version;
 mod walk;
 
 pub use address::Address;
-pub use built::{BadBuilt, Built, BuiltTable};
+pub use built::{BadBuilt, Built, BuiltTable, StackedBuilt};
 pub use held::{FirstHeld, Naming};
 pub use kind::{Bool, Choice, Choices, Int, Kind, List, PathText, PredicateName, Text};
 pub use layer::{BadLayer, LayerName, Order, Part, layer_of};
