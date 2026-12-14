@@ -421,6 +421,8 @@ const NAMEABLE: &[&str] = &[
     "Descriptor",
     "Descriptor::check",
     "Git",
+    "Header",
+    "Header::of_keys",
     "Hooks",
     "Local",
     "Locate",
@@ -446,6 +448,7 @@ const NAMEABLE: &[&str] = &[
     "locate",
     "materialise",
     "places_itself",
+    "with_manifest",
 ];
 
 #[test]
@@ -457,6 +460,8 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _: renki::Anchor = renki::Anchor::Marker(".git");
     let _: Option<renki::Check> = None;
     let _ = renki::Cli::DIR_FLAG;
+    let _: fn(&renki::PinKeys, &renki_config::Stack<'_, renki_manifest::Toml>) -> renki::Header =
+        renki::Header::of_keys;
     let _: renki::Hooks = renki::Hooks::NONE;
     let _: renki::Locate = renki::Locate::DEFAULT;
     let _: fn(&renki::Pin) -> (&str, &renki::Reference) = |p| (&p.url, &p.reference);
@@ -485,9 +490,15 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _ = renki::extension::locate;
     let _ = renki::extension::command;
 
+    // The reader beside the launcher: a base that is not there is no error, and
+    // the closure is handed the empty stack.
+    let read: Result<(), String> =
+        renki::with_manifest(Path::new("no-such-manifest.toml"), |_| Ok(()));
+    assert_eq!(read, Ok(()));
+
     assert_eq!(
         NAMEABLE.len(),
-        36,
+        39,
         "a row was added without a reference above"
     );
 }
