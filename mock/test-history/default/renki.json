@@ -3,10 +3,10 @@
   "flavour": "",
   "member": "renki",
   "green": {
-    "full": "71783bb0d7f3e1a64148c30409d73311a89c73968588a1cc02ec106016ade49e",
+    "full": "f0b1a3de6d6522f9a8d1fbffded4655ccd358b0eb37d9d72eeae17a43cf61280",
     "own": {
-      "renki": "3beae1028d5084f56f21a9575ccf89970cd0501acf0eac4a2d782ed41a9ec911",
-      "renki-config": "111173b984d9f0be89bf68d4ab4e8f0ea032c51acfc312a5682f8f5306ef181c",
+      "renki": "72ee9aab6f1587a88ebaa5d788655ddd768a27cd9d74ee512f665ecd2024915a",
+      "renki-config": "43dd7591b42442cb7e56e736e6a1939c47de1fc1941dc09a0e9bc59154868276",
       "renki-dirs": "636a19e3d2228fc5a17935da401e3c79719095f27b5c1eb10e4956404e176202",
       "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
       "renki-manifest-serde": "982f48aedce28b927e334063596654357d5745cc199bb3ef35fade252704fd21"
@@ -14,10 +14,10 @@
   },
   "tests": {},
   "bins": {
-    "renki": "3c921f2d2381e3ca43927972a8e82f26a74dea9d9033927c6195ef83aea97ebe",
-    "renki::a_manifest_is_read_as_the_launcher_reads_it": "48658472626f2cee2a17370fbd113d8845467650729c58a7a2f4270c2a05cff4",
-    "renki::every_rust_file_is_under_the_header_tool": "b3de3821d33de0bd93406adba1c209330b3289d444651d8b7856fbba90435ca9",
-    "renki::the_readme_tells_the_truth_about_the_package": "d50290f28933765780747a1aee9b6db9c2a088798793c441b75f15155a891e59",
-    "renki::the_unix_assumption_is_stated": "cc908df56e4f0383df21955762d438c9677174c7f6dfac11892cfedb8e71432a"
+    "renki": "5691027fc06621542c0438cb69fca8f60b5ca75118383dfa6f3758de735ee3dd",
+    "renki::a_manifest_is_read_as_the_launcher_reads_it": "b96f8b895e25663f04dc14a4c972bfb6a038a163fb36dc2e053690965e498264",
+    "renki::every_rust_file_is_under_the_header_tool": "9c2b96ed320993a5bbd48191658de9303dc74ceed437f7ea2ad3504ee9c9a4a6",
+    "renki::the_readme_tells_the_truth_about_the_package": "b2a0b48eb43710a316ce60f2ad955ed3d241be0dd23cc66724915f99c7cbca03",
+    "renki::the_unix_assumption_is_stated": "bad4203245282db81ff82a94d45bcc155ff743afe558214ccc5c59a95397c322"
   }
 }

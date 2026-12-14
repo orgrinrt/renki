@@ -3,41 +3,48 @@
   "flavour": "",
   "member": "renki-manifest",
   "green": {
-    "full": "b2732dcfa4670c559edb1236d43c9e537010afc204c893ea34beb712b3387a21",
+    "full": "6a7954f001bae712b03d43c5eed9f620acd315ef9c7fa9d213c650e6befdf694",
     "own": {
-      "renki-config": "111173b984d9f0be89bf68d4ab4e8f0ea032c51acfc312a5682f8f5306ef181c",
-      "renki-manifest": "9d24e0fbb69f13122186c38e4b0b82c7f57b6c1026669317b55c9607dd58cd46"
+      "renki-config": "43dd7591b42442cb7e56e736e6a1939c47de1fc1941dc09a0e9bc59154868276",
+      "renki-manifest": "6498b5856f41fbd2562d747ced8ce57edeaa2ff349036dbd4842e0c670253570"
     }
   },
   "tests": {
+    "renki-manifest::every_target_unix_names_builds": {
+      "the_library_builds_for_every_target_unix_names": {
+        "secs": 12.7,
+        "passed": true,
+        "passed_at": "05edec3bacf82f99d7c04672cb1b2d4a0b6b22d30c95f9ca7d78290f444caabb"
+      }
+    },
     "renki-manifest::the_posix_reader_answers_every_fixture": {
       "the_posix_reader_answers_every_fixture_from_a_directory_with_a_space_and_a_quote": {
         "secs": 14.1,
         "passed": true,
-        "passed_at": "4e6821432b4e70d434e8e8c3abe17b43e1a11ca7f56490a3780c3f29f5cec3a0"
+        "passed_at": "8bc814153281c437d3f9fb8d6d72539dbed2add226bfd27bdca98cd3da376c27"
       },
       "the_posix_reader_answers_every_fixture_under_every_shell_and_awk": {
         "secs": 11.3,
         "passed": true,
-        "passed_at": "4e6821432b4e70d434e8e8c3abe17b43e1a11ca7f56490a3780c3f29f5cec3a0"
+        "passed_at": "8bc814153281c437d3f9fb8d6d72539dbed2add226bfd27bdca98cd3da376c27"
       },
       "the_suite_turns_red_over_a_reader_broken_on_purpose": {
         "secs": 7.5,
         "passed": true,
-        "passed_at": "4e6821432b4e70d434e8e8c3abe17b43e1a11ca7f56490a3780c3f29f5cec3a0"
+        "passed_at": "8bc814153281c437d3f9fb8d6d72539dbed2add226bfd27bdca98cd3da376c27"
       }
     }
   },
   "bins": {
-    "renki-manifest": "7a85d8b127302ccc14fb8895bd22dcc9cef7919fd2a42bb73421923e5f8eb2c6",
-    "renki-manifest::a_quoted_segment_is_spelled_and_reached": "a1fe0e5945aa80558b8cb4eced173561aa822a86aef3adf204fa434956509f87",
-    "renki-manifest::every_refusal_is_one_line_of_the_design": "0b3125d8faa7c57350f1acb7877f4afc5e9c1741ab3e86d8472dfcaa16048e27",
-    "renki-manifest::every_target_unix_names_builds": "07bcd500d6d3650d25f831cefcc5243a19da52e797770e227c49836a25209b50",
-    "renki-manifest::the_c_calls_on_this_host": "fcb67962a945be0ffad489443c841fcb141f9615a3f847d8542c3c5cda4064a0",
-    "renki-manifest::the_posix_reader_answers_every_fixture": "4e6821432b4e70d434e8e8c3abe17b43e1a11ca7f56490a3780c3f29f5cec3a0",
-    "renki-manifest::the_readme_tells_the_truth_about_the_package": "bcd2aa7a285431f482b94ba6e994ef719ebf85ddbf06debc6393fa14692007c1",
-    "renki-manifest::the_room": "4a16bf9aa065ece5c74c01eee2b24d90128d3db998c1ff84891758c9cab89b61",
-    "renki-manifest::the_shelves_a_text_needs": "29108eb690d4fe447c128690a71c2dc19b30f0b89e6c97820deb477884c98cff",
-    "renki-manifest::the_toml_store": "7445a8db9ca969c71de641ca230868d722abfa91fd361eb0aca3b651e865e6b1"
+    "renki-manifest": "0dd00fac644c9275343f1270b3b14d11df5612673ef9e359c5a19109e27a754b",
+    "renki-manifest::a_quoted_segment_is_spelled_and_reached": "c864dc64aab7e117b97094b31cd342be9cd5355885c5a72628dbf84274bdfafc",
+    "renki-manifest::every_refusal_is_one_line_of_the_design": "7d8db610ab161809cf78d81d9ccf2496010071c60c899fddcb5292c731d444aa",
+    "renki-manifest::every_target_unix_names_builds": "05edec3bacf82f99d7c04672cb1b2d4a0b6b22d30c95f9ca7d78290f444caabb",
+    "renki-manifest::the_c_calls_on_this_host": "24a8d3b278896bd8d763f502b3abf04b007c10dadda3350db1941cbf675a6ccd",
+    "renki-manifest::the_posix_reader_answers_every_fixture": "8bc814153281c437d3f9fb8d6d72539dbed2add226bfd27bdca98cd3da376c27",
+    "renki-manifest::the_readme_tells_the_truth_about_the_package": "707000c20269ec3d8e782253e1312badc5dce5962bd41420a9a47b65b8f74216",
+    "renki-manifest::the_room": "89be786ffb506a9ffec44e189b96a44ffcd9b386da148b75877ac1f7fd6e9098",
+    "renki-manifest::the_shelves_a_text_needs": "54633c1e3db3aefe5c715bd2e1cce7722a1857a7efedfc711bd5ded5c0da3c0d",
+    "renki-manifest::the_toml_store": "b9665c437b5134b78bc1ccc18d79b11d017fad4d8e6500c0751e8afe50136e0f"
   }
 }
