@@ -28,6 +28,11 @@ pub(crate) fn engine_commit_env(tool: &Tool) -> String {
     format!("{}_ENGINE_COMMIT", tool.short.to_uppercase())
 }
 
+/// The variable that tells the engine the source its commit is of.
+pub(crate) fn engine_url_env(tool: &Tool) -> String {
+    format!("{}_ENGINE_URL", tool.short.to_uppercase())
+}
+
 /// Where an engine came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EngineFrom {
@@ -50,33 +55,47 @@ impl EngineFrom {
     }
 }
 
-/// What the engine is told of itself: where it came from, and the commit it
-/// runs where it has one.
+/// What the engine is told of itself: where it came from, the commit it runs
+/// where it has one, and the url the pin resolved that commit against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Told {
     pub(crate) from:   EngineFrom,
     pub(crate) commit: Option<String>,
+    /// The pin's url, wherever there is a commit and never where there is none.
+    pub(crate) url:    Option<String>,
 }
 
 impl Told {
     /// What an engine had for `resolved` from `from` is told. An engine the
     /// registry built is told no commit, since none was asked of it, and
-    /// neither is one kept from before a lock, which has none.
+    /// neither is one kept from before a lock, which has none; the url goes
+    /// with the commit, so the two always name one source and one commit of it.
+    /// It is the pin's url, never the address of the row of a built file.
     pub(crate) fn of(from: EngineFrom, resolved: &Resolved) -> Told {
-        let commit = resolved.git_ref().map(|(_, commit)| commit.to_owned());
+        let commit = resolved
+            .git_ref()
+            .map(|(_, commit)| commit.to_owned())
+            .filter(|_| from != EngineFrom::Registry);
+        let url = commit.as_ref().map(|_| resolved.pin.url.clone());
         Told {
             from,
-            commit: commit.filter(|_| from != EngineFrom::Registry),
+            commit,
+            url,
         }
     }
 
-    /// Hand it to `cmd`: the commit is removed from the environment where there
-    /// is none, so an inherited one never names another engine's.
+    /// Hand it to `cmd`: the commit and the url are removed from the
+    /// environment where there are none, so an inherited one never names
+    /// another engine's.
     pub(crate) fn hand(&self, tool: &Tool, cmd: &mut Command) {
         cmd.env(engine_from_env(tool), self.from.as_str());
         match &self.commit {
             Some(commit) => cmd.env(engine_commit_env(tool), commit),
             None => cmd.env_remove(engine_commit_env(tool)),
+        };
+        match &self.url {
+            Some(url) => cmd.env(engine_url_env(tool), url),
+            None => cmd.env_remove(engine_url_env(tool)),
         };
     }
 }
@@ -104,7 +123,8 @@ pub(crate) fn engine_command(
         Some(told) => told.hand(tool, &mut cmd),
         None => {
             cmd.env_remove(engine_from_env(tool))
-                .env_remove(engine_commit_env(tool));
+                .env_remove(engine_commit_env(tool))
+                .env_remove(engine_url_env(tool));
         },
     }
     cmd

@@ -162,6 +162,25 @@ fn a_row_taken_is_placed_under_its_digest_and_builds_nothing() {
     assert_eq!(std::fs::read(&built.bin).unwrap(), BODY);
 }
 
+// Fails if an engine had as a built file is told the address of the row it was read from, or no url,
+// where the pin names another: the pin's url is where its commit is, and the row's address only says
+// where the bytes were read.
+#[test]
+fn a_built_engine_is_told_the_pins_url_and_not_the_rows_address() {
+    let f = Fixture::new();
+    let mut at = f.at(COMMIT, f.table(Some(f.row(COMMIT, digest_of(BODY)))));
+    at.pin.url = "ssh://pin.example/engine".into();
+    let built = f.run(&at, never).unwrap();
+    assert_eq!(built.from, EngineFrom::Built);
+    let told = crate::start::Told::of(built.from, &built.resolved);
+    assert_eq!(told.commit.as_deref(), Some(COMMIT));
+    assert_eq!(told.url.as_deref(), Some("ssh://pin.example/engine"));
+    assert_ne!(
+        told.url.as_deref(),
+        Some(format!("file://{}", f.source.display()).as_str())
+    );
+}
+
 // Fails if a kept file is read again: the source is gone, so a second read could not pass, and
 // a build is refused. A placed file is run on later runs by its place and not digested again.
 #[test]

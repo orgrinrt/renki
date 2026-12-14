@@ -24,10 +24,11 @@ const T: Tool = Tool {
 };
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const URL: &str = "ssh://pin.example/engine";
 
 fn resolved() -> Resolved {
     let pin = Pin {
-        url:       "u".into(),
+        url:       URL.into(),
         reference: Reference::Rev(COMMIT.into()),
     };
     Resolved::without_network(&T, &pin, None).unwrap()
@@ -46,6 +47,7 @@ fn the_variables_are_the_short_name_upper_cased() {
     assert_eq!(no_built_engine_env(&T), "WIDGET_NO_BUILT_ENGINE");
     assert_eq!(engine_from_env(&T), "WIDGET_ENGINE_FROM");
     assert_eq!(engine_commit_env(&T), "WIDGET_ENGINE_COMMIT");
+    assert_eq!(engine_url_env(&T), "WIDGET_ENGINE_URL");
 }
 
 #[test]
@@ -72,12 +74,30 @@ fn an_engine_is_told_where_it_came_from_and_its_commit() {
 }
 
 #[test]
+fn a_built_and_a_source_engine_are_told_the_pins_url_beside_the_commit() {
+    // Mutation: leaving the url out, telling the tool's default in its place, or telling it of
+    // one of the two kinds alone, fails.
+    for from in [EngineFrom::Built, EngineFrom::Source] {
+        let mut cmd = Command::new("true");
+        Told::of(from, &resolved()).hand(&T, &mut cmd);
+        assert_eq!(
+            env_of(&cmd, "WIDGET_ENGINE_URL"),
+            Some(Some(OsStr::new(URL))),
+            "{from:?}"
+        );
+        assert_ne!(URL, T.default_url);
+    }
+}
+
+#[test]
 fn an_engine_the_registry_built_is_told_no_commit_and_an_inherited_one_is_removed() {
     // Mutation: handing the registry's engine the commit it was resolved to, or leaving the
     // variable alone where there is none, fails: the first sets it, the second does not remove it.
+    // The url goes the way of the commit, so the two always name one source and one commit of it.
     let mut cmd = Command::new("true");
     Told::of(EngineFrom::Registry, &resolved()).hand(&T, &mut cmd);
     assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+    assert_eq!(env_of(&cmd, "WIDGET_ENGINE_URL"), Some(None));
 }
 
 #[test]
@@ -90,6 +110,7 @@ fn an_engine_kept_from_before_a_lock_has_no_commit_to_be_told() {
     .unwrap();
     let told = Told::of(EngineFrom::Source, &kept);
     assert_eq!(told.commit, None);
+    assert_eq!(told.url, None);
 }
 
 /// What the engine a run keeps from before a lock is told, with the remote gone so that the pin
@@ -177,7 +198,8 @@ fn an_engine_kept_from_before_a_lock_is_told_registry_or_source_and_no_commit() 
             told,
             Told {
                 from,
-                commit: None
+                commit: None,
+                url: None
             },
             "{key_rev} {source:?}"
         );
@@ -188,17 +210,19 @@ fn an_engine_kept_from_before_a_lock_is_told_registry_or_source_and_no_commit() 
             Some(Some(OsStr::new(from.as_str())))
         );
         assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+        assert_eq!(env_of(&cmd, "WIDGET_ENGINE_URL"), Some(None));
     }
 }
 
-// Fails if an engine run by `--engine`, resolved from no pin, is handed either variable, or one it
-// inherited from an engine that called the launcher is left in its environment: the command removes
-// both, whatever the tool's own environment holds of them.
+// Fails if an engine run by `--engine`, resolved from no pin, is handed any of the three variables,
+// or one it inherited from an engine that called the launcher is left in its environment: the
+// command removes all three, whatever the tool's own environment holds of them.
 #[test]
-fn an_engine_run_by_the_override_is_handed_neither_variable() {
+fn an_engine_run_by_the_override_is_handed_none_of_the_three_variables() {
     let inherited = [
         ("WIDGET_ENGINE_FROM".to_string(), "built".into()),
         ("WIDGET_ENGINE_COMMIT".to_string(), COMMIT.into()),
+        ("WIDGET_ENGINE_URL".to_string(), URL.into()),
         ("WIDGET_OTHER".to_string(), "kept".into()),
     ];
     let cmd = engine_command(
@@ -212,6 +236,7 @@ fn an_engine_run_by_the_override_is_handed_neither_variable() {
     );
     assert_eq!(env_of(&cmd, "WIDGET_ENGINE_FROM"), Some(None));
     assert_eq!(env_of(&cmd, "WIDGET_ENGINE_COMMIT"), Some(None));
+    assert_eq!(env_of(&cmd, "WIDGET_ENGINE_URL"), Some(None));
     assert_eq!(env_of(&cmd, "WIDGET_OTHER"), Some(Some(OsStr::new("kept"))));
 }
 
@@ -236,6 +261,10 @@ fn an_engine_had_for_a_pin_is_handed_what_it_is_told_by_the_command() {
     assert_eq!(
         env_of(&cmd, "WIDGET_ENGINE_COMMIT"),
         Some(Some(OsStr::new(COMMIT)))
+    );
+    assert_eq!(
+        env_of(&cmd, "WIDGET_ENGINE_URL"),
+        Some(Some(OsStr::new(URL)))
     );
 }
 
