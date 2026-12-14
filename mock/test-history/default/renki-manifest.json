@@ -10,6 +10,18 @@
     }
   },
   "tests": {
+    "renki-manifest::every_target_unix_names_builds": {
+      "a_target_with_no_row_does_not_build_and_says_why": {
+        "secs": 11.6,
+        "passed": true,
+        "passed_at": "1735f0d61c6e2ccf76a90b22f76c658d8d9071dc52d2c8e02759555295745a2f"
+      },
+      "the_library_builds_for_every_target_unix_names": {
+        "secs": 124.1,
+        "passed": true,
+        "passed_at": "1735f0d61c6e2ccf76a90b22f76c658d8d9071dc52d2c8e02759555295745a2f"
+      }
+    },
     "renki-manifest::the_posix_reader_answers_every_fixture": {
       "the_posix_reader_answers_every_fixture_from_a_directory_with_a_space_and_a_quote": {
         "secs": 14.1,
@@ -18,16 +30,6 @@
       },
       "the_posix_reader_answers_every_fixture_under_every_shell_and_awk": {
         "secs": 26.1,
-        "passed": true,
-        "passed_at": "f8b165e0772a8cdccf4d11f99508db1a54f28ae1e15cdc2603da36aff6209466"
-      },
-      "the_rust_reader_answers_every_fixture": {
-        "secs": 6.8,
-        "passed": true,
-        "passed_at": "f8b165e0772a8cdccf4d11f99508db1a54f28ae1e15cdc2603da36aff6209466"
-      },
-      "the_rust_reader_answers_every_fixture_from_a_directory_with_a_space_and_a_quote": {
-        "secs": 6.9,
         "passed": true,
         "passed_at": "f8b165e0772a8cdccf4d11f99508db1a54f28ae1e15cdc2603da36aff6209466"
       },
