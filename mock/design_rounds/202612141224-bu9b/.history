@@ -1,0 +1,50 @@
+cd74f7c chore: lock src changelist 202612141224-bu9b
+99139b2 test: record the whole run of every member
+0900c18 docs: add the source changelist of the prose and versions round
+d704c26 chore: lock doc changelist 202612141224-bu9b
+0b3e954 docs: bring three readmes and versions to the next candidate
+cfc658f docs: add the doc changelist of the prose and versions round
+953e416 docs: file the topic on the prose and versions of a candidate
+4593166 feat: pin an engine to one commit and read it as a built file
+c3b4f99 chore: close design round 202612120557-u1mo
+40f3be5 chore: lock src changelist 202612120557-u1mo
+5a62b6c test: record the whole run of every member
+395642d docs: carry part 20 and what is met in the source changelist
+d796698 test: search every file of the temporary directory for the output
+06d2e5b fix: make a lost commit's scratch repository with the fetch's git
+28bc61f fix: read the daily ask's branch head as a commit before keeping it
+ec606f6 fix: refuse each kind of bad key name by words true of it
+85712a2 fix: name a row field by `dotted::name` and hold escaped keys
+c02982b chore: lock doc changelist 202612120557-u1mo
+22a491a docs: say a key that spells an escape and an empty file on any launcher
+795c805 docs: open the doc changelist for a key that spells an escape
+555f4aa docs: append a key that spells an escape and the look to the topic
+f30ccca chore: unlock design round, deprecate its locked design
+7166942 test: record the whole run of every member
+c930461 docs: make the source changelist whole
+70235fe test: hold the lock and unread file lines whole to the design
+ac4d267 docs: record part 18 in the source changelist
+0b7e739 feat: hand the lines of a run to a writer and read them back
+dbd8824 docs: record part 17 in the source changelist
+e278a83 feat: hand an engine run by the override neither variable
+72b33ee feat: sweep a killed read's scratch under the build lock
+620045c feat: record the source build in the registry after an eviction
+ca83ed4 feat: look at a built file before it is made executable
+b1ed9a2 docs: record part 16 in the source changelist
+457a262 feat: read curl's output through a socket pair with no file of it
+c578b72 feat: keep the follow record per lock with its pin and commit
+62dd1ed feat: read a remote's answer as a commit before building or locking
+bd830e9 docs: record parts 12 and 13 in the source changelist
+b615943 feat: read the files of a run once for the pin, the table and settings
+4cdbac5 fix: resolve no setting and refuse no key for a tool with none
+6bf44dd refactor: ask the meta table whether a layer is untracked
+3fc4e8d refactor: walk cargo's install record by entries in one function
+ecb354d feat: line a built key that holds no table in the launcher
+3093175 feat: read a built table's key whole and refuse one with no table
+0fd22d3 docs: record parts 10 and 11 in the source changelist
+091f9e5 feat: spell and read a quoted name in every reader of a key
+6823517 fix: give the text of a segment's name by value
+7f34b3e feat: read a quoted segment of a dotted key as one name
+26e572c test: take the built file's variables and backend in the readme test
+689bfda chore: lock doc changelist 202612120557-u1mo
+31dc175 docs: regenerate the documents from the second reading's design
