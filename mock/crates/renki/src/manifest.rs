@@ -243,23 +243,7 @@ pub(crate) fn syntax_error(text: &str) -> Option<String> {
 /// The header of the repository's file at `path` read with its layers, the
 /// empty one where the file is not there, or why it cannot be read.
 pub(crate) fn read_header(tool: &Tool, path: &Path) -> Result<Header, String> {
-    crate::read::with_manifest(path, |layers| header_of_layers(tool, path, layers))
-}
-
-/// The header of the layers of the repository's file at `path`, already read,
-/// the empty one where the file is not there, or why the layers do not merge.
-pub(crate) fn header_of_layers<'a>(
-    tool: &Tool,
-    path: &Path,
-    layers: &'a [crate::read::Slot<'a>],
-) -> Result<Header, String> {
-    if layers.is_empty() {
-        return Ok(Header::default());
-    }
-    match Stack::new(layers) {
-        Outcome::Ok(stack) => Ok(Header::parse(tool, &stack)),
-        Outcome::Err(refused) => Err(format!("{} {refused}", path.display())),
-    }
+    crate::read::with_manifest(path, |stack| Ok(Header::parse(tool, &stack)))
 }
 
 /// The text a key of the document holds, where it holds text.

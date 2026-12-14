@@ -249,7 +249,11 @@ pub(crate) fn resolve_all(
         },
         Maybe::Isnt => Vec::new(),
     };
-    resolve_stacks(tool, cli, &repo, &user)
+    let (repo, user) = (
+        checked("the repository's file:", &repo)?,
+        checked("your file:", &user)?,
+    );
+    resolve_stacks(tool, cli, repo, user)
 }
 
 /// Every setting the tool declares, resolved from the two files read from
@@ -283,14 +287,14 @@ fn passed_over(tool: &Tool, key: &str) -> bool {
             .is_some_and(|w| dotted::under(key, w.key).is())
 }
 
-/// The two stacks' keys against the schema, and the settings resolved over
-/// them.
+/// The two checked stacks' keys against the schema, and the settings resolved
+/// over them.
 // lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
 pub(crate) fn resolve_stacks<'a>(
     tool: &Tool,
     cli: &'a Cli,
-    repo: &'a [Maybe<Layer<'a, Toml>>],
-    user: &'a [Maybe<Layer<'a, Toml>>],
+    repo: Stack<'a, Toml>,
+    user: Stack<'a, Toml>,
 ) -> Result<Vec<ResolvedSetting>, String> {
     // A tool with no settings resolves none and refuses no key: every key of
     // its files is the engine's to read.
@@ -299,7 +303,8 @@ pub(crate) fn resolve_stacks<'a>(
     }
     // The person's file holds settings and nothing else: a pin key there is an
     // unknown key.
-    if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user).step() {
+    if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user.layers()).step()
+    {
         return Err(format!(
             "{} names {key:?}, which {} has no setting called; `{} config schema` lists them",
             layer.label(),
@@ -309,7 +314,7 @@ pub(crate) fn resolve_stacks<'a>(
     }
     // The repository's files hold settings and the keys the launcher reads
     // itself, which the check names and passes over.
-    let mut unknown = renki_config::unknown_keys(tool.settings, repo);
+    let mut unknown = renki_config::unknown_keys(tool.settings, repo.layers());
     while let Maybe::Is((key, layer)) = unknown.step() {
         if !passed_over(tool, key) {
             return Err(format!(
@@ -321,17 +326,13 @@ pub(crate) fn resolve_stacks<'a>(
             ));
         }
     }
-    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, repo).step() {
+    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, repo.layers()).step() {
         return Err(format!(
             "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
              repository file",
             tool.config_file
         ));
     }
-    let (repo, user) = (
-        checked("the repository's file:", repo)?,
-        checked("your file:", user)?,
-    );
     let mut out = Vec::with_capacity(tool.settings.len());
     // The key is taken from the static row, so the answer outlives the stacks.
     for (row, r) in tool.settings.iter().zip(renki_config::resolve(

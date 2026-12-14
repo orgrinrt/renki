@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::Layer;
+use renki_config::{Layer, Stack};
 use renki_manifest::{BadRead, Manifest, Room, Shelf, Toml};
 use tomlfuse_parse::Node;
 
@@ -77,24 +77,27 @@ fn shelves<'a>(sizes: Sizes) -> Shelves<'a> {
     )
 }
 
-/// What one file's read came to: the layers it found, none where the file is
-/// not there, or the room that fell short and by how much.
+/// What one file's read came to: the stack it found, checked, the empty one
+/// where the file is not there, or the room that fell short and by how much.
 enum Found<'a> {
-    Layers(&'a [Slot<'a>]),
+    Stack(Stack<'a, Toml>),
     Short(Shelf, usize),
 }
 
-/// The layers of the manifest whose base is `path` in `room`, none where
-/// `path` is not a file, or the shelf that fell short.
+/// The stack of the manifest whose base is `path` in `room`, the empty one
+/// where `path` is not a file, or the shelf that fell short.
 fn find<'a>(path: Option<&Path>, room: &mut Room<'a>) -> Result<Found<'a>, String> {
     let Some(path) = path.filter(|p| p.is_file()) else {
-        return Ok(Found::Layers(&[]));
+        return match Stack::new(&[]) {
+            Outcome::Ok(empty) => Ok(Found::Stack(empty)),
+            Outcome::Err(refused) => Err(refused.to_string()),
+        };
     };
     let Some(text) = path.to_str() else {
         return Err(format!("{} is not a path of text", path.display()));
     };
     match Manifest::find(text, room) {
-        Outcome::Ok(manifest) => Ok(Found::Layers(manifest.stack())),
+        Outcome::Ok(manifest) => Ok(Found::Stack(manifest.view())),
         Outcome::Err(BadRead::Room {
             shelf,
             exhausted,
@@ -104,19 +107,20 @@ fn find<'a>(path: Option<&Path>, room: &mut Room<'a>) -> Result<Found<'a>, Strin
     }
 }
 
-/// The layers of the manifests whose bases are `first` and `second`, each
-/// read with every layer beside it, handed to `with` together while the rooms
-/// holding them live. A base that is not there, or none named, is no layers,
-/// since a file nobody wrote is not an error; one that is there and cannot be
-/// read is, with the refusal naming its file and line.
+/// The stacks of the manifests whose bases are `first` and `second`, each
+/// read with every layer beside it and checked by that read, handed to `with`
+/// together while the rooms holding them live. A base that is not there, or
+/// none named, is the empty stack, since a file nobody wrote is not an error;
+/// one that is there and cannot be read is, with the refusal naming its file
+/// and line.
 ///
-/// `with` is handed `context` beside the layers, borrowed for as long as they
+/// `with` is handed `context` beside the stacks, borrowed for as long as they
 /// are, since a reader that resolves over them wants both for one lifetime.
 pub(crate) fn with_manifests<C, R>(
     context: &C,
     first: Option<&Path>,
     second: Option<&Path>,
-    with: impl for<'x> FnOnce(&'x C, &'x [Slot<'x>], &'x [Slot<'x>]) -> Result<R, String>,
+    with: impl for<'x> FnOnce(&'x C, Stack<'x, Toml>, Stack<'x, Toml>) -> Result<R, String>,
 ) -> Result<R, String> {
     let (mut first_size, mut second_size) = (Sizes::FIRST, Sizes::FIRST);
     for attempt in 1 ..= ATTEMPTS {
@@ -138,7 +142,7 @@ pub(crate) fn with_manifests<C, R>(
         );
         let (found1, found2) = (find(first, &mut room1)?, find(second, &mut room2)?);
         match (found1, found2) {
-            (Found::Layers(a), Found::Layers(b)) => return with(context, a, b),
+            (Found::Stack(a), Found::Stack(b)) => return with(context, a, b),
             (one, other) => {
                 if attempt == ATTEMPTS {
                     return Err(
@@ -158,13 +162,25 @@ pub(crate) fn with_manifests<C, R>(
     Err("the room a manifest is read into could not be made large enough".to_owned())
 }
 
-/// The layers of the manifest whose base is `path`, none where it is not
-/// there, handed to `with`.
-pub(crate) fn with_manifest<R>(
+/// The manifest whose base is `path`, read with every layer through
+/// `Manifest::find` as the launcher reads it, handed to `with` as the stack
+/// that read checked, for as long as the room it was read into lives.
+///
+/// The room is grown as `BadRead::Room` names, for at most eight reads, so a
+/// manifest of any size is read. A base that is not there is no file anybody
+/// wrote and no error: `with` is handed the empty stack. A file that is there
+/// and cannot be read is refused with the read's own line, which names the
+/// file, and a room still short after the eight reads is refused with `the
+/// room a manifest is read into could not be made large enough`.
+///
+/// # Errors
+///
+/// The refusal of the read as above, or whatever `with` answers.
+pub fn with_manifest<R>(
     path: &Path,
-    with: impl for<'x> FnOnce(&'x [Slot<'x>]) -> Result<R, String>,
+    with: impl for<'x> FnOnce(Stack<'x, Toml>) -> Result<R, String>,
 ) -> Result<R, String> {
-    with_manifests(&(), Some(path), None, |(), layers, _| with(layers))
+    with_manifests(&(), Some(path), None, |(), stack, _| with(stack))
 }
 
 #[cfg(test)]

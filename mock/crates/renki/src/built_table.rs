@@ -15,8 +15,8 @@ use std::path::Path;
 
 use notko::{Maybe, Outcome};
 use renki_config::{BadBuilt, Built as BuiltRow, Sha256, Stack, StackedBuilt, Walk};
+use renki_manifest::Toml;
 
-use crate::read::Slot;
 use crate::tool::Tool;
 
 /// The row of a built file, as the launcher keeps it: the full commit the file
@@ -64,27 +64,20 @@ impl Table {
     /// of.
     #[cfg(test)]
     pub(crate) fn read_for(tool: &Tool, path: &Path, target: &str) -> Result<Table, String> {
-        crate::read::with_manifest(path, |layers| Self::of_layers(tool, path, layers, target))
+        crate::read::with_manifest(path, |stack| Self::of_stack(tool, path, stack, target))
     }
 
-    /// The table of the layers of the repository's file at `path`, already
-    /// read, for `target`: none where the file is not there.
-    pub(crate) fn of_layers<'a>(
+    /// The table of the stack read from the repository's file at `path`, for
+    /// `target`: none where the file is not there, which is the empty stack.
+    pub(crate) fn of_stack(
         tool: &Tool,
         path: &Path,
-        layers: &'a [Slot<'a>],
+        stack: Stack<'_, Toml>,
         target: &str,
     ) -> Result<Table, String> {
         let key = tool.pin_keys.built;
         let mut table = Table::none(tool);
         table.file = path.display().to_string();
-        if layers.is_empty() {
-            return Ok(table);
-        }
-        let stack = match Stack::new(layers) {
-            Outcome::Ok(stack) => stack,
-            Outcome::Err(refused) => return Err(format!("{} {refused}", path.display())),
-        };
         let mut rows = StackedBuilt::new(stack, key);
         while let Maybe::Is(step) = rows.step() {
             let (_, named, row) = match step {

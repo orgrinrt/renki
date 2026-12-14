@@ -205,6 +205,54 @@ fn the_words_the_base_names_decide_which_layers_the_launcher_reads_as_untracked(
 }
 
 #[test]
+fn a_reader_beside_the_launcher_takes_the_row_the_launcher_takes() {
+    // Mutation: the launcher keeping the first step that holds the target and not the last, or a
+    // walk of its own that parts from `StackedBuilt`, fails the row of the second layer.
+    let dir = repo();
+    let text = format!(
+        "{}{}",
+        row(
+            "aarch64-unknown-nowhere",
+            OTHER_REV,
+            "https://e.example/a",
+            OTHER_SHA
+        ),
+        row(TARGET, REV, "https://e.example/base", SHA)
+    );
+    let path = file(dir.path(), "t.toml", &text);
+    file(
+        dir.path(),
+        "t.local.toml",
+        &row(TARGET, OTHER_REV, "file:///opt/engine", OTHER_SHA),
+    );
+    let launcher = Table::read(&T, &path).unwrap();
+    let (present, rev, url, sha) = crate::with_manifest(&path, |stack| {
+        let mut walk = StackedBuilt::new(stack, "t_built");
+        let (mut present, mut row) = (false, None);
+        while let Maybe::Is(step) = walk.step() {
+            let (_, target, built) = match step {
+                Outcome::Ok(found) => found,
+                Outcome::Err(bad) => return Err(bad.to_string()),
+            };
+            present = true;
+            if target.as_str() == TARGET {
+                row = Some((
+                    built.rev().as_str().to_owned(),
+                    built.url().as_str().to_owned(),
+                    built.sha256(),
+                ));
+            }
+        }
+        let (rev, url, sha) = row.expect("a row of this target");
+        Ok((present, rev, url, sha))
+    })
+    .unwrap();
+    let taken = launcher.row.expect("the launcher's row");
+    assert!(launcher.present && present);
+    assert_eq!((taken.rev, taken.url, taken.sha256), (rev, url, sha));
+}
+
+#[test]
 fn the_first_malformed_row_refuses_the_read_by_its_line() {
     // Mutation: passing over a refused row, as a walk that ignored its `BadBuilt`, fails this.
     let dir = repo();
