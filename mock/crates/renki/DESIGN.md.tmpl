@@ -90,7 +90,28 @@ empty registry and an upgrade would otherwise drop every row in silence.
 The launcher gives `renki-manifest` its room from its own allocator: it reads
 with a room of a first size and, where `BadRead::Room` names a larger one,
 allocates that and reads once more. That retry is written once, in this crate,
-and every reading the launcher does goes through it. It builds
+and every reading the launcher does goes through it.
+
+The retry is public as `with_manifest(path, with)`, so an engine or any
+other reader that takes this crate reads a manifest by the launcher's own
+path. It reads the manifest whose base is `path` with every layer through
+`renki_manifest::Manifest::find`, grows the shelf `BadRead::Room` names as
+`renki-manifest` says a caller with an allocator does, for at most eight
+reads, and hands `with` the `Stack` that `Manifest::view` checked, for as long
+as the room lives: `with` is `impl for<'x> FnOnce(Stack<'x, Toml>) ->
+Result<R, String>`, and its answer is the call's. A base that is not there is
+no file anybody wrote and no error, and `with` is handed the empty stack. A
+file that is there and cannot be read is refused with the read's own line,
+which names the file and, where it has one, the line; a room that is still
+short after the eight reads with `the room a manifest is read into could not
+be made large enough`. The launcher reads its two files at once by the same
+retry, each in a room of its own, and hands each on as the `Stack` the read
+checked; its header and its table of built files are read over that stack,
+and no stack is checked a second time. A text read alone, the lock, a
+`Cargo.toml` or a tag's message, is sized exactly by
+`renki_manifest::Toml::nodes_for` and `Toml::spelling_for` as `renki-manifest`
+gives every consumer, so no room is grown for it and this crate offers no
+reader of one text. It builds
 `renki-manifest` with the feature `processes`, so a shell predicate and the
 untracked-layer check run.
 
@@ -531,7 +552,9 @@ keys are as they were, and `PinKeys` gains `built`, `<prefix>_built` by
 among them, is read from the layered read of the repository's file that
 "Configuration" gives the settings, the highest layer holding each key
 winning, and `Header` says whether that layer is one `meta.overlays.untracked`
-names. The settings reader passes `<prefix>_built` over as it passes over the
+names, asking `Meta::names_untracked` with the words `Stack::untracked` gives;
+the table of built files asks `Built::may_sit_in` with the same words, and the
+launcher finds the base's list nowhere else. The settings reader passes `<prefix>_built` over as it passes over the
 other pin keys.
 
 Each form resolves to one commit, and every question of the remote goes
@@ -936,7 +959,9 @@ the empty string, a run takes no row, as for a manifest with no table, and
 builds from source; the `pin` query then prints `built=off`.
 
 The engine is handed `<SHORT>_ENGINE_FROM`, `built`, `source` or `registry`,
-and the commit where it has one, as "What a tool is told" below says.
+and the commit and the pin's url where it has a commit, as "What a tool is
+told" below says. The url is the pin's, the source the commit is of, and
+never the row's address.
 
 ```
 <short>: running the built engine for <target> at <commit>, checked against its sha256
@@ -1068,17 +1093,24 @@ lock as "The lock" says, having the engine first.
 
 The engine is handed `<SHORT>_ENGINE_FROM`, `built`, `source` or `registry`,
 and `<SHORT>_ENGINE_COMMIT`, the commit it runs, or the rev as written where
-that is short. An engine the registry built is told no commit: its
-`<SHORT>_ENGINE_COMMIT` is removed from the environment it is handed, since no
-commit was asked of it. So it can say what it is with no question of its
-own. An engine kept from before a lock, which "The upgrade" runs, is told
-`registry` where it is a `v:<v>` whose install record names a registry, as
-"A pin resolves to one commit" tests it, and `source` otherwise, and no
-commit: its `<SHORT>_ENGINE_COMMIT` is removed, since no commit names it.
-An engine run by `--engine` was built from a working tree and resolved
-from no pin: both variables are removed from the environment it is handed, so
-neither, inherited from an engine that called the launcher, names another
-engine or its commit.
+that is short, and `<SHORT>_ENGINE_URL`, the url the pin resolved against:
+the one the manifest names under the pin's `git` key, or the tool's
+`Tool::default_url` where it names none. The url is handed wherever the commit
+is and removed wherever the commit is removed, so the two always name one
+source and one commit of it. An engine read as a built file is told the pin's
+url, and not the row's address, which says where bytes were read and is the
+source of no commit. An engine the registry built is told no commit: its
+`<SHORT>_ENGINE_COMMIT` and `<SHORT>_ENGINE_URL` are removed from the
+environment it is handed, since no commit was asked of it. So it can say what
+it is with no question of its own. An engine kept from before a lock, which
+"The upgrade" runs, is told `registry` where it is a `v:<v>` whose install
+record names a registry, as "A pin resolves to one commit" tests it, and
+`source` otherwise, and no commit: its `<SHORT>_ENGINE_COMMIT` and
+`<SHORT>_ENGINE_URL` are removed, since no commit names it. An engine run by
+`--engine` was built from a working tree and resolved from no pin: all three
+variables are removed from the environment it is handed, so none, inherited
+from an engine that called the launcher, names another engine, its commit or
+its source.
 
 A tool built on renki reads no pin key and no lock, resolves no pin, computes
 no key, reads and checks no built file and moves no lock: each is the
@@ -1095,3 +1127,8 @@ launcher's, and a second answer beside it would drift from it.
   crate builds on a stable toolchain; moving to it changes `EngineDigest`.
 - A launcher installed from a built file, and a release's signature over a
   row, are not designed here.
+- A public walk of every layer's rows of built files, and a public read of the
+  pin from a stack by the tool's key names alone, are not designed here: each
+  is a tool reading a pin key, which "What a tool is told" rules out, while
+  `renki-config` holds the kinds so that any reader of a manifest takes them.
+  A reader beside the launcher asks the `pin` query meanwhile.
