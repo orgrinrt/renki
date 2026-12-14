@@ -1,0 +1,50 @@
+bc50304 chore: lock src changelist 202612141657-j457
+e06f0a0 chore: bump renki to 0.0.5-rc.7
+7b12a46 docs: name the version lines the source half moves
+a0436a5 chore: lock doc changelist 202612141657-j457
+cdf969c docs: pin rc.7 in the readme ahead of its release
+d62de6e docs: say in the readmes what a reader beside the launcher takes
+62d96a6 chore: close design round 202612141617-bnfw
+37d9445 chore: lock src changelist 202612141617-bnfw
+8edfe1a test: let the readme of renki name the reads beside the launcher
+403c3ed docs: write the src changelist on the readmes and a reader
+cc7e6a3 chore: lock doc changelist 202612141617-bnfw
+8a8a14d docs: say what a reader beside the launcher gets in two readmes
+e92de76 docs: write the doc changelist on the readmes and a reader
+dd0733e docs: file the topic on the readmes and what a reader takes
+3cd20c3 feat: let a reader beside the launcher read as the launcher does
+aa51fc0 chore: close design round 202612141335-puo4
+f0e2a16 chore: lock src changelist 202612141335-puo4
+ac5f336 chore: record the test history after the reader's changes
+192fa95 fix: answer the list of `defaults` for a stack with no base
+271876a fix: leave the defaults layer out of the shell reader's git check
+11fdab7 chore: record the test history after the second wording
+056938e test: read a pin's layer with `stacked` and word the walk as designed
+e83358e chore: lock doc changelist 202612141335-puo4
+a608463 docs: say which readers a tool reads through and what taking a row is
+5a8d524 docs: write the doc changelist answering the second deprecated one
+ebf6c4f docs: add the readers a tool means and taking a row to the topic
+930ea86 chore: unlock design round, deprecate its locked design
+e9a95be chore: record the test history of the round's source
+48b846e feat: tell the engine the url its commit is of beside the commit
+fabd37d feat: make `with_manifest` public and hand a checked `Stack`
+8e822b5 feat: read the header by key names and fold the walk of rows
+7772730 refactor: ask `Meta::untracked_of` in the git check of layers
+86c0cca feat: add `Meta::untracked_of`, `Stack::untracked`, `StackedBuilt`
+11030f0 chore: lock doc changelist 202612141335-puo4
+1e66fcc docs: design the walk of every layer's rows and the header by keys
+5e67645 docs: write the doc changelist answering the deprecated one
+46b8691 docs: add the reopened questions to the round's topic
+4046e84 chore: unlock design round, deprecate its locked design
+b21bd5f chore: lock doc changelist 202612141335-puo4
+9033669 docs: design the untracked words, the read and the url an engine takes
+0aa441c docs: name the readme and the open item in the doc changelist
+f3b3978 docs: write the doc changelist of what an engine reads
+38ad4d8 docs: open a round on what an engine reads through the launcher
+ec2fe97 fix: pass the lint step with warnings denied
+447dcc9 chore: close design round 202612141254-tnli
+8ec3ba7 chore: lock src changelist 202612141254-tnli
+27a749d chore: record the whole test run
+ba8b5b6 fix: pass the lint step with warnings denied
+5c76ea3 docs: lock the doc changelist and write the source one
+c828332 docs: open a round for the lint step with warnings denied
