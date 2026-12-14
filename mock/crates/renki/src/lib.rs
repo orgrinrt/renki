@@ -157,6 +157,7 @@ pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
+pub use crate::read::with_manifest;
 use crate::resolution::{Asking, resolved_and_built};
 use crate::say::Say as _;
 pub use crate::target::TARGET;

@@ -164,6 +164,95 @@ fn a_file_row_is_refused_in_the_base_and_taken_in_an_untracked_layer() {
 }
 
 #[test]
+fn the_words_the_base_names_decide_which_layers_the_launcher_reads_as_untracked() {
+    // Mutation: the launcher reading the three defaults where the base names a list fails every
+    // line: `team` is then tracked, so its file row is refused and its pin is no untracked one,
+    // and `local` is untracked, so its file row is taken and its pin is one.
+    let names_team = "meta.overlays.untracked = [\"team\"]\n";
+    let file_row = row(TARGET, REV, "file:///opt/engine", SHA);
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.team.toml", &file_row);
+    let found = Table::read(&T, &path).unwrap().row.expect("a row");
+    assert_eq!(found.url, "file:///opt/engine");
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.local.toml", &file_row);
+    assert_eq!(
+        Table::read(&T, &path).unwrap_err(),
+        format!(
+            "{}: t_built.{TARGET} names a file: address in local, which meta.overlays.untracked \
+             does not name",
+            path.display()
+        )
+    );
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.team.toml", "t_tag = \"v1\"\n");
+    let header = crate::manifest::read_header(&T, &path).unwrap();
+    assert!(header.untracked);
+    assert_eq!(header.untracked_file.as_deref(), Some("t.team.toml"));
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.local.toml", "t_tag = \"v1\"\n");
+    let header = crate::manifest::read_header(&T, &path).unwrap();
+    assert!(!header.untracked);
+    assert_eq!(header.untracked_file, None);
+}
+
+#[test]
+fn a_reader_beside_the_launcher_keeps_the_row_the_launcher_takes() {
+    // Mutation: the launcher keeping the first step that holds the target and not the last, or a
+    // walk of its own that parts from `StackedBuilt`, fails the row of the second layer.
+    let dir = repo();
+    let text = format!(
+        "{}{}",
+        row(
+            "aarch64-unknown-nowhere",
+            OTHER_REV,
+            "https://e.example/a",
+            OTHER_SHA
+        ),
+        row(TARGET, REV, "https://e.example/base", SHA)
+    );
+    let path = file(dir.path(), "t.toml", &text);
+    file(
+        dir.path(),
+        "t.local.toml",
+        &row(TARGET, OTHER_REV, "file:///opt/engine", OTHER_SHA),
+    );
+    let launcher = Table::read(&T, &path).unwrap();
+    let (present, rev, url, sha) = crate::with_manifest(&path, |stack| {
+        let mut walk = StackedBuilt::new(stack, "t_built");
+        let (mut present, mut row) = (false, None);
+        while let Maybe::Is(step) = walk.step() {
+            let (_, target, built) = match step {
+                Outcome::Ok(found) => found,
+                Outcome::Err(bad) => return Err(bad.to_string()),
+            };
+            present = true;
+            if target.as_str() == TARGET {
+                row = Some((
+                    built.rev().as_str().to_owned(),
+                    built.url().as_str().to_owned(),
+                    built.sha256(),
+                ));
+            }
+        }
+        let (rev, url, sha) = row.expect("a row of this target");
+        Ok((present, rev, url, sha))
+    })
+    .unwrap();
+    let taken = launcher.row.expect("the launcher's row");
+    assert!(launcher.present && present);
+    assert_eq!((taken.rev, taken.url, taken.sha256), (rev, url, sha));
+}
+
+#[test]
 fn the_first_malformed_row_refuses_the_read_by_its_line() {
     // Mutation: passing over a refused row, as a walk that ignored its `BadBuilt`, fails this.
     let dir = repo();

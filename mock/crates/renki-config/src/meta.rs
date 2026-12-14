@@ -244,11 +244,29 @@ impl<'d, St: Store> Meta<'d, St> {
         self.untracked
     }
 
-    /// Whether `layer` is one git is not to track, given the base's
-    /// `untracked` literal as [`Meta::untracked`] answers it: a layer whose
-    /// word the list names, or `local`, `secret` and `private` where the base
-    /// names no list, and never the base or `defaults`. A literal that is no
-    /// list names no layer. The one test of it: [`Built::may_sit_in`](crate::Built::may_sit_in)
+    /// The `untracked` literal that holds for a manifest: the base's where it
+    /// sets one, else that of `defaults` where there is such a layer and it
+    /// sets one, else none, which [`Meta::names_untracked`] reads as the three
+    /// defaults. It is read below the base as [`Order::read`](crate::Order::read)
+    /// reads the order, and decided here once: every reader that asks which
+    /// layers git is not to track hands what this answers to
+    /// [`Meta::names_untracked`] and keeps no test of a word of its own.
+    pub const fn untracked_of(
+        base: &Meta<'d, St>,
+        defaults: Maybe<&Meta<'d, St>>,
+    ) -> Maybe<Literal<'d, St>> {
+        match (base.untracked, defaults) {
+            (Maybe::Is(set), _) => Maybe::Is(set),
+            (Maybe::Isnt, Maybe::Is(below)) => below.untracked,
+            (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
+        }
+    }
+
+    /// Whether `layer` is one git is not to track, given the `untracked`
+    /// literal [`Meta::untracked_of`] answers: a layer whose word the list
+    /// names, or `local`, `secret` and `private` where no list is set, and
+    /// never the base or `defaults`. A literal that is no list names no layer.
+    /// The one test of it: [`Built::may_sit_in`](crate::Built::may_sit_in)
     /// and a launcher's readers call it and keep none of their own.
     // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub fn names_untracked(layer: Part<'_>, untracked: Maybe<Literal<'_, St>>) -> bool {

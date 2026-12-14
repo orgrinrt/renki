@@ -39,6 +39,7 @@ include = [
     "build.rs",
     "src/**/*.rs",
     "src/registry_tests/*.toml",
+    "tests/a_manifest_is_read_as_the_launcher_reads_it.rs",
     "tests/the_readme_tells_the_truth_about_the_package.rs",
     "README.md",
     "LICENSE",

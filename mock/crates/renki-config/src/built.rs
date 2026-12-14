@@ -23,6 +23,7 @@ use crate::{
     Part,
     Sha256,
     Shape,
+    Stack,
     Store,
     Target,
     Walk,
@@ -64,8 +65,8 @@ impl<'a> Built<'a> {
     }
 
     /// Whether this row may be held by `layer`, given the words of
-    /// `meta.overlays.untracked` that layer's manifest carries, as
-    /// [`Meta::untracked`] answers them. A row whose address is `file:` names
+    /// `meta.overlays.untracked` that hold for that layer's manifest, as
+    /// [`Meta::untracked_of`] and [`Stack::untracked`] answer them. A row whose address is `file:` names
     /// a path on one machine, so it may sit only in a layer git is not to
     /// track: the base, `defaults` and every layer the words do not name
     /// refuse it. Any other row may sit anywhere.
@@ -332,6 +333,95 @@ impl<'d, St: Store> Walk for BuiltTable<'d, St> {
             at += 1;
         }
         self.ended = true;
+        Maybe::Isnt
+    }
+}
+
+/// The `<prefix>_built` table of every layer of a checked [`Stack`], walked
+/// lowest layer first, `defaults` and the base among them: each layer's rows
+/// by [`BuiltTable`] in its document's order, each step the [`Part`] of the
+/// layer that holds the row, its [`Target`] and its [`Built`]. Each row is
+/// asked [`Built::may_sit_in`] of its layer with the words
+/// [`Stack::untracked`] gives, and a `file:` row of a layer those words do not
+/// name is a step of its own, [`BadBuilt::tracked`], as is the first
+/// malformed key or row; either ends the walk, so a malformed row of a lower
+/// layer is met before any row of a higher one. A layer holding no table has
+/// no step. The walk keeps no row: which row of a target a reader keeps, and
+/// that the highest layer holding a target's key gives its row whole, are the
+/// reader's. The row the launcher runs is the one it takes.
+pub struct StackedBuilt<'a, St: Store> {
+    stack:     Stack<'a, St>,
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+    key:       &'a str,
+    untracked: Maybe<Literal<'a, St>>,
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack's slots. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
+    next:      usize,
+    /// The layer being walked, and its table.
+    rows:      Maybe<(Part<'a>, BuiltTable<'a, St>)>,
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
+    ended:     bool,
+}
+
+impl<'a, St: Store> StackedBuilt<'a, St> {
+    /// The walk of the tables under the dotted key `key`, `<prefix>_built`, of
+    /// every layer of `stack`.
+    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+    pub const fn new(stack: Stack<'a, St>, key: &'a str) -> Self {
+        StackedBuilt {
+            stack,
+            key,
+            untracked: stack.untracked(),
+            next: 0,
+            rows: Maybe::Isnt,
+            ended: false,
+        }
+    }
+}
+
+impl<St: Store> fmt::Debug for StackedBuilt<'_, St> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StackedBuilt")
+            .field("key", &self.key)
+            .field("next", &self.next)
+            .field("ended", &self.ended)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a, St: Store> Walk for StackedBuilt<'a, St> {
+    type Item = Outcome<(Part<'a>, Target<'a>, Built<'a>), BadBuilt<'a>>;
+
+    fn step(&mut self) -> Maybe<Self::Item> {
+        while !self.ended {
+            let Maybe::Is((part, table)) = &mut self.rows else {
+                // the next layer a slot holds, lowest first
+                let slots = self.stack.layers();
+                let Some(slot) = slots.get(self.next) else {
+                    self.ended = true;
+                    break;
+                };
+                self.next += 1;
+                if let Maybe::Is(layer) = slot {
+                    self.rows = Maybe::Is((layer.part(), BuiltTable::new(*layer.doc(), self.key)));
+                }
+                continue;
+            };
+            let part = *part;
+            match table.step() {
+                Maybe::Isnt => self.rows = Maybe::Isnt,
+                Maybe::Is(Outcome::Err(bad)) => {
+                    self.ended = true;
+                    return Maybe::Is(Outcome::Err(bad));
+                },
+                Maybe::Is(Outcome::Ok((target, row))) => {
+                    if !row.may_sit_in::<St>(part, self.untracked) {
+                        self.ended = true;
+                        return Maybe::Is(Outcome::Err(BadBuilt::tracked(target, part)));
+                    }
+                    return Maybe::Is(Outcome::Ok((part, target, row)));
+                },
+            }
+        }
         Maybe::Isnt
     }
 }

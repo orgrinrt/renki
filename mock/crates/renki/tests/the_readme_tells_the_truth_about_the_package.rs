@@ -283,15 +283,17 @@ fn the_variables_the_readme_names_are_the_ones_a_launcher_reads() {
     want.push(per_setting);
     want.push(file);
 
-    // The one a run reads to take no row of a built file, and the two the engine
-    // is handed: where it came from, and the commit it runs. All three are
-    // derived from the short name in `src/start.rs`, out of an integration
-    // test's reach, and the crate's own tests of `start` pin each to the
-    // spelling written here. Removing one of these lines fails this test on the
-    // readme naming a variable the expected set lacks.
+    // The one a run reads to take no row of a built file, and the three the
+    // engine is handed: where it came from, the commit it runs, and the source
+    // that commit is of. All four are derived from the short name in
+    // `src/start.rs`, out of an integration test's reach, and the crate's own
+    // tests of `start` pin each to the spelling written here. Removing one of
+    // these lines fails this test on the readme naming a variable the expected
+    // set lacks.
     want.push("WIDGET_NO_BUILT_ENGINE".to_string());
     want.push("WIDGET_ENGINE_FROM".to_string());
     want.push("WIDGET_ENGINE_COMMIT".to_string());
+    want.push("WIDGET_ENGINE_URL".to_string());
     // As sets: the prose above the table names some of these before the table
     // does, and the order of first mention is not the claim.
     want.sort();

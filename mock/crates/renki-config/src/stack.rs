@@ -186,6 +186,34 @@ impl<'a, St: Store> Stack<'a, St> {
     pub const fn layers(&self) -> &'a [Maybe<Layer<'a, St>>] {
         self.layers
     }
+
+    /// The words of `meta.overlays.untracked` that hold for the stack, as
+    /// [`Meta::names_untracked`] takes them: [`Meta::untracked_of`] of the base
+    /// and `defaults`, found among the slots, the first of each held: the
+    /// base's list, else that of `defaults`. Nothing where neither is held or
+    /// neither sets a list.
+    pub const fn untracked(&self) -> Maybe<Literal<'a, St>> {
+        let layers = self.layers;
+        let (mut base, mut defaults) = (Maybe::Isnt, Maybe::Isnt);
+        let mut at = 0;
+        while at < layers.len() {
+            if let Maybe::Is(layer) = &layers[at] {
+                match (layer.part, &base, &defaults) {
+                    (Part::Base, Maybe::Isnt, _) => base = Maybe::Is(&layer.meta),
+                    (Part::Layer(name), _, Maybe::Isnt) if name.is_defaults() => {
+                        defaults = Maybe::Is(&layer.meta);
+                    },
+                    _ => {},
+                }
+            }
+            at += 1;
+        }
+        match (base, defaults) {
+            (Maybe::Is(base), defaults) => Meta::untracked_of(base, defaults),
+            (Maybe::Isnt, Maybe::Is(defaults)) => defaults.untracked(),
+            (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
+        }
+    }
 }
 
 /// A [`BadMerge`] and where it stands: the layer, and the dotted key in it, the

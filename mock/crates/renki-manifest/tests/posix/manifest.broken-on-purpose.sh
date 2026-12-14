@@ -809,7 +809,7 @@ function untracked(   k, src, j, n, un, d, cmd) {
 		for (j = 1; j <= n; j++) un[j] = ISTR[src, k, j]
 	}
 	for (d = 1; d <= ND; d++) {
-		if (WORD[d] == "") continue
+		if (WORD[d] == "" || WORD[d] == "defaults") continue
 		for (j = 1; j <= n; j++) if (un[j] == WORD[d]) break
 		if (j > n) continue
 		cmd = "cd -P -- " q(dpath(dirof(LAB[d]))) " && git ls-files --error-unmatch -- " \

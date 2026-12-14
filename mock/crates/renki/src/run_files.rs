@@ -12,11 +12,13 @@
 
 use std::path::{Path, PathBuf};
 
+use renki_config::Stack;
+use renki_manifest::Toml;
+
 use crate::built_table::Table;
 use crate::config::{Cli, ResolvedSetting};
 use crate::discover::Located;
-use crate::manifest::{Header, header_of_layers};
-use crate::read::Slot;
+use crate::manifest::Header;
 use crate::tool::Tool;
 
 /// What a run takes of the repository's file for the pin: its header and its
@@ -28,18 +30,19 @@ pub(crate) struct PinFiles {
 }
 
 impl PinFiles {
-    /// The files of the layers of the repository's file at `path`, already read.
-    pub(crate) fn of_layers<'a>(tool: &Tool, path: &Path, layers: &'a [Slot<'a>]) -> PinFiles {
+    /// The files of the stack the repository's file at `path` was read into,
+    /// already checked.
+    pub(crate) fn of_stack(tool: &Tool, path: &Path, stack: Stack<'_, Toml>) -> PinFiles {
         PinFiles {
-            header: header_of_layers(tool, path, layers),
-            built:  Table::of_layers(tool, path, layers, crate::target::TARGET),
+            header: Ok(Header::parse(tool, &stack)),
+            built:  Table::of_stack(tool, path, stack, crate::target::TARGET),
         }
     }
 
     /// The files of the repository's file at `path`, read here; a file that
     /// cannot be read is each of them refused by the reason.
     pub(crate) fn read(tool: &Tool, path: &Path) -> PinFiles {
-        crate::read::with_manifest(path, |layers| Ok(Self::of_layers(tool, path, layers)))
+        crate::read::with_manifest(path, |stack| Ok(Self::of_stack(tool, path, stack)))
             .unwrap_or_else(|why| {
                 PinFiles {
                     header: Err(why.clone()),
@@ -99,10 +102,10 @@ impl RunFiles {
         user: &Path,
         repo: Option<&Path>,
     ) -> Result<RunFiles, String> {
-        crate::read::with_manifests(cli, Some(user), repo, |cli, user_layers, repo_layers| {
-            let settings = crate::config::resolve_stacks(tool, cli, repo_layers, user_layers)?;
+        crate::read::with_manifests(cli, Some(user), repo, |cli, user_stack, repo_stack| {
+            let settings = crate::config::resolve_stacks(tool, cli, repo_stack, user_stack)?;
             let pin = match repo {
-                Some(path) => PinFiles::of_layers(tool, path, repo_layers),
+                Some(path) => PinFiles::of_stack(tool, path, repo_stack),
                 None => PinFiles::none(tool),
             };
             Ok(RunFiles {
