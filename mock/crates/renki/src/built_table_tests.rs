@@ -164,6 +164,47 @@ fn a_file_row_is_refused_in_the_base_and_taken_in_an_untracked_layer() {
 }
 
 #[test]
+fn the_words_the_base_names_decide_which_layers_the_launcher_reads_as_untracked() {
+    // Mutation: the launcher reading the three defaults where the base names a list fails every
+    // line: `team` is then tracked, so its file row is refused and its pin is no untracked one,
+    // and `local` is untracked, so its file row is taken and its pin is one.
+    let names_team = "meta.overlays.untracked = [\"team\"]\n";
+    let file_row = row(TARGET, REV, "file:///opt/engine", SHA);
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.team.toml", &file_row);
+    let found = Table::read(&T, &path).unwrap().row.expect("a row");
+    assert_eq!(found.url, "file:///opt/engine");
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.local.toml", &file_row);
+    assert_eq!(
+        Table::read(&T, &path).unwrap_err(),
+        format!(
+            "{}: t_built.{TARGET} names a file: address in local, which meta.overlays.untracked \
+             does not name",
+            path.display()
+        )
+    );
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.team.toml", "t_tag = \"v1\"\n");
+    let header = crate::manifest::read_header(&T, &path).unwrap();
+    assert!(header.untracked);
+    assert_eq!(header.untracked_file.as_deref(), Some("t.team.toml"));
+
+    let dir = repo();
+    let path = file(dir.path(), "t.toml", names_team);
+    file(dir.path(), "t.local.toml", "t_tag = \"v1\"\n");
+    let header = crate::manifest::read_header(&T, &path).unwrap();
+    assert!(!header.untracked);
+    assert_eq!(header.untracked_file, None);
+}
+
+#[test]
 fn the_first_malformed_row_refuses_the_read_by_its_line() {
     // Mutation: passing over a refused row, as a walk that ignored its `BadBuilt`, fails this.
     let dir = repo();

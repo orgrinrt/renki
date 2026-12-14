@@ -14,8 +14,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{BadBuilt, Built as BuiltRow, BuiltTable, Sha256, Stack, Walk};
-use renki_manifest::Toml;
+use renki_config::{BadBuilt, Built as BuiltRow, Sha256, Stack, StackedBuilt, Walk};
 
 use crate::read::Slot;
 use crate::tool::Tool;
@@ -86,30 +85,20 @@ impl Table {
             Outcome::Ok(stack) => stack,
             Outcome::Err(refused) => return Err(format!("{} {refused}", path.display())),
         };
-        let untracked = crate::manifest::untracked_words(&stack);
-        for slot in layers {
-            let Maybe::Is(layer) = slot else {
-                continue;
-            };
-            let mut rows = BuiltTable::<Toml>::new(*layer.doc(), key);
-            while let Maybe::Is(step) = rows.step() {
-                let (named, row) = match step {
-                    Outcome::Ok(found) => found,
-                    Outcome::Err(bad @ BadBuilt::Table(_)) => {
-                        return Err(format!("{}: {key} {bad}", path.display()));
-                    },
-                    Outcome::Err(bad) => {
-                        return Err(format!("{}: {key}.{bad}", path.display()));
-                    },
-                };
-                if !row.may_sit_in::<Toml>(layer.part(), untracked) {
-                    let bad = BadBuilt::tracked(named, layer.part());
+        let mut rows = StackedBuilt::new(stack, key);
+        while let Maybe::Is(step) = rows.step() {
+            let (_, named, row) = match step {
+                Outcome::Ok(found) => found,
+                Outcome::Err(bad @ BadBuilt::Table(_)) => {
+                    return Err(format!("{}: {key} {bad}", path.display()));
+                },
+                Outcome::Err(bad) => {
                     return Err(format!("{}: {key}.{bad}", path.display()));
-                }
-                table.present = true;
-                if named.as_str() == target {
-                    table.row = Some(owned(&row));
-                }
+                },
+            };
+            table.present = true;
+            if named.as_str() == target {
+                table.row = Some(owned(&row));
             }
         }
         Ok(table)

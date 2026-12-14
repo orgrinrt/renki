@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
 //--------------------------------------------------------------------------------------------------
 
-use renki_config::Layer;
+use renki_config::{Layer, Part};
 
 use super::*;
 use crate::tool::Workdir;
@@ -99,6 +99,46 @@ fn a_url_without_a_revision_is_not_a_pin() {
     let h = parsed(&T, "eng_git = \"ssh://other\"\n");
     assert_eq!(h.url.as_deref(), Some("ssh://other"));
     assert!(h.to_pin(&T).is_none());
+}
+
+#[test]
+fn of_keys_and_parse_answer_alike_over_one_stack_but_for_the_working_directory() {
+    // Mutation: `of_keys` reading the working directory fails the first line; `parse` reading
+    // the pin by a reading of its own, or not through `of_keys`, parts the two in the rest.
+    let base_text =
+        "meta.overlays.untracked = [\"team\"]\neng_git = \"ssh://base\"\nwork_dir = \"w\"\n";
+    let team_text = "eng_tag = \"v1\"\n";
+    let (mut base_shelves, mut team_shelves) =
+        (Shelved::for_text(base_text), Shelved::for_text(team_text));
+    let base = parse("the base", base_text, &mut base_shelves).unwrap();
+    let team = parse("the layer", team_text, &mut team_shelves).unwrap();
+    let Outcome::Ok(Maybe::Is(team_part)) = renki_config::layer_of::<Toml>("t", "t.team.toml")
+    else {
+        panic!("t.team.toml is a layer of t");
+    };
+    let slots = [
+        Maybe::Is(Layer::new(Part::Base, "t.toml", base)),
+        Maybe::Is(Layer::new(team_part, "t.team.toml", team)),
+    ];
+    let Outcome::Ok(stack) = Stack::new(&slots) else {
+        panic!("the layers merge");
+    };
+    let by_keys = Header::of_keys(&T.pin_keys, &stack);
+    let by_tool = Header::parse(&T, &stack);
+    assert_eq!(by_keys.workdir, None);
+    assert_eq!(by_tool.workdir.as_deref(), Some("w"));
+    assert_eq!(
+        Header {
+            workdir: None,
+            ..by_tool.clone()
+        },
+        by_keys
+    );
+    // the pin from the layer the words name, and the url from the base
+    assert_eq!(by_keys.pin, Some(Reference::Tag("v1".into())));
+    assert_eq!(by_keys.url.as_deref(), Some("ssh://base"));
+    assert!(by_keys.untracked);
+    assert_eq!(by_keys.untracked_file.as_deref(), Some("t.team.toml"));
 }
 
 #[test]
