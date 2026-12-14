@@ -83,26 +83,24 @@ impl Fixture {
             .unwrap();
     }
 
+    fn places(&self) -> Places<'_> {
+        Places {
+            cache_root: &self.cache,
+            state_root: &self.state,
+            root:       &self.root,
+        }
+    }
+
     fn show(&self, at: &PinAt) -> Result<String, String> {
         let say = crate::say::stderr();
-        shown(
-            &T,
-            at,
-            &self.cache,
-            &self.state,
-            &self.root,
-            ASK_DEADLINE,
-            &say,
-        )
+        shown(&T, at, &self.places(), ASK_DEADLINE, &say)
     }
 
     fn check(&self, at: &PinAt, now: u64) -> Result<String, String> {
         checked(
             &T,
             at,
-            &self.cache,
-            &self.state,
-            &self.root,
+            &self.places(),
             now,
             ASK_DEADLINE,
             &crate::say::stderr(),

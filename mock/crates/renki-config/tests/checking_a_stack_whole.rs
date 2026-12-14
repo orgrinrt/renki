@@ -9,10 +9,14 @@
 //! that asks the key.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 
-use common::doc;
+use doc::doc;
 use layer::layer;
 use notko::Maybe;
 use renki_config::{BadMerge, Shape, Stack, stacked};

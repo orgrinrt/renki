@@ -7,9 +7,15 @@
 //! skipped, and no glob pattern matches a `.` that begins a name.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc, part};
+use common::Toy;
+use doc::doc;
 use notko::Maybe;
+use part::part;
 use renki_config::{BadLayer, Got, Meta, MetaList, glob_matches};
 
 fn defect(text: &str) -> Maybe<BadLayer<'_>> {

@@ -16,7 +16,7 @@ use super::*;
 use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::digest::EngineDigest;
 use crate::manifest::{Pin, Reference};
-use crate::resolution::{PinAt, resolved_and_built};
+use crate::resolution::{Asking, PinAt, resolved_and_built};
 use crate::tool::Tool;
 
 const T: Tool = Tool {
@@ -104,8 +104,7 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            &ThisProcess,
-            ASK_DEADLINE,
+            &Asking::new(&ThisProcess, ASK_DEADLINE),
             &self.said,
             build,
         )

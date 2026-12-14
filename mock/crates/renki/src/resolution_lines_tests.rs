@@ -64,8 +64,7 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            &ThisProcess,
-            ASK_DEADLINE,
+            &Asking::new(&ThisProcess, ASK_DEADLINE),
             &out,
             |_: &Tool, _: &Path, key: &str, _: &Resolved, _: &Path| {
                 Ok::<PathBuf, BuildError>(PathBuf::from(format!("built/{key}")))
@@ -87,15 +86,13 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            &ThisProcess,
-            ASK_DEADLINE,
+            &Asking::new(&ThisProcess, ASK_DEADLINE),
             &out,
             |_: &Tool, _: &Path, key: &str, _: &Resolved, _: &Path| {
                 Ok::<PathBuf, BuildError>(PathBuf::from(format!("built/{key}")))
             },
         )
-        .err()
-        .expect("the run was not refused")
+        .expect_err("the run was not refused")
     }
 
     /// An address nothing answers at.
@@ -211,8 +208,7 @@ fn updated_of(f: &Fixture, at: &PinAt) -> (String, Result<String, String>) {
         at,
         &f.cache,
         &f.root,
-        &ThisProcess,
-        ASK_DEADLINE,
+        &Asking::new(&ThisProcess, ASK_DEADLINE),
         &out,
         |_: &Tool, _: &Path, key: &str, _: &Resolved, _: &Path| {
             Ok::<PathBuf, BuildError>(PathBuf::from(format!("built/{key}")))

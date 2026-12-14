@@ -9,13 +9,12 @@
 //! so a test builds nothing. It is never run. A refused build leaves the lock as it was.
 
 use std::path::Path;
-use std::time::Duration;
 
 use crate::ask::SshSources;
 use crate::lock::Locked;
 use crate::pin;
 use crate::remote::Unanswered;
-use crate::resolution::{Build, PinAt, Run, asked, wrote};
+use crate::resolution::{Asking, Build, PinAt, Run, asked, wrote};
 use crate::say::Say;
 use crate::tool::Tool;
 
@@ -40,11 +39,11 @@ pub(crate) fn updated(
     at: &PinAt,
     cache_root: &Path,
     root: &Path,
-    sources: &impl SshSources,
-    deadline: Duration,
+    asking: &Asking<'_, impl SshSources>,
     say: &impl Say,
     mut build: impl Build,
 ) -> Result<String, String> {
+    let (sources, deadline) = (asking.sources, asking.deadline);
     let (pin, short) = (&at.pin, tool.short);
     let (form, value) = (pin.reference.form(), pin.reference.value());
     let lock = at.lock.display().to_string();

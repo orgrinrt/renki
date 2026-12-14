@@ -7,10 +7,15 @@
 //! where the layers first hold it, lowest layer first, passing over `meta`.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use layer::layer;
 use notko::Maybe;
 use renki_config::{FirstHeld, Layer, Naming, Walk, dotted};

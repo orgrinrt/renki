@@ -8,8 +8,11 @@
 //! refuses it by in the crate's words.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use notko::{Maybe, Outcome};
 use renki_config::{BadValue, Bool, Got, Int, Kind, Literal, PathText, PredicateName, Store, Text};
 

@@ -54,8 +54,25 @@ pub(crate) trait Build:
 
 impl<F: FnMut(&Tool, &Path, &str, &Resolved, &Path) -> Result<PathBuf, BuildError>> Build for F {}
 
+/// The remote a question is put to: the sources it is asked through, and the time every question
+/// of it has.
+pub(crate) struct Asking<'a, S> {
+    pub(crate) sources:  &'a S,
+    pub(crate) deadline: Duration,
+}
+
+impl<'a, S> Asking<'a, S> {
+    /// The remote asked through `sources`, every question inside `deadline`.
+    pub(crate) const fn new(sources: &'a S, deadline: Duration) -> Self {
+        Asking {
+            sources,
+            deadline,
+        }
+    }
+}
+
 /// Resolve the pin of `at`, key it, and have the engine for it, `build` being the build, every
-/// question of the remote inside `deadline` and through `sources`.
+/// question of the remote put as `asking` says.
 ///
 /// A build that was refused forgets the branch resolution it was built from, so the next run of
 /// a branch that follows its head asks the remote for the tip (`pin::forget_resolution`). A
@@ -65,11 +82,11 @@ pub(crate) fn resolved_and_built(
     at: &PinAt,
     cache_root: &Path,
     root: &Path,
-    sources: &impl SshSources,
-    deadline: Duration,
+    asking: &Asking<'_, impl SshSources>,
     say: &impl Say,
     mut build: impl Build,
 ) -> Result<Built, String> {
+    let (sources, deadline) = (asking.sources, asking.deadline);
     let toolchain = crate::cache::rustc_fingerprint(Some(root));
     let (pin, short, lock) = (&at.pin, tool.short, at.lock.display().to_string());
     let (form, value) = (pin.reference.form(), pin.reference.value());
@@ -91,7 +108,7 @@ pub(crate) fn resolved_and_built(
             Ok(answer) => pin::of_answer(tool, pin, &answer),
             Err(Unanswered::NotThere(line)) => return Err(line),
             Err(Unanswered::Unasked(why)) => {
-                return run.from_before(&why, &mut build).unwrap_or(Err(why));
+                return run.have_from_before(&why, &mut build).unwrap_or(Err(why));
             },
         };
         return run
@@ -128,7 +145,7 @@ pub(crate) fn resolved_and_built(
         Ok(answer) => answer,
         Err(Unanswered::NotThere(line)) => return Err(line),
         Err(Unanswered::Unasked(why)) => {
-            if let Some(built) = run.from_before(&why, &mut build) {
+            if let Some(built) = run.have_from_before(&why, &mut build) {
                 return built;
             }
             return Err(unasked(tool, pin, &lock, held.as_ref(), &why));
@@ -332,7 +349,7 @@ impl<S: Say> Run<'_, S> {
 
     /// Where the remote could not be asked: a branch's last resolution built as any is, or
     /// the engine an earlier launcher kept for a tag or a version pin, saying which.
-    fn from_before(&self, why: &str, build: &mut impl Build) -> Option<Result<Built, String>> {
+    fn have_from_before(&self, why: &str, build: &mut impl Build) -> Option<Result<Built, String>> {
         let (tool, pin) = (self.tool, self.pin);
         if let Reference::Branch(b) = &pin.reference {
             let sha = pin::last_resolution(self.cache_root, &pin.url, b)?;

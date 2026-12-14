@@ -9,15 +9,13 @@
 //! where that is longer than the bytes a walk keeps.
 
 mod common;
-#[path = "common/refusal.rs"]
-mod refusal;
 #[path = "common/whole.rs"]
 mod whole;
 
 use std::fmt;
 
-use common::manifest;
-use refusal::{Read, read};
+use common::{manifest, room};
+use renki_manifest_serde::{BadManifest, read};
 use serde::Deserialize;
 use serde::de::{self, IgnoredAny, MapAccess, Visitor};
 use whole::whole;
@@ -132,20 +130,17 @@ fn a_name_with_an_escape_over_two_hundred_and_fifty_six_bytes_is_refused_at_its_
     // cut short.
     let long = format!("\"\\t{}\"", "x".repeat(300));
     let base = manifest("long-name", &[("app.toml", &format!("[t]\n{long} = 1\n"))]);
-    let Read::Schema {
-        file,
-        key,
-        said,
-        ..
-    } = read::<Doc>(&base)
-    else {
+    let Err(BadManifest::Schema(refused)) = read::<Doc>(&base, room()) else {
         panic!("a name over the bytes kept was not refused");
     };
-    assert!(file.ends_with("app.toml"), "{file}");
-    assert_eq!(key.as_deref(), Some(format!("t.{long}").as_str()));
+    assert!(refused.file().ends_with("app.toml"), "{}", refused.file());
+    assert_eq!(refused.key(), Some(format!("t.{long}").as_str()));
     assert!(
-        said.contains("the name holds an escape and is longer than 256 bytes"),
-        "{said}"
+        refused
+            .said()
+            .contains("the name holds an escape and is longer than 256 bytes"),
+        "{}",
+        refused.said()
     );
 }
 

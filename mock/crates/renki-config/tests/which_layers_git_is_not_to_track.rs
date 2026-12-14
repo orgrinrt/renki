@@ -9,9 +9,15 @@
 //! Each test names, in a comment, the change of the source that fails it.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc, part};
+use common::Toy;
+use doc::doc;
 use notko::Maybe;
+use part::part;
 use renki_config::{Address, Built, Commit, Literal, Meta, Sha256, Store};
 
 const REV: &str = "0123456789abcdef0123456789abcdef01234567";

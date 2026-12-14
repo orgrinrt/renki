@@ -102,7 +102,7 @@ fn told_of_the_engine_kept_from_before(
 ) -> Told {
     use crate::ask::{ASK_DEADLINE, ThisProcess};
     use crate::built_table::Table;
-    use crate::resolution::{PinAt, resolved_and_built};
+    use crate::resolution::{Asking, PinAt, resolved_and_built};
     let dir = tempfile::tempdir().unwrap();
     let (cache, root) = (dir.path().join("cache"), dir.path().join("repo"));
     std::fs::create_dir_all(&root).unwrap();
@@ -135,8 +135,7 @@ fn told_of_the_engine_kept_from_before(
         &at,
         &cache,
         &root,
-        &ThisProcess,
-        ASK_DEADLINE,
+        &Asking::new(&ThisProcess, ASK_DEADLINE),
         &crate::say::stderr(),
         |_: &Tool, _: &Path, _: &str, _: &Resolved, _: &Path| -> Result<PathBuf, BuildError> {
             panic!("a build was asked for")

@@ -3,20 +3,20 @@
   "flavour": "",
   "member": "renki-manifest-serde",
   "green": {
-    "full": "dc542ea5a9636c0a8b24bca94ac61f1daf544de970554bf4d91aeebd74070ea0",
+    "full": "02e765409e88a1604c05805bafb570c53eacc4023e83339d562fb24daaae20fd",
     "own": {
       "renki-config": "b50dc0c8aa37b75b7c588985a773f32cd4f81bcc1328923e60ae4fb5ff627e08",
       "renki-manifest": "9672152e6b41d8dd549ce45c9d13f0a386933b3182e7dea0d1ca740ec5a4181d",
-      "renki-manifest-serde": "03500c439be459aa49b221b9efabc415b594c1a132bc8de84db2dd2c9e10c490"
+      "renki-manifest-serde": "6d1539482365c3d66d4cd1632403cae9d9908343aa9c8dd42aaad464997abd2d"
     }
   },
   "tests": {},
   "bins": {
     "renki-manifest-serde": "ff5346105d0812c9b8d79c9c707fd4202b0a127364e48821c68761d963713f78",
-    "renki-manifest-serde::a_quoted_name_is_handed_without_its_quotes": "5897bab766db48d55aee5039d083f2d85bde860d41a1c57240ca6dcbba125eb8",
-    "renki-manifest-serde::every_refusal_names_where_it_stands": "94e8282befb7db04c5f6a7c8461130a171e68dc0d264cef7b40e0c23b32adf5e",
-    "renki-manifest-serde::reading_into_a_type": "7912a31e6d51be455fbbb964ecfb8ed9757e2a233a689dbd7f551430c5e089ac",
+    "renki-manifest-serde::a_quoted_name_is_handed_without_its_quotes": "c4211557c293f51afbfaf9fe13fc25109bfeb943e58dd76660db7343bd5d0833",
+    "renki-manifest-serde::every_refusal_names_where_it_stands": "708c416c2e429af523f28a3fbbad5004e2e180622a18a8957127d58e79cf480a",
+    "renki-manifest-serde::reading_into_a_type": "84dc4009272efa26b30858fb32a6a1e114acb218a92d6bc8ced92fe84c5ce202",
     "renki-manifest-serde::reading_one_layer_built_by_hand": "7e7f2bea3699955b2e3e0ac355a88e067f7adbd3f7340f3dca8b1a910e8810fd",
-    "renki-manifest-serde::the_readme_tells_the_truth_about_the_package": "822b42f15287ecb82034729cce76ffde2da6d2d8a83b0bb2a22eec9e7501063f"
+    "renki-manifest-serde::the_readme_tells_the_truth_about_the_package": "e91ce41152e5a5ebe3d8969fe9f73e49ac690a0896ec9ae3d54bcc97a248d1e7"
   }
 }

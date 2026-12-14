@@ -7,7 +7,8 @@
 
 use renki_config::Layer;
 
-use crate::common::{Toy, ToyDoc, part};
+use crate::common::{Toy, ToyDoc};
+use crate::part::part;
 
 /// One read layer of the manifest `app`, out of its slot, for a reader that
 /// takes a layer and no stack.

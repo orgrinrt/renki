@@ -10,8 +10,11 @@
 //! Each test names, in a comment, the change of the source that fails it.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use notko::{Maybe, Outcome};
 use renki_config::{BadBuilt, BuiltTable, Got, Walk};
 

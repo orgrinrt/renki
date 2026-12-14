@@ -16,7 +16,6 @@ use notko::{Maybe, Outcome};
 use renki_config::{
     BadDocument,
     Literal,
-    Part,
     Rendered,
     Shape,
     Shelves,
@@ -25,7 +24,6 @@ use renki_config::{
     StoreShelf,
     TextItems,
     Walk,
-    layer_of,
 };
 
 pub struct Toy;
@@ -207,23 +205,5 @@ impl<'d> Walk for ToyItems<'d> {
 
     fn step(&mut self) -> Maybe<Literal<'d, Toy>> {
         self.0.next().map(literal).into()
-    }
-}
-
-/// A document the test knows to be one, over an index of a cell a line,
-/// which is never short for the toy. The cells hold nothing, so leaking them
-/// takes no memory.
-pub fn doc(text: &str) -> ToyDoc<'_> {
-    let index: &mut [()] = Box::leak(vec![(); text.lines().count()].into_boxed_slice());
-    let spelling: &mut [u8] = Box::leak(vec![0u8; text.len()].into_boxed_slice());
-    let shelves = Box::leak(Box::new((index, spelling)));
-    Toy::parse(text, shelves).unwrap().unwrap()
-}
-
-/// The part a file is of the manifest `app`, which every test names.
-pub fn part(file: &str) -> Part<'_> {
-    match layer_of::<Toy>("app", file) {
-        Outcome::Ok(Maybe::Is(p)) => p,
-        other => panic!("{file} is no layer of app: {other:?}"),
     }
 }

@@ -157,7 +157,7 @@ pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
-use crate::resolution::resolved_and_built;
+use crate::resolution::{Asking, resolved_and_built};
 use crate::say::Say as _;
 pub use crate::target::TARGET;
 pub use crate::tool::{
@@ -499,8 +499,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         &at,
         &cache_root,
         &root,
-        &ask::ThisProcess,
-        ask::ASK_DEADLINE,
+        &Asking::new(&ask::ThisProcess, ask::ASK_DEADLINE),
         &err,
         cache::ensure_built,
     )?;

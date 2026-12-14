@@ -9,10 +9,14 @@
 //! name it spells, and a predicate is named by a quoted key.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/one.rs"]
 mod one;
+#[path = "common/part.rs"]
+mod part;
 
-use common::doc;
+use doc::doc;
 use notko::{Maybe, Outcome};
 use one::one;
 use renki_config::dotted::{BadName, Name, below, first, name, split, under};

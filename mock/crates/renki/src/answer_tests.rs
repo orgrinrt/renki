@@ -80,8 +80,7 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            git,
-            ASK_DEADLINE,
+            &Asking::new(git, ASK_DEADLINE),
             &say,
             build,
         )
@@ -94,8 +93,7 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            git,
-            ASK_DEADLINE,
+            &Asking::new(git, ASK_DEADLINE),
             &say,
             build,
         )
@@ -217,11 +215,7 @@ fn a_lost_commit_is_asked_by_one_fetch_with_the_end_of_options_before_the_url() 
         err.contains("which") && err.contains("does not have"),
         "{err}"
     );
-    let fetches: Vec<String> = git
-        .calls()
-        .into_iter()
-        .filter(|c| c.contains(" fetch "))
-        .collect();
+    let fetches: Vec<String> = git.calls().filter(|c| c.contains(" fetch ")).collect();
     assert_eq!(fetches, [format!(
         "-c credential.interactive=never -c protocol.version=2 fetch --depth=1 --no-tags \
              --end-of-options {} {never}",
