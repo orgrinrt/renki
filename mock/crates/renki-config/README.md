@@ -9,13 +9,13 @@ A tool's settings each have a kind, a scope and a default, and something has to 
 
 Nothing here reads a file or the environment, allocates, or names `std`. The reader beside it, `renki-manifest`, implements the store for TOML and does the reading, and an engine in rust reads the same contracts back out of its environment. Strings are borrowed `&str` and integers are `i64` for now, and it builds on any target, unix or not.
 
-The kinds a launcher reads a pin and a built file in are here too, `Commit`, `Target`, `Address`, `Sha256`, `Version`, `Requirement` and the row `Built`, so anything else reading the same manifest on any platform takes the same types and refuses a bad value with the same line. The feature `serde` reads each of them through serde, and is the only thing here that brings serde in.
+The kinds a launcher reads a pin and a built file in are here too, `Commit`, `Target`, `Address`, `Sha256`, `Version`, `Requirement` and the row `Built`, so anything else reading the same manifest on any platform takes the same types and refuses a bad value with the same line. The feature `serde` reads each of them through serde, and is the only thing here that brings serde in. The module `dotted` reads a key by its segments, and a segment spelled quoted is one name, dots and all.
 
 ## Usage
 
 ```toml
 [dependencies]
-renki-config = "0.0.3-rc.1"
+renki-config = "0.0.3-rc.2"
 ```
 
 A tool declares its settings as a static table of rows, each built from a typed setting for the store it keeps its file in:
