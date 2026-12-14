@@ -189,8 +189,9 @@ impl<'a, St: Store> Stack<'a, St> {
 
     /// The words of `meta.overlays.untracked` that hold for the stack, as
     /// [`Meta::names_untracked`] takes them: [`Meta::untracked_of`] of the base
-    /// and `defaults`, found among the slots, the first of each held. Nothing
-    /// where no base is held or neither sets a list.
+    /// and `defaults`, found among the slots, the first of each held: the
+    /// base's list, else that of `defaults`. Nothing where neither is held or
+    /// neither sets a list.
     pub const fn untracked(&self) -> Maybe<Literal<'a, St>> {
         let layers = self.layers;
         let (mut base, mut defaults) = (Maybe::Isnt, Maybe::Isnt);
@@ -207,9 +208,10 @@ impl<'a, St: Store> Stack<'a, St> {
             }
             at += 1;
         }
-        match base {
-            Maybe::Is(base) => Meta::untracked_of(base, defaults),
-            Maybe::Isnt => Maybe::Isnt,
+        match (base, defaults) {
+            (Maybe::Is(base), defaults) => Meta::untracked_of(base, defaults),
+            (Maybe::Isnt, Maybe::Is(defaults)) => defaults.untracked(),
+            (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
         }
     }
 }

@@ -112,7 +112,7 @@ fn an_overlay_s_list_is_read_by_nothing() {
 
 // Fails when `Stack::untracked` and `Meta::untracked_of` part over one stack:
 // a slot with no layer in it, the order of the slots, a base alone and a
-// stack with `defaults` and no base, which has no base to ask.
+// stack with `defaults` and no base, which answers the list of `defaults`.
 #[test]
 fn the_stack_and_untracked_of_answer_alike_over_one_stack() {
     let texts: [(&str, &str); 4] = [(TEAM, NONE), (TEAM, CI), (NONE, CI), (NONE, NONE)];
@@ -140,9 +140,15 @@ fn the_stack_and_untracked_of_answer_alike_over_one_stack() {
             assert_eq!(named_by(stack.untracked()), named_by(by_meta));
         }
     }
-    // `defaults` held and no base: no base to ask, so nothing
+    // `defaults` held and no base: the list of `defaults`, as the base sets none, and
+    // nothing where `defaults` sets none either
     let d: ToyDoc<'_> = doc(TEAM);
     let slots = [layer("app.defaults.toy", &d)];
+    let stack = Stack::new(&slots).unwrap();
+    assert_eq!(stack.untracked(), Meta::<Toy>::read(&d).untracked());
+    assert_eq!(named_by(stack.untracked()), ["app.team.toy"]);
+    let plain: ToyDoc<'_> = doc(NONE);
+    let slots = [layer("app.defaults.toy", &plain)];
     assert_eq!(Stack::new(&slots).unwrap().untracked(), Maybe::Isnt);
     // a base alone: its own list
     let b = doc(CI);

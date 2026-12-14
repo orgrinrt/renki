@@ -20,7 +20,7 @@ use common::{Toy, ToyDoc};
 use layer::layer;
 use notko::{Maybe, Outcome};
 use part::part;
-use renki_config::{BadBuilt, Built, Part, Stack, StackedBuilt, Walk};
+use renki_config::{BadBuilt, Part, Stack, StackedBuilt, Walk};
 
 const SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
 const X86: &str = "x86_64-unknown-linux-gnu";
@@ -70,7 +70,9 @@ fn ones() -> &'static str {
 
 // Fails when the walk takes the layers in any order but the stack's, lowest
 // first, skips a layer, answers a row without the part of the layer that holds
-// it, or gives a step to a layer holding no table.
+// it, gives a step to a layer holding no table, or chooses among the rows
+// itself: a row a higher layer holds for the same target is a step beside the
+// lower layer's, each whole, with the address its own layer wrote.
 #[test]
 fn every_layer_is_walked_lowest_first_and_each_row_names_its_layer() {
     let d = doc(&row(X86, '0', HTTPS));
@@ -103,6 +105,14 @@ fn every_layer_is_walked_lowest_first_and_each_row_names_its_layer() {
             "3333333333333333333333333333333333333333"
         )),
     ]);
+    // each row is handed whole, its address the one its own layer wrote: the
+    // two rows of one target, a lower layer's and the highest's, both come
+    let mut urls = Vec::new();
+    let mut walk = StackedBuilt::new(Stack::new(&slots).unwrap(), "tool_built");
+    while let Maybe::Is(Outcome::Ok((_, _, row))) = walk.step() {
+        urls.push(row.url().as_str());
+    }
+    assert_eq!(urls, [HTTPS, HTTPS, FILE, FILE]);
 }
 
 // Fails when a `file:` row of the base, of `defaults` or of a layer the words
@@ -201,34 +211,4 @@ fn a_malformed_row_of_a_lower_layer_ends_the_walk_before_any_row_of_a_higher_one
     let steps = walked(Stack::new(&slots).unwrap());
     assert_eq!(steps.len(), 1);
     assert!(matches!(steps[0], Err(BadBuilt::Table(_))));
-}
-
-// Fails when the walk keeps a row of its own choosing: a consumer keeps the
-// row of one target from the highest layer that holds it, whole, and the row of
-// a target only a lower layer holds from that layer.
-#[test]
-fn a_reader_keeps_the_highest_layers_row_of_one_target() {
-    let b = doc(&format!("{}{}", row(X86, '0', HTTPS), row(ARM, '1', HTTPS)));
-    let l = doc(&row(X86, '2', FILE));
-    let slots = [layer("app.toy", &b), layer("app.local.toy", &l)];
-    let mut walk = StackedBuilt::new(Stack::new(&slots).unwrap(), "tool_built");
-    let (mut x86, mut arm): (Maybe<Built<'_>>, Maybe<Built<'_>>) = (Maybe::Isnt, Maybe::Isnt);
-    while let Maybe::Is(step) = walk.step() {
-        let (_, target, row) = step.unwrap();
-        match target.as_str() {
-            X86 => x86 = Maybe::Is(row),
-            ARM => arm = Maybe::Is(row),
-            _ => unreachable!(),
-        }
-    }
-    let Maybe::Is(x86) = x86 else { panic!("no row") };
-    let Maybe::Is(arm) = arm else { panic!("no row") };
-    // the local layer's row whole, its address and all
-    assert_eq!(
-        x86.rev().as_str(),
-        "2222222222222222222222222222222222222222"
-    );
-    assert_eq!(x86.url().as_str(), FILE);
-    assert_eq!(arm.rev().as_str(), ones());
-    assert_eq!(arm.url().as_str(), HTTPS);
 }
