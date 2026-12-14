@@ -8,7 +8,8 @@
 use notko::Maybe;
 use renki_config::Layer;
 
-use crate::common::{Toy, ToyDoc, part};
+use crate::common::{Toy, ToyDoc};
+use crate::part::part;
 
 /// A slot holding one read layer of the manifest `app`, from its file name and document.
 pub fn layer<'a>(file: &'a str, doc: &ToyDoc<'a>) -> Maybe<Layer<'a, Toy>> {

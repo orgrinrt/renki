@@ -45,13 +45,13 @@ impl Registry {
     }
 }
 
-/// The lines of one table of the registry, each `key = value`.
-struct Row<'o> {
+/// The lines of one table, each `key = value`: of the registry, and of a lock.
+pub(crate) struct Row<'o> {
     out: &'o mut String,
 }
 
 impl<'o> Row<'o> {
-    fn new(out: &'o mut String) -> Self {
+    pub(crate) fn new(out: &'o mut String) -> Self {
         Row {
             out,
         }
@@ -64,7 +64,7 @@ impl<'o> Row<'o> {
         self
     }
 
-    fn text(self, key: &str, value: &str) -> Self {
+    pub(crate) fn text(self, key: &str, value: &str) -> Self {
         let row = self.key(key);
         let _ = write_string(value, row.out);
         row.out.push('\n');

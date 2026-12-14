@@ -37,6 +37,20 @@ pub enum Literal<'a, St: Store> {
     List(St::List<'a>),
 }
 
+impl<'a, St: Store> Literal<'a, St> {
+    /// What this literal stands for in a refusal: the shape it holds, a text
+    /// with the text. A kind, here or a tool's own, refuses a literal of
+    /// another shape with it, by [`BadValue::new`].
+    pub const fn got(self) -> Got<'a> {
+        match self {
+            Literal::Bool(_) => Got::Bool,
+            Literal::Int(_) => Got::Int,
+            Literal::Str(s) => Got::Text(s),
+            Literal::List(_) => Got::List,
+        }
+    }
+}
+
 impl<St: Store> Clone for Literal<'_, St> {
     fn clone(&self) -> Self {
         *self

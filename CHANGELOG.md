@@ -1,5 +1,251 @@
 # Changelog
 
+## 0.0.5-rc.7 (2026-12-14)
+
+### feat
+
+- feat: let a reader beside the launcher read as the launcher does `3cd20c3`
+- feat: tell the engine the url its commit is of beside the commit `48b846e`
+- feat: make `with_manifest` public and hand a checked `Stack` `fabd37d`
+- feat: read the header by key names and fold the walk of rows `8e822b5`
+- feat: add `Meta::untracked_of`, `Stack::untracked`, `StackedBuilt` `86c0cca`
+- feat: pin an engine to one commit and read it as a built file `4593166`
+- feat: hand the lines of a run to a writer and read them back `0b7e739`
+- feat: hand an engine run by the override neither variable `e278a83`
+- feat: sweep a killed read's scratch under the build lock `72b33ee`
+- feat: record the source build in the registry after an eviction `620045c`
+- feat: look at a built file before it is made executable `ca83ed4`
+- feat: read curl's output through a socket pair with no file of it `457a262`
+- feat: keep the follow record per lock with its pin and commit `c578b72`
+- feat: read a remote's answer as a commit before building or locking `62dd1ed`
+- feat: read the files of a run once for the pin, the table and settings `b615943`
+- feat: line a built key that holds no table in the launcher `ecb354d`
+- feat: read a built table's key whole and refuse one with no table `3093175`
+- feat: spell and read a quoted name in every reader of a key `091f9e5`
+- feat: read a quoted segment of a dotted key as one name `7f34b3e`
+- feat: show a range in the refusal of a repository with no pin `dcd38f9`
+- feat: run a built file where a row names the pin's commit `b9ea75f`
+- feat: hand the compile target to the launcher and the query `824008f`
+- feat: follow a line, answer the pin query and update the lock `104c270`
+- feat: resolve a pin to one commit and keep it in a lock `c16bf6a`
+- feat: add the digest and the fetch of a built file `685a68c`
+- feat: read both files and the pin through the layered read `3cf1a6a`
+- feat: add the row of a built file and the serde feature `66c4354`
+- feat: add the kinds a pin is written in to renki-config `d91281f`
+- feat: offer the shelves a text needs and the shape a literal holds `e24a63e`
+- feat: answer the shape a literal holds with `Literal::got` `39ce2d7`
+- feat: answer the shelves one text takes in `renki-manifest` `dfb02f4`
+- feat: read a dotted key by its segments in `renki-config` `cd81c69`
+- feat: read a dotted key through `renki_config::dotted` everywhere `53a36f7`
+
+### fix
+
+- fix: answer the list of `defaults` for a stack with no base `192fa95`
+- fix: leave the defaults layer out of the shell reader's git check `271876a`
+- fix: pass the lint step with warnings denied `ec2fe97`
+- fix: pass the lint step with warnings denied `ba8b5b6`
+- fix: make a lost commit's scratch repository with the fetch's git `06d2e5b`
+- fix: read the daily ask's branch head as a commit before keeping it `28bc61f`
+- fix: refuse each kind of bad key name by words true of it `ec606f6`
+- fix: name a row field by `dotted::name` and hold escaped keys `85712a2`
+- fix: resolve no setting and refuse no key for a tool with none `4cdbac5`
+- fix: give the text of a segment's name by value `6823517`
+- fix: cover the build script in the header config and its check `7f9fff5`
+- fix: ask `Literal::got` in the order walk and pin the shelves a text needs `7fba251`
+- fix: set `renki-config` back to `0.0.3-rc.1`, a version moves on a release `c911a23`
+- fix: refuse an empty replace name and add the `FirstHeld` walk `15155b0`
+
+### docs
+
+- docs: name the version lines the source half moves `7b12a46`
+- docs: pin rc.7 in the readme ahead of its release `cdf969c`
+- docs: say in the readmes what a reader beside the launcher takes `d62de6e`
+- docs: write the src changelist on the readmes and a reader `403c3ed`
+- docs: say what a reader beside the launcher gets in two readmes `8a8a14d`
+- docs: write the doc changelist on the readmes and a reader `e92de76`
+- docs: file the topic on the readmes and what a reader takes `dd0733e`
+- docs: say which readers a tool reads through and what taking a row is `a608463`
+- docs: write the doc changelist answering the second deprecated one `5a8d524`
+- docs: add the readers a tool means and taking a row to the topic `ebf6c4f`
+- docs: design the walk of every layer's rows and the header by keys `1e66fcc`
+- docs: write the doc changelist answering the deprecated one `5e67645`
+- docs: add the reopened questions to the round's topic `46b8691`
+- docs: design the untracked words, the read and the url an engine takes `9033669`
+- docs: name the readme and the open item in the doc changelist `0aa441c`
+- docs: write the doc changelist of what an engine reads `f3b3978`
+- docs: open a round on what an engine reads through the launcher `38ad4d8`
+- docs: lock the doc changelist and write the source one `5c76ea3`
+- docs: open a round for the lint step with warnings denied `c828332`
+- docs: add the source changelist of the prose and versions round `0900c18`
+- docs: bring three readmes and versions to the next candidate `0b3e954`
+- docs: add the doc changelist of the prose and versions round `cfc658f`
+- docs: file the topic on the prose and versions of a candidate `953e416`
+- docs: carry part 20 and what is met in the source changelist `395642d`
+- docs: say a key that spells an escape and an empty file on any launcher `22a491a`
+- docs: open the doc changelist for a key that spells an escape `795c805`
+- docs: append a key that spells an escape and the look to the topic `555f4aa`
+- docs: make the source changelist whole `c930461`
+- docs: record part 18 in the source changelist `ac4d267`
+- docs: record part 17 in the source changelist `dbd8824`
+- docs: record part 16 in the source changelist `b1ed9a2`
+- docs: record parts 12 and 13 in the source changelist `bd830e9`
+- docs: record parts 10 and 11 in the source changelist `0fd22d3`
+- docs: regenerate the documents from the second reading's design `31dc175`
+- docs: bring the renki readme's remote and key sentences true `394f54d`
+- docs: design every reader of a quoted name and the Mach-O look `efba6cd`
+- docs: carry the second reading's changes in the doc changelist `5a2aab7`
+- docs: append the choices of the second reading to the topics `a177328`
+- docs: write the findings of the probe of a file exec cannot run `1e843fb`
+- docs: regenerate the documents from the reopened design `2f7f39b`
+- docs: bring the readmes and descriptions up to the pin and its lock `6a0308d`
+- docs: design the look at a built file and the reopened cases `f51d95a`
+- docs: open the corrected doc changelist of the reopened round `c53a3b1`
+- docs: append the reopened sections to the round's three topics `7dc658a`
+- docs: add a sketch of a file of no executable format under exec `37e95d3`
+- docs: close the source changelist on the surface of part nine `f23822e`
+- docs: bring the source changelist to the three parts built `40ab5bd`
+- docs: add the source changelist for a built file's reading `2a7be61`
+- docs: make seven sentences of the design exact `3b4a783`
+- docs: add the doc changelist that answers the third deprecated one `2b2dcf5`
+- docs: append the exact source, lost-commit and eviction rules `577f702`
+- docs: record what the sketch of asking for one commit found `4a9ff24`
+- docs: design the registry keys, the lock verbs and a lost commit `9e6d91a`
+- docs: add the doc changelist that answers the second deprecated one `9f051ec`
+- docs: append the registry keys, the verbs and a lost commit to topics `3ee1690`
+- docs: reword three topic headings and a frame sentence `5ab2a6d`
+- docs: add a sketch of asking a remote for one commit `f1fd41a`
+- docs: say what the control of the target sketch rules out `7bab06d`
+- docs: say what the control of the target sketch showed `675b023`
+- docs: design locked builds, the upgrade and the trust of a built file `8c72f07`
+- docs: add the doc changelist that answers the deprecated one `da784af`
+- docs: append what a second reading changes to the three topics `e9b806e`
+- docs: give the target sketch a control and keep its error files `f879984`
+- docs: record what the sketch of a launcher's target found `ef2e49c`
+- docs: name the lock refusal and the limit of a built file `9a0910f`
+- docs: design a pin locked to a commit and an engine read as a file `55bf49a`
+- docs: add the doc changelist of round 202612120557-u1mo `0f7de15`
+- docs: open round 202612120557-u1mo with three topics `ff8fee8`
+- docs: add a sketch of the target a launcher was built for `84a5106`
+- docs: add the src changelist of what the shelves left unsaid `d62170e`
+- docs: say what `nodes_for` and `spelling_for` answer, no more `7b35901`
+- docs: add the doc changelist of what the shelves left unsaid `5733859`
+- docs: record the topic of what the shelves and the shape left unsaid `1ebe5d0`
+- docs: add the src changelist of what a literal holds `fee7e5f`
+- docs: say a literal answers the shape it holds `8fca17f`
+- docs: add the doc changelist of what a literal holds `58e41e0`
+- docs: record the topic of what a literal holds `52c961e`
+- docs: add the src changelist of the shelves a text needs again `a404c09`
+- docs: say a consumer reads a text in four lines `255dc3c`
+- docs: add the src changelist of the shelves a text needs `73f5121`
+- docs: say how a store sizes the shelves of one text `b8eaf9a`
+- docs: add the doc changelist of the shelves a text needs `1a3b39d`
+- docs: record the topic of the shelves a text needs `76fcf03`
+- docs: regenerate the structure for `0.0.3-rc.1` `3be4785`
+- docs: design the fixes found in the dotted helpers `58a4877`
+- docs: open a round on the defects found in the dotted helpers `879a281`
+- docs: design the `dotted` key helpers of `renki-config` `bebc4d5`
+- docs: open a round on reading a dotted key by its segments `bbc6c08`
+- docs: name the shipped candidate in the launcher readme `327176a`
+- docs: name the shipped candidate in the launcher readme `5dd53bb`
+
+### refactor
+
+- refactor: ask `Meta::untracked_of` in the git check of layers `7772730`
+- refactor: ask the meta table whether a layer is untracked `6bf44dd`
+- refactor: walk cargo's install record by entries in one function `3fc4e8d`
+
+### chore
+
+- chore: move renki and its readme line to the next candidate `a55ab4f`
+- chore: close design round 202612141657-j457 `319991d`
+- chore: lock src changelist 202612141657-j457 `bc50304`
+- chore: bump renki to 0.0.5-rc.7 `e06f0a0`
+- chore: lock doc changelist 202612141657-j457 `a0436a5`
+- chore: close design round 202612141617-bnfw `62d96a6`
+- chore: lock src changelist 202612141617-bnfw `37d9445`
+- chore: lock doc changelist 202612141617-bnfw `cc7e6a3`
+- chore: close design round 202612141335-puo4 `aa51fc0`
+- chore: lock src changelist 202612141335-puo4 `f0e2a16`
+- chore: record the test history after the reader's changes `ac5f336`
+- chore: record the test history after the second wording `11fdab7`
+- chore: lock doc changelist 202612141335-puo4 `e83358e`
+- chore: unlock design round, deprecate its locked design `930ea86`
+- chore: record the test history of the round's source `e9a95be`
+- chore: lock doc changelist 202612141335-puo4 `11030f0`
+- chore: unlock design round, deprecate its locked design `4046e84`
+- chore: lock doc changelist 202612141335-puo4 `b21bd5f`
+- chore: close design round 202612141254-tnli `447dcc9`
+- chore: lock src changelist 202612141254-tnli `8ec3ba7`
+- chore: record the whole test run `27a749d`
+- chore: ship the changed members as release candidates beside renki `e1b9f2b`
+- chore: close design round 202612141224-bu9b `1035566`
+- chore: lock src changelist 202612141224-bu9b `cd74f7c`
+- chore: lock doc changelist 202612141224-bu9b `d704c26`
+- chore: close design round 202612120557-u1mo `c3b4f99`
+- chore: lock src changelist 202612120557-u1mo `40f3be5`
+- chore: lock doc changelist 202612120557-u1mo `c02982b`
+- chore: unlock design round, deprecate its locked design `f30ccca`
+- chore: lock doc changelist 202612120557-u1mo `689bfda`
+- chore: unlock design round, deprecate its locked design `7d2d268`
+- chore: lock doc changelist 202612120557-u1mo `4a4c899`
+- chore: unlock design round, deprecate its locked design `69773b8`
+- chore: lock doc changelist 202612120557-u1mo `b3c3b88`
+- chore: unlock design round, deprecate its locked design `3758f74`
+- chore: lock doc changelist 202612120557-u1mo `4b57ee2`
+- chore: unlock design round, deprecate its locked design `f836a26`
+- chore: lock doc changelist 202612120557-u1mo `306d754`
+- chore: update serde_json in the lock `ee660a5`
+- chore: update serde_json in the lock `5b9524d`
+- chore: close design round 202612060259-lttg `f5660f2`
+- chore: lock src changelist 202612060259-lttg `6b7fda1`
+- chore: lock doc changelist 202612060259-lttg `3c278dd`
+- chore: close design round 202612060246-ou3y `eebceec`
+- chore: lock src changelist 202612060246-ou3y `00ed606`
+- chore: lock doc changelist 202612060246-ou3y `10ac892`
+- chore: close design round 202612060225-oq8f `c5eb8f9`
+- chore: lock src changelist 202612060225-oq8f `c5fdc7f`
+- chore: lock doc changelist 202612060225-oq8f `036db4a`
+- chore: unlock design round, deprecate src and unlock doc `e067921`
+- chore: lock doc changelist 202612060225-oq8f `de08ba7`
+- chore: close design round `202612051149-z7uh` `b312284`
+- chore: lock src changelist `202612051149-z7uh` `5cd1af0`
+- chore: open src changelist `202612051149-z7uh` `3408077`
+- chore: lock doc changelist `202612051149-z7uh` `9dda54e`
+- chore: close design round `202612051101-q2u7` `c6ed5bd`
+- chore: lock src changelist `202612051101-q2u7` `ddf4fa5`
+- chore: lock doc changelist `202612051101-q2u7` `ba609aa`
+- chore: close design round `202612050931-sg4e` `b96885b`
+- chore: lock src changelist `202612050931-sg4e` `b3f4f08`
+- chore: lock doc changelist `202612050931-sg4e` `f5874f4`
+- chore: close design round 202611301904 `a6d9c65`
+- chore: lock src changelist 202611301906 `9b96745`
+- chore: open src changelist 202611301906 `2a1abab`
+- chore: lock doc changelist 202611301904 `e0350cd`
+- chore: close design round 202611301845 `914b9a3`
+- chore: lock src changelist 202611301846 `7dca4ec`
+- chore: lock doc changelist 202611301845 `72ecff4`
+
+### test
+
+- test: let the readme of renki name the reads beside the launcher `8edfe1a`
+- test: read a pin's layer with `stacked` and word the walk as designed `056938e`
+- test: record the whole run of every member `99139b2`
+- test: record the whole run of every member `5a62b6c`
+- test: search every file of the temporary directory for the output `d796698`
+- test: record the whole run of every member `7166942`
+- test: hold the lock and unread file lines whole to the design `70235fe`
+- test: take the built file's variables and backend in the readme test `26e572c`
+- test: record the green run after the format `51140ac`
+- test: record the green run after the format `e6e31c2`
+- test: forget a stale unit after a failed install in the newer layout `ac080ab`
+- test: forget a stale unit after a failed install in the newer layout `d7d14e7`
+
+### crates
+
+- `renki-config` 0.0.3-rc.2
+- `renki-manifest` 0.0.1-rc.2
+- `renki-manifest-serde` 0.0.1-rc.2
+
 ## 0.0.5-rc.6 (2026-11-30)
 
 ### fix

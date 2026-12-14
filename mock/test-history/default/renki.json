@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "flavour": "",
+  "member": "renki",
+  "green": {
+    "full": "d8ba969b0e56775c2a83e412ea6f69c8f3ffc28b5922b6ff91c9c680a2a88dec",
+    "own": {
+      "renki": "72ee9aab6f1587a88ebaa5d788655ddd768a27cd9d74ee512f665ecd2024915a",
+      "renki-config": "c72a38358b95c74cc846788a08edfda6b153ad2f2aa3b4b1d7d3096f334727a7",
+      "renki-dirs": "636a19e3d2228fc5a17935da401e3c79719095f27b5c1eb10e4956404e176202",
+      "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
+      "renki-manifest-serde": "982f48aedce28b927e334063596654357d5745cc199bb3ef35fade252704fd21"
+    }
+  },
+  "tests": {},
+  "bins": {
+    "renki": "5fa0acd58226b539d645cda72b97aec6a266ef748df5d1f6c43be812d81eacda",
+    "renki::a_manifest_is_read_as_the_launcher_reads_it": "c1430755c075762dd2eec9ab02302a635edd2bddfb03fb0e37aecd9d16f04d86",
+    "renki::every_rust_file_is_under_the_header_tool": "87fc84893d3dac8f04ef9fba2152c3835d3cde12851aa373cf278bc8c4b441b8",
+    "renki::the_readme_tells_the_truth_about_the_package": "c5641f0dd1fe6b4e1cf81e5fb9c177204d473d75ae89c75c77470b306cfb774c",
+    "renki::the_unix_assumption_is_stated": "b2d8716a4babcf8fc025b5b302c44354503552246c5ec40aad1a51285d7b8ac8"
+  }
+}

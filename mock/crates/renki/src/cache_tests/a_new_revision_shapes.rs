@@ -15,6 +15,7 @@ use super::a_new_revision::{
     Layout,
     StandIn,
     calls_log,
+    commit_an_added_item,
     commit_word,
     fixture_repo,
     git,
@@ -377,5 +378,32 @@ fn a_forgetting_that_reaches_no_unit_is_refused_as_stale_after_a_failed_run_too(
         !bin.exists(),
         "a binary stayed in the key: {}",
         bin.display()
+    );
+}
+
+#[test]
+fn a_moved_pin_that_fails_on_a_stale_unit_in_the_newer_layout_runs_its_own_sources() {
+    // Mutation: forgetting only after a successful install leaves `engine` compiled against the
+    // first revision's `word`, kept under `release/build/word/<hash>`, and every attempt fails on
+    // the missing `ADDED`.
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let one = commit_word(&repo, "one");
+    let two = commit_an_added_item(&repo);
+    let build = tmp.path().join("shared");
+    let new =
+        |rev: &str| install_with(tmp.path(), &repo, rev, &build, Layout::Newer, StandIn::None);
+
+    assert_eq!(new(&one).unwrap(), "one");
+    assert!(
+        build.join("release/build/word").is_dir() && !build.join("release/.fingerprint").exists(),
+        "the pinned cargo did not lay the build directory out the newer way under its switch, so \
+         the test shows nothing about it: {}",
+        build.display()
+    );
+    let second = new(&two);
+    assert!(
+        matches!(second.as_deref(), Ok("added")),
+        "the second revision was compiled against the first one's `word`: {second:?}"
     );
 }

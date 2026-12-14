@@ -7,7 +7,7 @@
 //! layers, the entries of one layer's table, the elements of a list appended
 //! across the layers or of one layer's list, and an enum's one variant.
 
-use renki_config::{ListRun, Stack, Store, Walk};
+use renki_config::{ListRun, Stack, Store, Walk, dotted};
 use renki_manifest::{Toml, TomlChildren, TomlEntry, TomlList};
 use serde::de::value::{BorrowedStrDeserializer, StrDeserializer};
 use serde::de::{self, DeserializeSeed, Unexpected, Visitor};
@@ -17,6 +17,24 @@ use crate::refusal::{At, Raised, place};
 
 /// The longest quoted key holding an escape that a walk decodes.
 const KEY: usize = 256;
+
+/// What a name that holds an escape and is longer than `KEY` is refused with.
+const LONG_NAME: &str = "the name holds an escape and is longer than 256 bytes";
+
+/// What a name whose quotes do not close where its segment ends is refused with.
+const QUOTE_NAME: &str = "the name's quotes do not close where its segment ends";
+
+/// What a name holding an escape of no basic string is refused with.
+const ESCAPE_NAME: &str = "the name holds an escape that is no escape of a basic string";
+
+/// The words a key's name is refused with, true of what refused it.
+const fn refused_name(bad: dotted::BadName) -> &'static str {
+    match bad {
+        dotted::BadName::Quote => QUOTE_NAME,
+        dotted::BadName::Escape => ESCAPE_NAME,
+        dotted::BadName::Short => LONG_NAME,
+    }
+}
 
 /// The names directly under `key` in any layer of the view, each once, in
 /// byte order; under the root, `meta` left out.
@@ -46,17 +64,17 @@ impl<'r> Names<'r> {
             };
             let mut keys = Toml::keys(layer.doc());
             while let Some(k) = keys.step().map_or(None, Some) {
-                let start = match self.key {
+                let rest = match self.key {
                     Some(p) => {
-                        match k.strip_prefix(p) {
-                            Some(rest) if rest.starts_with('.') => p.len() + 1,
-                            _ => continue,
+                        match dotted::below(k, p).map_or(None, Some) {
+                            Some(rest) => rest,
+                            None => continue,
                         }
                     },
-                    None => 0,
+                    None => k,
                 };
-                let rest = &k[start ..];
-                let name = &rest[.. rest.find('.').unwrap_or(rest.len())];
+                let start = k.len() - rest.len();
+                let (name, _) = dotted::split(rest);
                 if self.key.is_none() && name == "meta" {
                     continue;
                 }
@@ -98,9 +116,20 @@ impl<'r> de::MapAccess<'r> for Names<'r> {
             return Ok(None);
         };
         self.pending = Some(node);
-        seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(name))
-            .map(Some)
-            .map_err(|e| e.at(node.at()))
+        // the name the segment spells, quotes and escapes off: lent from the
+        // room where it holds no escape, decoded into bytes of this call's own
+        // where it does
+        let mut spelling = [0u8; KEY];
+        let handed = match Result::from(dotted::name(name, &mut spelling)) {
+            Ok(dotted::Name::Borrowed(text)) => {
+                seed.deserialize(BorrowedStrDeserializer::<Raised<'r>>::new(text))
+            },
+            Ok(dotted::Name::Decoded(text)) => {
+                seed.deserialize(StrDeserializer::<Raised<'r>>::new(text))
+            },
+            Err(bad) => Err(de::Error::custom(refused_name(bad))),
+        };
+        handed.map(Some).map_err(|e| e.at(node.at()))
     }
 
     fn next_value_seed<V: DeserializeSeed<'r>>(&mut self, seed: V) -> Answer<'r, V::Value> {
@@ -124,7 +153,7 @@ fn named<'r, K: DeserializeSeed<'r>>(entry: TomlEntry<'r>, seed: K) -> Answer<'r
     let mut buf = [0u8; KEY];
     match name.decode_into(&mut buf) {
         Ok(s) => seed.deserialize(StrDeserializer::<Raised<'r>>::new(s)),
-        Err(_) => Err(de::Error::custom("a quoted key too long to decode")),
+        Err(_) => Err(de::Error::custom(LONG_NAME)),
     }
 }
 
@@ -404,3 +433,7 @@ impl<'r> de::VariantAccess<'r> for Content<'r> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "access_tests.rs"]
+mod tests;

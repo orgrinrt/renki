@@ -295,14 +295,8 @@ impl<'a, St: Store> Order<'a, St> {
             i += 1;
             let word = match item {
                 Literal::Str(w) => w,
-                Literal::Bool(_) => {
-                    return Outcome::Err(BadLayer::NotAWord(MetaList::Order, Got::Bool));
-                },
-                Literal::Int(_) => {
-                    return Outcome::Err(BadLayer::NotAWord(MetaList::Order, Got::Int));
-                },
-                Literal::List(_) => {
-                    return Outcome::Err(BadLayer::NotAWord(MetaList::Order, Got::List));
+                other => {
+                    return Outcome::Err(BadLayer::NotAWord(MetaList::Order, other.got()));
                 },
             };
             if same(word, DEFAULTS) || same(word, BASE) {

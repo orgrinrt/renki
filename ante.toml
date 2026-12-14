@@ -26,6 +26,6 @@ maxContributors = 3
 # sketches under `mock/research/sketches/` build. A directory left out
 # here still gets a header the first time somebody writes one by hand, and then
 # nothing keeps it current, which is the whole thing ante exists to stop.
-include = ["mock/crates/*/src/**/*.rs", "mock/crates/*/tests/**/*.rs", "mock/lints/**/*.rs", "mock/research/sketches/**/*.rs"]
+include = ["mock/crates/*/src/**/*.rs", "mock/crates/*/tests/**/*.rs", "mock/crates/*/build.rs", "mock/lints/**/*.rs", "mock/research/sketches/**/*.rs"]
 
 exclude = ["**/target/**"]

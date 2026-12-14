@@ -82,9 +82,9 @@ the spelling shelf's is the whole need of the documents read so far, and the
 node shelf's the parser's, one more than it held, the least the read is known
 to want. The layer shelf's is the count of layers found when it fell short,
 read or not, the least the read is known to want, since an include followed
-later can find more. `tomlfuse_parse::nodes_for` answers how many nodes a text of a given
+later can find more. `Toml::nodes_for` answers how many nodes a text of a given
 length can need at most, so a caller with an allocator gives a text shelf of
-the `wanted` it was told, a node shelf of `nodes_for` of that and a spelling
+the `wanted` it was told, a node shelf of `Toml::nodes_for` of that and a spelling
 shelf of the `wanted` it was told, and reads again; a layer read only on the
 second read can ask once more, by the same numbers.
 
@@ -158,7 +158,11 @@ base, the rest by `Order::rank`. Every layer found takes a place, read or not,
 so a layer the order has no place for is refused whether or not its
 `meta.when` holds.
 
-A layer in `meta.overlays.untracked` is checked against git where the
+A layer is in `meta.overlays.untracked` where `renki_config::Meta::names_untracked`
+names it with the words `Meta::untracked_of` answers of the base and
+`defaults`, the base's list, else that of `defaults`, else the three
+defaults; the check asks those two and holds no test of a word of its own.
+Such a layer is checked against git where the
 manifest's directory is in a work tree, once per file, for every layer found,
 read or not, since a tracked secret is tracked whatever decides its reading:
 one that git tracks is refused, naming the file and saying
@@ -202,8 +206,11 @@ each node holding its key's span and its value's span, read with the visitor
 own. When the document is read, every string with an escape is decoded there
 by the parser's own decoding, and every key the document holds is written
 there whole, dotted with its tables and an array of tables' index as
-`name.0.field`, in the document's order; a string with no escape is lent from
-the text. The store counts what it will write before it writes any of it, so
+`name.0.field`, in the document's order, a name holding anything but a bare
+key's characters quoted as `renki-config`'s dotted keys say, by the spelling
+`write_key` gives; a string with no escape is lent from the text.
+`Toml::entry`, and the store's `get`, `shape` and `set` through it, split a
+key by `renki_config::dotted`, so a quoted segment names one entry. The store counts what it will write before it writes any of it, so
 a spelling shelf that falls short is refused with the whole need, and a node
 shelf that falls short, the parser's `ErrorKind::Exhausted`, with the
 parser's number; each is refused as the room's `BadRead::Room` and not as a
@@ -211,6 +218,33 @@ document's `<parser>` line. A key and a shape are answered by the index's
 read view and the keys a document holds by walking what it spelled. A list is
 the store's handle on its node, which `items` walks, so an array of tables is
 a list like any other.
+
+What a read of one text takes is the store's to say, and it says it with no
+memory of its own. `Toml::nodes_for(len)` is a `const fn` answering the nodes
+of the index a text of `len` bytes can need at most, the parser's bound, so a
+caller of the store names none of the parser's. It is usable where a concrete
+constant is, as the length of an array of a size given in the source, and no
+more: a length over a const generic is not promised. `Toml::spelling_for(text,
+nodes)` reads `text` into the `nodes` lent, which hold at least `Toml::nodes_for`
+of its length, and answers the bytes of spelling shelf the read takes, the
+number a read refused for want of one is told: 0 for a text that spells
+nothing. A node shelf shorter than that
+is refused as `Unread::Short` on the index, with the parser's number, and a
+text the parser refuses is answered with that refusal as `Unread::Refused`
+and its line, so a caller that reads the text next may take 0 and let that read
+say why it was not read. Neither allocates, and the crate holds no heap: a
+caller with an allocator allocates what the two say, and one with none lends
+arrays of a size it names. The launcher, the tests of this crate and any consumer size the
+shelves of one text by these two and keep no sizing of their own. A consumer
+with an allocator writes four lines, the pair of shelves a binding of its own
+because the document borrows them for as long as it lives:
+
+```rust
+let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+let mut spelling = vec![0u8; Toml::spelling_for(text, &mut nodes).unwrap_or(0)];
+let mut shelves = (&mut nodes[..], &mut spelling[..]);
+let doc = Toml::read(text, &mut shelves);
+```
 
 A reader walking a document's entries itself, as the dump and
 `renki-manifest-serde` do, takes them as `TomlEntry`s: `Toml::entry(doc, key)`
@@ -229,7 +263,11 @@ sink rather than reserialising, so a person's comments survive every
 multi-line value is replaced whole, a line inside a multi-line string is never
 taken for a key, and a key under a `[[name]]` header is edited in that
 element. One parser serves the store, the stack and the deserialising, so a
-manifest is never parsed two ways.
+manifest is never parsed two ways. The writer splits the key it is handed by
+`renki_config::dotted`, finds a key's table by its segments and not by its
+last dot, and writes each segment of a new header or key by `write_key` of
+the name `dotted::name` gives, so a quoted segment is written back as one
+name.
 
 The writer's spelling is given whole for a caller writing a TOML text of its
 own: `write_key(name, into)` writes one segment of a key, bare where TOML
@@ -250,7 +288,11 @@ date, a time or a date-time in its RFC 3339 text with `T` between date and
 time and the fraction of a second as written, a one-line array),
 the lines in byte order of the path. The order is found by walking the
 leaves smallest first through the room's index, and the lines go into a
-`core::fmt::Write` sink. `get <key>` is the dump's line for that key.
+`core::fmt::Write` sink. `get <key>` is the dump's line for that key. The
+dotted path is spelled as the store spells a key, a name of anything but a
+bare key's characters quoted, and the dump walks it by `renki_config::dotted`;
+only the Rust reader meets such a name, since the POSIX reader refuses a
+quoted key.
 
 ## The refusals
 

@@ -1,0 +1,50 @@
+7dca4ec chore: lock src changelist 202611301846
+d7d14e7 test: forget a stale unit after a failed install in the newer layout
+72ecff4 chore: lock doc changelist 202611301845
+99899eb chore: release 0.0.5-rc.6
+ec3e2e5 docs: name the shipped version in the readme
+df9a433 chore: close design round 202611300859
+917d753 chore: lock src changelist 202611300859
+41216b0 docs: say the readme round changes no source
+c4c92d5 chore: lock doc changelist 202611300859
+ae0d543 docs: name the shipped version in the readme again
+a8a1eee docs: file the topic on the readme naming the shipped version
+9138e9e docs: pin the next candidate in the readme
+2c354c8 chore: close design round 202611300833
+908684c chore: lock src changelist 202611300833
+8140d56 docs: say the readme round changes no source
+fb738a0 chore: lock doc changelist 202611300833
+28e6060 docs: pin rc.6 in the readme ahead of its release
+b21abea docs: file the topic on the readme pinning the next candidate
+20d0f3e chore: merge the 0.0.5-rc.5 release back into dev
+6327f1a fix: forget fresh path units after a git install and run it again
+f41d213 chore: close design round 202611300738
+3edd034 chore: lock src changelist 202611300742
+1a3a013 fix: forget a build's path units at most once
+6a3a5c4 chore: lock doc changelist 202611300738
+ba2b658 docs: say a build forgets its path units at most once
+2f3171b docs: file the topic on a build forgetting once
+4e21f05 chore: close design round 202611300648
+a9c2c6a chore: lock src changelist 202611300650
+8005a07 fix: forget fresh path units after a failed install too
+f2f8d50 chore: lock doc changelist 202611300648
+34400b4 docs: forget fresh units after a failed install too
+e136808 docs: open a round for a failed install that took fresh units
+6a900c7 release: 0.0.5-rc.5
+b0e8751 chore: release 0.0.5-rc.5
+becc836 chore: ship the members as release candidates beside `renki`
+34e1599 chore: close design round 202611292345-apds
+03208e3 chore: lock src changelist 202611292346
+7880be0 chore: ship the members as release candidates beside `renki`
+1e37f85 docs: add the source changelist for the members as candidates
+bb14aef chore: lock doc changelist 202611292345-apds
+e1bb418 docs: name the members as release candidates in the install blocks
+22cfad4 docs: open a round for the members as candidates
+2afd81c fix: clear every clippy finding the release gate refuses
+ec3ef87 chore: close design round 202611292314
+044ce0d chore: lock src changelist 202611292317
+7340142 fix: import the place narrowing where a refusal is built
+a8c73bc fix: keep a refusal of renki-manifest-serde under 128 bytes
+7c7607d chore: lock doc changelist 202611292314
+c6f890e docs: keep a refusal of renki-manifest-serde under 128 bytes
+65a3b7a chore: close design round 202611292302-d5vg

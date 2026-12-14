@@ -8,10 +8,10 @@
 //! refusal an operator reads, and a text read into a type as one layer.
 
 use notko::{Maybe, Outcome};
-use renki_config::{Layer, Part, Shelves, Stack, Store, StoreShelf};
+use renki_config::{Layer, Part, Shelves, Stack, Store};
 use renki_manifest::Toml;
 use serde::de::DeserializeOwned;
-use tomlfuse_parse::{Node, nodes_for};
+use tomlfuse_parse::Node;
 
 /// A parsed text, as the store answers it.
 pub(crate) type Document<'t> = <Toml as Store>::Document<'t>;
@@ -25,17 +25,11 @@ pub(crate) struct Shelved {
 }
 
 impl Shelved {
-    /// Shelves `text` cannot outgrow: a read with no spelling shelf is refused
-    /// with the whole need of one, which is what is then given.
+    /// Shelves `text` cannot outgrow, sized as the store says. A text it
+    /// refuses gets no spelling shelf, so the read that follows says why.
     pub(crate) fn for_text(text: &str) -> Self {
-        let mut nodes = vec![Node::EMPTY; nodes_for(text.len())];
-        let mut none: [u8; 0] = [];
-        let need = match Toml::parse(text, &mut (&mut nodes[..], &mut none[..])) {
-            Outcome::Err(short) if short.shelf() == StoreShelf::Spelling => {
-                short.exhausted().wanted
-            },
-            _ => 0,
-        };
+        let mut nodes = vec![Node::EMPTY; Toml::nodes_for(text.len())];
+        let need = Toml::spelling_for(text, &mut nodes).unwrap_or(0);
         Shelved {
             nodes,
             spelling: vec![0; need],
@@ -83,3 +77,7 @@ pub(crate) fn read_as<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, 
     };
     renki_manifest_serde::from_view::<T>(view).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "toml_tests.rs"]
+mod tests;

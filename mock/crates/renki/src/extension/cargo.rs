@@ -322,12 +322,40 @@ impl Cargo {
         )
     }
 
+    /// [`Cargo::build`] for a resolved pin, each attempt that names a revision handed `label`
+    /// as `RENKI_REVISION` in place of what it names.
+    pub(crate) fn build_labelled(
+        plan: &CargoPlan,
+        into: &Path,
+        label: &str,
+    ) -> Result<(), BuildError> {
+        Self::build_as(
+            plan,
+            into,
+            Some(label),
+            || Command::new("cargo"),
+            crate::nested::process_var,
+        )
+    }
+
     /// [`Cargo::build`] with `cargo` the command each attempt starts from, so a test can hand
     /// the install an environment of its own, and `var` the environment read for whether this
     /// run is a build script's, where no attempt starts.
     pub(crate) fn build_with(
         plan: &CargoPlan,
         into: &Path,
+        cargo: impl Fn() -> Command,
+        var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<(), BuildError> {
+        Self::build_as(plan, into, None, cargo, var)
+    }
+
+    /// The build, `label` what an attempt naming a revision is told it is, where the
+    /// revision it names is not: `None` for a host's plan, whose attempt says it.
+    pub(crate) fn build_as(
+        plan: &CargoPlan,
+        into: &Path,
+        label: Option<&str>,
         cargo: impl Fn() -> Command,
         var: impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> Result<(), BuildError> {
@@ -341,7 +369,7 @@ impl Cargo {
             crate::cache::in_selected_toolchain(&mut cmd, plan.dir.as_deref());
             set_build_dir(&mut cmd, plan.build_dir.as_deref(), &plan.target_dir);
             match named_revision(attempt) {
-                Some(revision) => cmd.env(REVISION_VAR, revision),
+                Some(revision) => cmd.env(REVISION_VAR, label.unwrap_or(revision)),
                 None => cmd.env_remove(REVISION_VAR),
             };
             cmd.stderr(Stdio::inherit());

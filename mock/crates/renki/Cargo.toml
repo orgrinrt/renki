@@ -3,10 +3,10 @@
 # it, so it is its own crate and this one depends on it like anybody else does.
 [package]
 name = "renki"
-version = "0.0.5-rc.6"
+version = "0.0.5-rc.7"
 edition = "2024"
 publish = true
-description = "A library for building the launcher half of a two-part command line tool. Repo discovery, the version pin, a shared cache, a backend contract and the handover. Unix only, seven dependencies, six of them ours."
+description = "A library for building the launcher half of a two-part command line tool. Repo discovery, the version pin and its lock, a shared cache, a backend contract and the handover. Unix only, eight dependencies, six of them ours."
 license = "MPL-2.0"
 homepage = "https://github.com/orgrinrt/renki"
 repository = "https://github.com/orgrinrt/renki"
@@ -36,8 +36,10 @@ categories = ["development-tools", "command-line-interface"]
 # `include_ships_the_crate_tests_and_none_of_the_repository_ones` is what says
 # which kind a new one is.
 include = [
+    "build.rs",
     "src/**/*.rs",
     "src/registry_tests/*.toml",
+    "tests/a_manifest_is_read_as_the_launcher_reads_it.rs",
     "tests/the_readme_tells_the_truth_about_the_package.rs",
     "README.md",
     "LICENSE",
@@ -47,9 +49,10 @@ keywords = ["launcher", "pinning", "reproducible", "bootstrap", "cli"]
 # Kept deliberately small, because every dependency is paid at `cargo install` time by
 # a user who only wanted the tool this launches. Cargo's own install-root lock and
 # atomic binary install cover concurrency, and the cache key uses a vendored stable
-# FNV. Every TOML file the launcher reads goes through the stack's own parser, so serde
-# is the one dependency from outside it, for the types a file is read into, with
-# its default features off.
+# FNV. Every TOML file the launcher reads goes through the stack's own parser, so
+# serde and sha2 are the two dependencies from outside it: serde for the types a
+# file is read into, sha2 for the digest of a built file, each with its default
+# features off.
 [dependencies]
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 # Where the cache and the state go, per platform. Ours, from this repository,
@@ -63,12 +66,16 @@ renki-dirs = { version = "=0.0.3-rc.1", path = "../renki-dirs" }
 # and the resolver are theirs; the TOML store is renki-manifest's, over
 # tomlfuse-parse, whose index this crate lends it memory for. Exact for the
 # same reason as above, `0.0.3` and `0.0.1` once they ship.
-renki-config = { version = "=0.0.3-rc.1", path = "../renki-config" }
-renki-manifest ={ version = "=0.0.1-rc.1", path = "../renki-manifest" }
-renki-manifest-serde = { version = "=0.0.1-rc.1", path = "../renki-manifest-serde" }
+renki-config = { version = "=0.0.3-rc.2", path = "../renki-config" }
+renki-manifest = { version = "=0.0.1-rc.2", path = "../renki-manifest", features = ["processes"] }
+renki-manifest-serde = { version = "=0.0.1-rc.2", path = "../renki-manifest-serde" }
 # Exact while the parser is a release candidate whose types sit in the public API; a caret on `0.0.1` once that ships.
 tomlfuse-parse = "=0.0.1-rc.1"
 notko = { version = "0.0.1", default-features = false }
+# The digest of a built file, SHA-256, with its default features off. It is
+# `no_std` and needs no allocator without them, and it is named in one place,
+# `EngineDigest`, so that one type changes where another owner takes it over.
+sha2 = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

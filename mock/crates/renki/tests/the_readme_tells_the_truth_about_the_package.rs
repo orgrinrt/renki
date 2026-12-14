@@ -282,6 +282,18 @@ fn the_variables_the_readme_names_are_the_ones_a_launcher_reads() {
     want.push(WIDGET.config_env());
     want.push(per_setting);
     want.push(file);
+
+    // The one a run reads to take no row of a built file, and the three the
+    // engine is handed: where it came from, the commit it runs, and the source
+    // that commit is of. All four are derived from the short name in
+    // `src/start.rs`, out of an integration test's reach, and the crate's own
+    // tests of `start` pin each to the spelling written here. Removing one of
+    // these lines fails this test on the readme naming a variable the expected
+    // set lacks.
+    want.push("WIDGET_NO_BUILT_ENGINE".to_string());
+    want.push("WIDGET_ENGINE_FROM".to_string());
+    want.push("WIDGET_ENGINE_COMMIT".to_string());
+    want.push("WIDGET_ENGINE_URL".to_string());
     // As sets: the prose above the table names some of these before the table
     // does, and the order of first mention is not the claim.
     want.sort();
@@ -402,12 +414,15 @@ const NAMEABLE: &[&str] = &[
     "Anchor::ConfigFile",
     "Anchor::Marker",
     "Backend",
+    "BuiltFile",
     "Cargo",
     "Check",
     "Cli",
     "Descriptor",
     "Descriptor::check",
     "Git",
+    "Header",
+    "Header::of_keys",
     "Hooks",
     "Local",
     "Locate",
@@ -433,6 +448,7 @@ const NAMEABLE: &[&str] = &[
     "locate",
     "materialise",
     "places_itself",
+    "with_manifest",
 ];
 
 #[test]
@@ -444,6 +460,8 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _: renki::Anchor = renki::Anchor::Marker(".git");
     let _: Option<renki::Check> = None;
     let _ = renki::Cli::DIR_FLAG;
+    let _: fn(&renki::PinKeys, &renki_config::Stack<'_, renki_manifest::Toml>) -> renki::Header =
+        renki::Header::of_keys;
     let _: renki::Hooks = renki::Hooks::NONE;
     let _: renki::Locate = renki::Locate::DEFAULT;
     let _: fn(&renki::Pin) -> (&str, &renki::Reference) = |p| (&p.url, &p.reference);
@@ -462,6 +480,8 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _: fn(&renki::extension::Descriptor, &Path) -> Result<(), String> =
         <renki::extension::Git as renki::extension::Backend>::materialise;
     let _: fn() -> bool = <renki::extension::Local as renki::extension::Backend>::places_itself;
+    let _: fn(&renki::extension::BuiltPlan, &Path) -> Result<(), String> =
+        <renki::extension::BuiltFile as renki::extension::Backend>::materialise;
     let _: fn(&renki::extension::Descriptor) -> Result<(), String> =
         renki::extension::Descriptor::check;
     let _: renki::extension::Registered =
@@ -470,9 +490,15 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _ = renki::extension::locate;
     let _ = renki::extension::command;
 
+    // The reader beside the launcher: a base that is not there is no error, and
+    // the closure is handed the empty stack.
+    let read: Result<(), String> =
+        renki::with_manifest(Path::new("no-such-manifest.toml"), |_| Ok(()));
+    assert_eq!(read, Ok(()));
+
     assert_eq!(
         NAMEABLE.len(),
-        35,
+        39,
         "a row was added without a reference above"
     );
 }

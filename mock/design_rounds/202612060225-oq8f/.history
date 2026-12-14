@@ -1,0 +1,50 @@
+c5fdc7f chore: lock src changelist 202612060225-oq8f
+a404c09 docs: add the src changelist of the shelves a text needs again
+036db4a chore: lock doc changelist 202612060225-oq8f
+255dc3c docs: say a consumer reads a text in four lines
+e067921 chore: unlock design round, deprecate src and unlock doc
+dfb02f4 feat: answer the shelves one text takes in `renki-manifest`
+73f5121 docs: add the src changelist of the shelves a text needs
+de08ba7 chore: lock doc changelist 202612060225-oq8f
+b8eaf9a docs: say how a store sizes the shelves of one text
+1a3b39d docs: add the doc changelist of the shelves a text needs
+76fcf03 docs: record the topic of the shelves a text needs
+cd81c69 feat: read a dotted key by its segments in `renki-config`
+3be4785 docs: regenerate the structure for `0.0.3-rc.1`
+b312284 chore: close design round `202612051149-z7uh`
+5cd1af0 chore: lock src changelist `202612051149-z7uh`
+3408077 chore: open src changelist `202612051149-z7uh`
+9dda54e chore: lock doc changelist `202612051149-z7uh`
+c911a23 fix: set `renki-config` back to `0.0.3-rc.1`, a version moves on a release
+c6ed5bd chore: close design round `202612051101-q2u7`
+ddf4fa5 chore: lock src changelist `202612051101-q2u7`
+15155b0 fix: refuse an empty replace name and add the `FirstHeld` walk
+ba609aa chore: lock doc changelist `202612051101-q2u7`
+58a4877 docs: design the fixes found in the dotted helpers
+879a281 docs: open a round on the defects found in the dotted helpers
+b96885b chore: close design round `202612050931-sg4e`
+b3f4f08 chore: lock src changelist `202612050931-sg4e`
+53a36f7 feat: read a dotted key through `renki_config::dotted` everywhere
+f5874f4 chore: lock doc changelist `202612050931-sg4e`
+bebc4d5 docs: design the `dotted` key helpers of `renki-config`
+bbc6c08 docs: open a round on reading a dotted key by its segments
+327176a docs: name the shipped candidate in the launcher readme
+a6d9c65 chore: close design round 202611301904
+9b96745 chore: lock src changelist 202611301906
+2a1abab chore: open src changelist 202611301906
+e0350cd chore: lock doc changelist 202611301904
+5dd53bb docs: name the shipped candidate in the launcher readme
+ac080ab test: forget a stale unit after a failed install in the newer layout
+914b9a3 chore: close design round 202611301845
+7dca4ec chore: lock src changelist 202611301846
+d7d14e7 test: forget a stale unit after a failed install in the newer layout
+72ecff4 chore: lock doc changelist 202611301845
+99899eb chore: release 0.0.5-rc.6
+ec3e2e5 docs: name the shipped version in the readme
+df9a433 chore: close design round 202611300859
+917d753 chore: lock src changelist 202611300859
+41216b0 docs: say the readme round changes no source
+c4c92d5 chore: lock doc changelist 202611300859
+ae0d543 docs: name the shipped version in the readme again
+a8a1eee docs: file the topic on the readme naming the shipped version
+9138e9e docs: pin the next candidate in the readme

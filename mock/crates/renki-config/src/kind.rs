@@ -134,7 +134,7 @@ impl Kind for Bool {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<bool, BadValue<'a>> {
         match lit {
             Literal::Bool(b) => Outcome::Ok(b),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
@@ -167,7 +167,7 @@ impl Kind for Int {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<i64, BadValue<'a>> {
         match lit {
             Literal::Int(i) => Outcome::Ok(i),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
@@ -195,7 +195,7 @@ impl Kind for Text {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<&'a str, BadValue<'a>> {
         match lit {
             Literal::Str(s) => Outcome::Ok(s),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
@@ -226,7 +226,7 @@ impl Kind for PathText {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<&'a str, BadValue<'a>> {
         match lit {
             Literal::Str(s) if !s.is_empty() => Outcome::Ok(s),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
@@ -261,7 +261,7 @@ impl<C: Choices> Kind for Choice<C> {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<&'static str, BadValue<'a>> {
         match lit {
             Literal::Str(s) => Self::from_text::<S>(s),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
@@ -299,20 +299,12 @@ impl Kind for PredicateName {
     fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<&'a str, BadValue<'a>> {
         match lit {
             Literal::Str(s) => Self::from_text::<S>(s),
-            other => Outcome::Err(bad::<Self>(got_of(other))),
+            other => Outcome::Err(bad::<Self>(other.got())),
         }
     }
 
     // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn write<S: Store>(value: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(value)
-    }
-}
-pub(crate) const fn got_of<S: Store>(lit: Literal<'_, S>) -> Got<'_> {
-    match lit {
-        Literal::Bool(_) => Got::Bool,
-        Literal::Int(_) => Got::Int,
-        Literal::Str(s) => Got::Text(s),
-        Literal::List(_) => Got::List,
     }
 }

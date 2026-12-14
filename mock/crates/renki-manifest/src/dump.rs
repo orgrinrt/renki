@@ -9,9 +9,10 @@
 use core::fmt::{self, Write};
 
 use notko::{Maybe, Outcome};
-use renki_config::{Layer, ListRun, Store, Value, Walk, stacked};
+use renki_config::{Layer, ListRun, Store, Value, Walk, dotted, stacked};
 use tomlfuse_parse::{Entry, Holds, Offset, Scalar};
 
+use crate::entry::child_named;
 use crate::reader::PATH;
 use crate::toml::write_chars;
 use crate::{Manifest, Toml};
@@ -110,7 +111,7 @@ impl<'r> Manifest<'r> {
                 };
                 let mut keys = Toml::keys(layer.doc());
                 while let Maybe::Is(key) = keys.step() {
-                    if key == "meta" || key.starts_with("meta.") {
+                    if dotted::under(key, "meta").is() {
                         continue;
                     }
                     let Maybe::Is(leaf) = self.leaf(layer, key) else {
@@ -168,7 +169,8 @@ impl<'r> Manifest<'r> {
         // the key's first index into an array, where it has one
         let mut at = Toml::document(layer.doc()).root();
         let mut end = 0;
-        for seg in key.split('.') {
+        let mut segments = Segments(key);
+        while let Maybe::Is(seg) = segments.step() {
             if matches!(at.holds(), Holds::ArrayOfTables | Holds::Array)
                 && let Ok(i) = seg.parse::<usize>()
                 && end > 0
@@ -195,13 +197,16 @@ impl<'r> Manifest<'r> {
                 return Maybe::Isnt;
             }
             let next = if matches!(at.holds(), Holds::ArrayOfTables | Holds::Array) {
-                seg.parse::<usize>().ok().and_then(|i| at.children().nth(i))
+                match seg.parse::<usize>().ok().and_then(|i| at.children().nth(i)) {
+                    Some(e) => Maybe::Is(e),
+                    None => Maybe::Isnt,
+                }
             } else {
-                at.child(seg)
+                child_named(at, seg)
             };
             match next {
-                Some(e) => at = e,
-                None => return Maybe::Isnt,
+                Maybe::Is(e) => at = e,
+                Maybe::Isnt => return Maybe::Isnt,
             }
             end += seg.len() + 1;
         }
@@ -235,7 +240,10 @@ impl<'r> Manifest<'r> {
             _ => Maybe::Isnt,
         };
         let mut at = Toml::document(layer.doc()).root();
-        for (n, seg) in key.split('.').enumerate() {
+        let mut segments = Segments(key);
+        let mut n = 0;
+        while let Maybe::Is(seg) = segments.step() {
+            n += 1;
             let indexed = matches!(at.holds(), Holds::ArrayOfTables | Holds::Array);
             match (indexed, seg.parse::<usize>()) {
                 (true, Ok(i)) => {
@@ -250,15 +258,35 @@ impl<'r> Manifest<'r> {
                     at = at.children().nth(i).ok_or(fmt::Error)?;
                 },
                 _ => {
-                    if n > 0 {
+                    if n > 1 {
                         into.write_char('.')?;
                     }
                     into.write_str(seg)?;
-                    at = at.child(seg).ok_or(fmt::Error)?;
+                    at = match child_named(at, seg) {
+                        Maybe::Is(e) => e,
+                        Maybe::Isnt => return Err(fmt::Error),
+                    };
                 },
             }
         }
         Ok(())
+    }
+}
+
+/// The segments of a key as the store spells it, a quoted one whole, walked by
+/// `renki_config::dotted`.
+struct Segments<'k>(&'k str);
+
+impl<'k> Segments<'k> {
+    /// The next segment as the store spells it, `Isnt` once the key is spent.
+    fn step(&mut self) -> Maybe<&'k str> {
+        let rest = self.0;
+        if rest.is_empty() {
+            return Maybe::Isnt;
+        }
+        let (segment, after) = dotted::split(rest);
+        self.0 = if segment.len() == rest.len() { "" } else { after };
+        Maybe::Is(segment)
     }
 }
 

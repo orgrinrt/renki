@@ -6,7 +6,119 @@
 //! What the tests of more than one module install: a fixture crate with nothing to fetch, and
 //! the walk that finds a `target` left behind.
 
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use crate::ask::SshSources;
+
+/// A command for `curl` whose `PATH`, and the `PATH` of nothing else, has a
+/// `curl` of `body` first. The test process's own environment is not touched,
+/// so no other test can reach the stand-in.
+pub(crate) fn curl_standing_in(dir: &Path, body: &str) -> Command {
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let curl = bin.join("curl");
+    // A call that sets the probe variable ends before the body, so the wait below runs nothing
+    // of it.
+    std::fs::write(
+        &curl,
+        format!("#!/bin/sh\nif [ -n \"$RENKI_STANDING_IN_PROBE\" ]; then exit 0; fi\n{body}\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    runs_once_started(&curl);
+    let mut path = OsString::from(&bin);
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let mut command = Command::new("curl");
+    command.env("PATH", path);
+    command
+}
+
+/// Wait until `script`, only just written, can be run.
+///
+/// Another test's child forked while the script was open for writing may still hold it, and the
+/// file is then busy to run until that child has started: the script is run, with the probe
+/// variable set so it ends at once, until it starts.
+fn runs_once_started(script: &Path) {
+    for _ in 0 .. 500 {
+        let started = Command::new(script)
+            .env("RENKI_STANDING_IN_PROBE", "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        match started {
+            Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(Duration::from_millis(10)),
+            _ => break,
+        }
+    }
+}
+
+/// A `git` a test hands to the launcher's questions of a remote in place of the one on the path.
+///
+/// A script of its own that writes each call's arguments, one line a call, to a log, then runs
+/// `body`; where `body` does not end the call, the call goes to the real `git`. Only the calls that
+/// are handed this source reach it, so no other test can.
+pub(crate) struct GitStandingIn {
+    script: PathBuf,
+    log:    PathBuf,
+}
+
+impl GitStandingIn {
+    /// A stand-in in `dir` that runs `body` before it hands a call on.
+    pub(crate) fn new(dir: &Path, body: &str) -> GitStandingIn {
+        let script = dir.join("git-standing-in");
+        let log = dir.join("git-calls");
+        std::fs::write(&log, "").unwrap();
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nif [ -n \"$RENKI_STANDING_IN_PROBE\" ]; then exit 0; fi\nprintf '%s\\n' \
+                 \"$*\" >> '{}'\n{body}\nexec git \"$@\"\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        runs_once_started(&script);
+        GitStandingIn {
+            script,
+            log,
+        }
+    }
+
+    /// The arguments of each call so far, one string a call.
+    pub(crate) fn calls(&self) -> impl Iterator<Item = String> {
+        std::fs::read_to_string(&self.log)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
+
+impl SshSources for GitStandingIn {
+    fn ssh_command(&self) -> Option<OsString> {
+        None
+    }
+
+    fn ssh(&self) -> Option<OsString> {
+        None
+    }
+
+    fn core_ssh_command(&self, _deadline: Duration) -> Option<OsString> {
+        None
+    }
+
+    fn git(&self) -> OsString {
+        self.script.clone().into_os_string()
+    }
+}
 
 /// A crate called `engine` with one binary and nothing to fetch, outside any workspace, at
 /// `<at>/engine-src`.

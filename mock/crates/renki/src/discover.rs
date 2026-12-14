@@ -14,7 +14,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::manifest::Header;
 use crate::tool::{Anchor, Tool};
 
 /// A located config and the working directory it maps.
@@ -96,9 +95,23 @@ fn repo_root_with(
 /// error. A subdirectory carrying a config of its own is a nested workspace
 /// rather than an ambiguity here.
 pub(crate) fn locate(tool: &Tool, root: &Path) -> Result<Option<Located>, String> {
+    Ok(locate_config(tool, root)?.map(|(config_path, dir)| {
+        let declared = crate::manifest::read_header(tool, &config_path)
+            .ok()
+            .and_then(|header| header.workdir);
+        located(tool, root, &dir, config_path, declared)
+    }))
+}
+
+/// The config [`locate`] finds and the directory it sits in, without reading it.
+/// A run that reads the file once takes the working directory from that read.
+pub(crate) fn locate_config(
+    tool: &Tool,
+    root: &Path,
+) -> Result<Option<(PathBuf, PathBuf)>, String> {
     if tool.anchor == Anchor::ConfigFile {
         let cfg = root.join(tool.config_file);
-        return Ok(cfg.is_file().then(|| located(tool, root, root, cfg)));
+        return Ok(cfg.is_file().then(|| (cfg, root.to_path_buf())));
     }
 
     // Collect every (config, its-dir) in scope, so a second is caught rather
@@ -118,7 +131,7 @@ pub(crate) fn locate(tool: &Tool, root: &Path) -> Result<Option<Located>, String
         0 => Ok(None),
         1 => {
             let (config_path, dir) = found.into_iter().next().unwrap();
-            Ok(Some(located(tool, root, &dir, config_path)))
+            Ok(Some((config_path, dir)))
         },
         _ => {
             let list = found
@@ -135,10 +148,15 @@ pub(crate) fn locate(tool: &Tool, root: &Path) -> Result<Option<Located>, String
     }
 }
 
-fn located(tool: &Tool, root: &Path, config_dir: &Path, config_path: PathBuf) -> Located {
-    let declared = std::fs::read_to_string(&config_path)
-        .ok()
-        .and_then(|t| Header::parse(tool, &t).workdir);
+/// The config at `config_path`, in `config_dir`, with the working directory it
+/// maps, `declared` being what the file names where it names one.
+pub(crate) fn located(
+    tool: &Tool,
+    root: &Path,
+    config_dir: &Path,
+    config_path: PathBuf,
+    declared: Option<String>,
+) -> Located {
     Located {
         workdir: tool.workdir_for(root, config_dir, declared),
         config_path,

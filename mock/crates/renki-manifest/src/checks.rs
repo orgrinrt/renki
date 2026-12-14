@@ -21,34 +21,6 @@ use crate::{
     reader::PATH,
 };
 
-/// The words that must not be tracked: the base's list, else `defaults`'s,
-/// else the default.
-#[cfg(feature = "processes")]
-fn untracked_holds<'r>(
-    base: &Meta<'r, Toml>,
-    defaults: Maybe<&Meta<'r, Toml>>,
-    word: &str,
-) -> bool {
-    let set = match (base.untracked(), defaults.map(|d| d.untracked())) {
-        (Maybe::Is(l), _) => Maybe::Is(l),
-        (Maybe::Isnt, Maybe::Is(l)) => l,
-        (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
-    };
-    match set {
-        Maybe::Is(Literal::List(list)) => {
-            let mut items = Toml::items(list);
-            while let Maybe::Is(item) = items.step() {
-                if matches!(item, Literal::Str(w) if w == word) {
-                    return true;
-                }
-            }
-            false
-        },
-        Maybe::Is(_) => false,
-        Maybe::Isnt => Meta::<Toml>::UNTRACKED.contains(&word),
-    }
-}
-
 impl<'r, H: Host> Reader<'r, H> {
     /// The predicates' refusal `bad`, met checking the definition `name`, at
     /// that definition's line in the base or else in `defaults`.
@@ -167,6 +139,7 @@ impl<'r, H: Host> Reader<'r, H> {
         #[cfg(feature = "processes")]
         {
             let defaults_meta = defaults.map(|d| *d.meta());
+            let words = Meta::untracked_of(base.meta(), defaults_meta.as_ref());
             for i in (0 .. self.front).chain(self.back .. self.slots.len()) {
                 let Maybe::Is(layer) = self.slots[i] else {
                     continue;
@@ -174,7 +147,7 @@ impl<'r, H: Host> Reader<'r, H> {
                 let Part::Layer(n) = layer.part() else {
                     continue;
                 };
-                if !untracked_holds(base.meta(), defaults_meta.as_ref(), n.word()) {
+                if !Meta::<Toml>::names_untracked(layer.part(), words) {
                     continue;
                 }
                 let label = layer.label().as_bytes();

@@ -1,0 +1,50 @@
+5cd1af0 chore: lock src changelist `202612051149-z7uh`
+3408077 chore: open src changelist `202612051149-z7uh`
+9dda54e chore: lock doc changelist `202612051149-z7uh`
+c911a23 fix: set `renki-config` back to `0.0.3-rc.1`, a version moves on a release
+c6ed5bd chore: close design round `202612051101-q2u7`
+ddf4fa5 chore: lock src changelist `202612051101-q2u7`
+15155b0 fix: refuse an empty replace name and add the `FirstHeld` walk
+ba609aa chore: lock doc changelist `202612051101-q2u7`
+58a4877 docs: design the fixes found in the dotted helpers
+879a281 docs: open a round on the defects found in the dotted helpers
+b96885b chore: close design round `202612050931-sg4e`
+b3f4f08 chore: lock src changelist `202612050931-sg4e`
+53a36f7 feat: read a dotted key through `renki_config::dotted` everywhere
+f5874f4 chore: lock doc changelist `202612050931-sg4e`
+bebc4d5 docs: design the `dotted` key helpers of `renki-config`
+bbc6c08 docs: open a round on reading a dotted key by its segments
+327176a docs: name the shipped candidate in the launcher readme
+a6d9c65 chore: close design round 202611301904
+9b96745 chore: lock src changelist 202611301906
+2a1abab chore: open src changelist 202611301906
+e0350cd chore: lock doc changelist 202611301904
+5dd53bb docs: name the shipped candidate in the launcher readme
+ac080ab test: forget a stale unit after a failed install in the newer layout
+914b9a3 chore: close design round 202611301845
+7dca4ec chore: lock src changelist 202611301846
+d7d14e7 test: forget a stale unit after a failed install in the newer layout
+72ecff4 chore: lock doc changelist 202611301845
+99899eb chore: release 0.0.5-rc.6
+ec3e2e5 docs: name the shipped version in the readme
+df9a433 chore: close design round 202611300859
+917d753 chore: lock src changelist 202611300859
+41216b0 docs: say the readme round changes no source
+c4c92d5 chore: lock doc changelist 202611300859
+ae0d543 docs: name the shipped version in the readme again
+a8a1eee docs: file the topic on the readme naming the shipped version
+9138e9e docs: pin the next candidate in the readme
+2c354c8 chore: close design round 202611300833
+908684c chore: lock src changelist 202611300833
+8140d56 docs: say the readme round changes no source
+fb738a0 chore: lock doc changelist 202611300833
+28e6060 docs: pin rc.6 in the readme ahead of its release
+b21abea docs: file the topic on the readme pinning the next candidate
+20d0f3e chore: merge the 0.0.5-rc.5 release back into dev
+6327f1a fix: forget fresh path units after a git install and run it again
+f41d213 chore: close design round 202611300738
+3edd034 chore: lock src changelist 202611300742
+1a3a013 fix: forget a build's path units at most once
+6a3a5c4 chore: lock doc changelist 202611300738
+ba2b658 docs: say a build forgets its path units at most once
+2f3171b docs: file the topic on a build forgetting once

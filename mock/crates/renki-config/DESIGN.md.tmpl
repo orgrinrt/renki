@@ -5,8 +5,9 @@ and the rules by which a manifest's layers are found, ordered and merged. The
 launcher resolves every setting once from five places in a fixed order and
 hands the engine the result, the way it hands over `--dir`; a gui, a cli and a
 hand edit all go through one schema and one file. This crate is the schema,
-the store contract, the layer rules, the predicate and the resolver, and
-nothing else: it reads no file and no environment, runs no process, allocates
+the store contract, the layer rules, the predicate and the resolver, the kinds
+a pin and a built file's row are written in, and nothing else: it reads no
+file and no environment, runs no process, allocates
 nothing, borrows every string from text the caller holds, and speaks notko's
 `Outcome` and `Maybe`. What reads the disk is `renki-manifest`, which
 implements the store and asks this crate every question of rule.
@@ -42,7 +43,15 @@ a `Walk` of the items;
 a list has no text of its own to be read again, so an array of tables is one
 like any other. A store turns its node into one, a kind turns one
 into its value, and neither knows the other. `BadValue` is the refusal,
-carrying the kind's name and the text offered.
+carrying the kind's name and the text offered. `Literal::got`, a `const fn`,
+answers the `Got` a literal stands for, `Bool`, `Int`, `List`, or `Text`
+carrying its text, which is what `BadValue::new` names with the kind. The
+kinds here refuse a literal of another shape by it, and a kind of a tool's own
+does the same in the crate's words, the four shapes written once, on
+`Literal`: `other => Outcome::Err(BadValue::new("predicate", other.got()))`.
+The walk of `meta.overlays.order` refuses an item that is no word, as
+`BadLayer::NotAWord`, with the same `Got`, asked of the literal and written
+nowhere else.
 
 ## Scopes, as types
 
@@ -108,6 +117,43 @@ document's order. TOML is the store that ships, in `renki-manifest`, which
 reads the disk; the contracts name no format. A second store is an impl of
 this trait and nothing more.
 
+## Dotted keys
+
+A store spells every key whole, its tables joined by dots, and every reader of
+a stack asks the same few things of the keys it walks. The module `dotted`
+answers them once, each a `const fn` over the key's bytes that borrows the key
+and composes nothing. `dotted::under(key, head)` is the rest of `key` after
+the dotted prefix `head`: empty where `key` is `head`, `Isnt` where it neither
+is `head` nor sits under it, so `gitx.a` is not under `git`.
+`dotted::below(key, head)` is the same rest where it is not empty, so `key`
+sits strictly under `head`. `dotted::split(key)` is the first segment and the
+rest after its dot, the rest empty where there is no dot.
+`dotted::first(key, segments)` is the prefix of `key` that is its first
+`segments` segments, the whole key where it has no more. The empty head is the
+root, which every key sits under: `under(key, "")` is the whole key, and
+`below(key, "")` is every key that is not empty. A caller that reads an empty
+name out of a file and must not take it for the root says so where it reads
+it, as the merge does for `meta.replace` and `meta.unset`.
+
+A store spells a segment that holds anything but a bare key's characters,
+`A-Z`, `a-z`, `0-9`, `_` and `-`, quoted, as TOML writes it: `"..."`, with
+`\"` and `\\` for a quote and a backslash inside. Every dot outside a quoted
+segment is a separator, and a quoted segment is one name, dots and all, so
+`built."thumbv8m.main-none-eabi".rev` is three segments and a reader meets
+`thumbv8m.main-none-eabi` whole. `dotted::under`, `below`, `split` and
+`first` step over a quoted segment as one, and `dotted::name(segment,
+spelling)` is the name a segment spells: the segment where it is bare, the
+text between its quotes where it holds no escape, and where it holds one, the
+text decoded by a basic string's escapes into the bytes `spelling` lends,
+which as many bytes as the segment has always hold. Every reader that takes a
+name out of a key names it by this function and by no split of its own, so a
+name reaches a type, a table or a line as the file wrote it, quotes and
+escapes taken off. A `get`, a `shape` or a `set` of a
+key spelled this way reaches the same entry the walk of the keys named. The crate's own readers of a dotted
+key, the `meta` table, the predicate table, the merge's `meta.unset` and
+`meta.replace` and `Stack::new`'s walk of the tables above a key, use these
+and spell none of their own.
+
 ## Layers
 
 A manifest is a base file `name.ext` and any number of layers
@@ -151,6 +197,19 @@ first leaf; and a name `meta.replace` lists that the layer does not hold is
 refused at `meta.replace`'s own place in that order. Both readers refuse the
 same one first. `unknown_keys` and the resolver never see a key under `meta`.
 
+Whether a layer is one git is not to track is answered once, here, by
+`Meta::names_untracked(layer, untracked)`: the layer's `Part` and the
+`untracked` literal, a word the list names, or `local`, `secret` and
+`private` where no list is set, and never the base or `defaults`. The literal
+is read as the order is: the base's `meta.overlays.untracked`, else the list
+of `defaults` where the base sets none, else none. `Meta::untracked_of(base,
+defaults)` answers it, given the base's `Meta` and that of `defaults` where
+there is one, as `Order::read` answers the order. `Built::may_sit_in` and
+every reader that asks the same of a layer, `renki-manifest`'s git check and
+the launcher among them, call `Meta::names_untracked` with what
+`Meta::untracked_of` answers, directly or through `Stack::untracked` below,
+and write neither rule anywhere else.
+
 `glob_matches` is the one glob rule both readers keep: `*`, `?` and `[...]`
 within one path segment, with `!` negating a bracket, which is the POSIX
 shell's pattern rule, and no `**`. As in that rule, none of `*`, `?` and
@@ -175,7 +234,8 @@ list of values, or the reverse, does not append, since no kind reads a list
 holding both; the empty list holds neither, so it appends to either and
 either appends to it. `meta.unset` takes a key out of what the layers below
 hold before the layer applies. A key `replace` names that the layer does not
-hold, or `unset` names that no lower layer holds, is refused.
+hold, or `unset` names that no lower layer holds, is refused. An empty name in
+either list names no key, and no key sits under it.
 
 ## The stack
 
@@ -185,7 +245,9 @@ slots, each a `Maybe<Layer<'a, St>>`, lowest first, which the caller builds; a
 slot that holds no layer is passed over, so a caller with no allocator lends
 the slots as a shelf of fixed length and fills them as it finds its layers.
 `Stack::new` checks the slice whole, once:
-every `meta.unset` against the layers below it, and at every key each layer
+every `meta.unset` against the layers below it, every `meta.replace` for an
+empty name, refused as `BadMerge::Empty(MetaList::Replace)`, and at every key
+each layer
 holds and every table above one, the shape it holds against the layers below
 by `meet`, so a reader that walks the leaves meets the same refusals as one
 that asks a key. It answers the checked `Stack<'a, St>` or the first
@@ -193,7 +255,11 @@ that asks a key. It answers the checked `Stack<'a, St>` or the first
 and its dotted key, the higher layer's key where one shape meets another and
 `meta.unset` where an unset names what no lower layer holds, so a reader writes
 it at that line; `stacked` refuses the same way. `Stack::layers` gives the
-slice back.
+slice back. `Stack::untracked` gives the words of `meta.overlays.untracked`
+as `Meta::names_untracked` takes them: it finds the base and `defaults` among
+the slots and answers `Meta::untracked_of` of them, and nothing where neither
+is held or neither sets a list, which `Meta::names_untracked` reads as the
+three defaults.
 `stacked` answers a dotted key over a checked stack by `meet` with a
 `Holding<'a, St>`, the highest layer holding the key and the value it holds,
 or with nothing: the highest layer holding a scalar wins; for a list the value
@@ -205,6 +271,18 @@ the one walk of the merge rule, and `Stack::new` checks by asking it every key
 the layers hold, every table above one and every key an `unset` names, so
 over a stack `Stack::new` answered, `stacked` refuses nothing.
 
+`FirstHeld<'d, St, N>` walks the keys a stack's layers hold, lowest layer
+first and each layer's in its document's order, passing over the keys under
+`meta`, which are the reader's. It names each key by a `Naming`, the caller's
+answer of what name a key stands for, or `Isnt` to pass it over, and answers a
+name only where no key before it in the walk has that name, with the key and
+the layer it is first held in. It keeps nothing of what it met, so it asks the
+keys before each one again; a reader with no allocator that wants each of some
+names once, the tables at a manifest's top or the events of one table, takes
+it rather than writing that walk again. `Naming` is implemented for every
+`Fn(&str) -> Maybe<&str>`, and a reader that keeps the walk in a field of its
+own implements it on a type it names.
+
 ## The predicate
 
 `Predicate<'a>` is one definition under `meta.predicates.<name>`: `Env` over a
@@ -215,7 +293,11 @@ decides; a definition in an overlay is refused by name. The table is checked
 whole when it is read, whether anything uses a definition or not: one that
 holds no kind, two kinds, or a kind over a value of the wrong shape, a `Not`,
 `All` or `Any` naming what the table does not define, and a loop among them,
-is refused then, by name. The check takes the definitions in the order the
+is refused then, by name. A definition whose name's segment holds an escape
+names no definition, since a name is borrowed from the document for as long
+as it lives and the decoded bytes are not the document's: it is refused then
+as `BadPredicate::Malformed`, named by the segment as the store spells it,
+quotes and escapes included. The check takes the definitions in the order the
 base and then `defaults` hold them and follows each one's names depth first in
 the order written, so both readers meet the same refusal first: a loop is
 refused as the first name met again on the path that reached it, with the
@@ -262,6 +344,7 @@ BadLayer::AlwaysRead      <key> is refused on the base and defaults, which are a
 BadLayer::ReplaceNotHeld  meta.replace names <key>, which this layer does not hold
 BadMerge::Shapes          <higher> over <lower> does not merge; name the key in meta.replace to replace it
 BadMerge::Unset           meta.unset names <key>, which no lower layer holds
+BadMerge::Empty           meta.replace names the empty key, which is no key
 BadPredicate::Undefined   no predicate <name> is defined under meta.predicates
 BadPredicate::Loop        the predicate <name> is reached again from <from>, a loop
 BadPredicate::Value       <var> is <value>, which is neither true nor false
@@ -293,6 +376,136 @@ refused by name and layer; a value a kind refuses is refused with its origin
 and layer named. `env_key` renders a setting's variable name,
 `<SHORT>_CFG_<KEY>` with dots to underscores, into a caller's sink, so the
 launcher and an engine in rust agree on it without either allocating.
+
+## Pins and the row of a built file
+
+What a launcher reads to know which engine runs is written in kinds held
+here, so a launcher and any other reader of the same manifest, an engine's
+own strict parse among them, take one type and refuse one malformed value the
+same way, on every target this crate builds for. This crate builds on any
+target, unix or not; the launcher does not, and the kinds are here for that
+reason as well. Each kind's parser needs nothing but the text, borrows it and
+allocates nothing, and each refusal is a `BadPin` naming what it holds.
+
+- `Commit` is a full commit: 40 lowercase hex digits for a SHA-1 repository
+  or 64 for a SHA-256 one. Fewer digits is no `Commit`; a pin's rev that short
+  stays text and no row matches it.
+- `Target` is a target triple: two to four segments joined by `-`, each
+  non-empty and made of `a-z`, `0-9`, `_` and `.`. The grammar is checked and
+  not a list, so a target a toolchain adds later is taken with no release of
+  this crate. Every name the repository's toolchain lists fits it.
+- `Address` is one of two shapes and nothing else. An https address is the
+  lowercase scheme `https://`, a host of letters, digits, `-` and `.`, or an
+  IPv6 literal in brackets, then an optional `:` and a decimal port from 1 to
+  65535, then an optional path beginning with `/`, taken as `/` where there is
+  none, and an optional `?` query. A local one is `file:///` and an absolute
+  path. Refused by name: user information before the host, `user@` or
+  `user:secret@`, which a client sends as a credential; a fragment, `#...`,
+  which is never sent; `file:` with a host, `file://host/...`; a `%` in a
+  `file:` path, since nothing here decodes one, so which bytes it names would
+  be left open; any other scheme, and a scheme in capitals; a space or
+  a control character anywhere. An https path and query are taken as written,
+  percent signs and all, and sent to the host they name. `Address::is_local`
+  says which of the two shapes it is.
+- `Sha256` is a SHA-256 digest as a value: 32 bytes, spelled as 64 lowercase
+  hex digits. It is parsed from that spelling and made from bytes by
+  `Sha256::from_bytes`, and `Sha256::bytes` and its `Display` give them back.
+  Nothing here computes a digest: whoever writes a row computes it with the
+  implementation it chooses and spells it through this type, and a reader
+  compares what it computed with the row's value.
+- `Version` is `major.minor.patch` with an optional `-pre` and `+build`, by
+  the semantic versioning grammar, ordered by its precedence, the build
+  ignored.
+- `Requirement` is the version requirement of a Rust manifest: comparators
+  joined by `,`, each an operator, `=`, `^`, `~`, `>`, `>=`, `<` or `<=`, or
+  none, and a version of one to three components where a missing component,
+  `*` or `x` is a wildcard; no operator means `^`. `Requirement::matches`
+  answers by that syntax's rules, and a version with a pre-release is matched
+  only where a comparator names a pre-release of the same major, minor and
+  patch.
+- `VersionPin` is what a pin's version key holds: `Exact` where the text is a
+  bare full `Version` and nothing else, `Within` a `Requirement` otherwise. So
+  `0.4.1` is that version alone, and `^0.4`, `0.4.*` and `>=0.4, <0.6` are
+  ranges.
+
+`Built` is one row of a built file: a table of `rev`, a `Commit`; `url`, an
+`Address`; and `sha256`, a `Sha256`; exactly those three. `BuiltTable` walks
+a pin's `<prefix>_built` table through the store, one `Target` and its `Built`
+per key, and refuses the first malformed key or row in the document's order
+with a `BadBuilt` naming the target and the field. A key of the table is a
+target's name whole, dots among its characters, `"thumbv8m.main-none-eabi"`
+as TOML writes it: the walk takes the one segment after `<prefix>_built`, read
+by `dotted::name`, as the target, and the `serde` reader takes the same key of
+the table it is handed, so the two readers meet one name and refuse alike. A
+key that is no `Target` is refused as `BadBuilt::Field` with an empty field,
+written `<key>: <the BadPin line>`, `<key>` being the name `dotted::name`
+gives. A key whose segment holds an escape names no target, since a target
+holds none of the characters the store spells by an escape, and is refused as
+`BadBuilt::Field` with an empty field, written `<the segment as the store
+spells it>: <the BadPin line>`. A field that is no text is refused by its
+kind's line over the words for what it holds, `a boolean`, `an integer`, `a
+list` or `a table`, which no kind takes. A `<prefix>_built` that holds no table
+is refused as `BadBuilt::Table` at the walk's first step, so a malformed table
+is never passed over. `Built::may_sit_in` answers
+whether a row may be held by a layer, given the layer and the words of
+`meta.overlays.untracked`: a row whose address is `file:` names a path on one
+machine, so it may sit only in a layer git is not to track, and is refused in
+the base, in `defaults` and in every other layer.
+
+`StackedBuilt` walks the table of every layer of a stack, so a reader of a
+manifest with layers takes each row as the launcher does and writes no walk
+of its own. `StackedBuilt::new(stack, key)` takes a checked `Stack` and the
+table's key, `<prefix>_built`, and is a `Walk` whose steps are
+`Outcome<(Part<'a>, Target<'a>, Built<'a>), BadBuilt<'a>>`: the layers lowest
+first, `defaults` and the base among them, each layer's rows by `BuiltTable`
+over its document in the document's order, each with the `Part` of the layer
+that holds it. Every row is asked `Built::may_sit_in` of that layer with the
+words `Stack::untracked` gives, and a row that may not sit there is refused
+as `BadBuilt::tracked` of its target and its layer. The first refusal, of a
+key, a row or a layer, is a step of its own and ends the walk, so a malformed
+row of a lower layer is met before any row of a higher one. A layer that
+holds no table has no step. It keeps no row: which row of a target a reader
+keeps, and that the highest layer holding a target's key gives its row whole,
+are the reader's. The row the launcher runs is the one it takes, as `renki`
+says of taking a row.
+
+The lock a launcher writes beside a manifest is the launcher's own type and
+not held here: only the launcher reads or writes it, and the reason the row is
+here, a reader on a platform the launcher does not build for, holds for the
+row alone.
+
+The feature `serde`, off by default, gives each kind and `Built` a
+`serde::Deserialize` over borrowed text, so a reader that takes its manifest
+into a type of its own takes these as they are. It is the crate's one optional
+dependency, with serde's default features off, and the crate builds on the
+same targets with the feature on as with it off, unix or not.
+
+```
+BadPin::Commit       <text> is no full commit: 40 or 64 lowercase hex digits
+BadPin::Target       <text> is no target triple: two to four segments of a-z, 0-9, _ and . joined by -
+BadPin::Address      <text> is neither an https address nor a file:/// one: <why>
+BadPin::Sha256       <text> is no sha256: 64 lowercase hex digits
+BadPin::Version      <text> is no version: major.minor.patch, with an optional -pre and +build
+BadPin::Requirement  <text> is no version requirement: <why>
+BadBuilt::Table      holds <got>, where the built files are a table keyed by target
+BadBuilt::Shape      <target> holds <got>, where a row of a built file is a table
+BadBuilt::Missing    <target> has no <field>
+BadBuilt::Unknown    <target> has <field>, which is none of rev, url and sha256
+BadBuilt::Field      <target>.<field>: <the BadPin line>
+BadBuilt::Field      <key>: <the BadPin line>, for a key that is no target
+BadBuilt::Tracked    <target> names a file: address in <layer>, which meta.overlays.untracked does not name
+```
+
+For a requirement `<why>` names the first comparator refused and what is
+wrong with it. For an address it is one of: `it holds user information, which
+would be sent as a credential`, `it holds a fragment, which is never sent`,
+`a file: address names a host`, `a file: path holds a %, which is not
+decoded`, `its scheme is not https or file`, `its port is not a number from 1
+to 65535`, `it holds a space or a control character`, `an https address
+names no host`, `a file: address is not file:/// and an absolute path`. Each
+says what the address holds that is refused: `file://host/x` names a host,
+and `file:x` and `file:/x` are not the one local shape. `<got>` is what a
+`Got` names. `<layer>` is the layer's word, or `base` or `defaults`.
 
 ## What stays with the readers
 

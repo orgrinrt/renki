@@ -202,7 +202,7 @@ pub(crate) fn move_old_layout(old: &Path, cache_root: &Path, state_root: &Path) 
     }
 }
 
-fn builds_dir(root: &Path) -> PathBuf {
+pub(crate) fn builds_dir(root: &Path) -> PathBuf {
     root.join("builds")
 }
 
@@ -422,7 +422,11 @@ pub(crate) fn ensure_built_in(
         "{}: building the engine for this pin (once per version) ...",
         tool.short
     );
-    crate::extension::build_with_cargo(&build_plan(tool, resolved, &root, dir)?, &root)?;
+    crate::extension::build_with_cargo(
+        &build_plan(tool, resolved, &root, dir)?,
+        &root,
+        resolved.label(),
+    )?;
     Ok(bin)
 }
 
@@ -545,13 +549,7 @@ pub(crate) fn exec_engine(
     args: &[OsString],
     envs: &[(String, OsString)],
 ) -> Result<std::convert::Infallible, String> {
-    use std::os::unix::process::CommandExt;
-    let argv = engine_command_line(tool, workdir, extra, args);
-    let err = Command::new(bin)
-        .arg0(&argv[0])
-        .args(&argv[1 ..])
-        .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_os_str())))
-        .exec();
+    let err = crate::start::exec(tool, bin, workdir, extra, args, envs, None);
     Err(format!("failed to exec {}: {err}", bin.display()))
 }
 

@@ -6,12 +6,17 @@
 //! The merge rule, and a key answered over a stack of layers by it.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 #[path = "common/sound.rs"]
 mod sound;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use layer::layer;
 use notko::{Maybe, Outcome};
 use renki_config::{BadMerge, Layer, Literal, Meet, Shape, Stack, Value, meet, stacked};

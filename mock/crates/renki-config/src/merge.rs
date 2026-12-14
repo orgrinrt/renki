@@ -13,6 +13,8 @@ use core::fmt;
 
 use notko::Outcome;
 
+use crate::MetaList;
+
 /// What a document holds at a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Shape {
@@ -61,6 +63,8 @@ pub enum BadMerge<'a> {
     /// A key `meta.unset` names that no lower layer holds.
     // lint:allow(no-bare-string) reason: a dotted key of the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Unset(&'a str),
+    /// An empty name in the list, which names no key.
+    Empty(MetaList),
 }
 
 impl fmt::Display for BadMerge<'_> {
@@ -75,6 +79,7 @@ impl fmt::Display for BadMerge<'_> {
                 )
             },
             BadMerge::Unset(key) => write!(f, "meta.unset names {key}, which no lower layer holds"),
+            BadMerge::Empty(list) => write!(f, "{list} names the empty key, which is no key"),
         }
     }
 }

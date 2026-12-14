@@ -27,7 +27,7 @@ use renki_config::{
     StoreShelf,
     Walk,
 };
-use tomlfuse_parse::{Document, Entry, ErrorKind, Holds, Node, Options, Scalar, Str, Version};
+use tomlfuse_parse::{Document, Entry, ErrorKind, Holds, Node, Scalar, Str};
 
 /// The TOML store, reading TOML 1.1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +97,7 @@ fn bare(name: &str) -> bool {
 /// What `f` is handed for each key the document holds, dotted: every scalar,
 /// every list and every table that holds nothing, each array of tables'
 /// elements by their index, in the text's order.
-fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
+pub(crate) fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
     let mut path: [Seg<'_>; DEPTH] = [Seg::Index(0); DEPTH];
     walk_keys(doc.root(), &mut path, 0, f);
 }
@@ -106,7 +106,7 @@ fn each_key(doc: &Document<'_, '_>, f: &mut impl FnMut(&[Seg<'_>])) {
 const DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
-enum Seg<'s> {
+pub(crate) enum Seg<'s> {
     Name(Str<'s>),
     Index(usize),
 }
@@ -145,12 +145,58 @@ fn walk_keys<'s>(
     }
 }
 
-/// The length of a key dotted, its names decoded.
-fn dotted_len(path: &[Seg<'_>]) -> usize {
+/// Whether every character of a name is a bare key's.
+fn bare_chars(mut chars: impl Iterator<Item = char>) -> bool {
+    let mut any = false;
+    chars.all(|c| {
+        any = true;
+        c.is_ascii_alphanumeric() || c == '_' || c == '-'
+    }) && any
+}
+
+/// A sink that counts the bytes written to it.
+struct Counted(usize);
+
+impl fmt::Write for Counted {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 += s.len();
+        Ok(())
+    }
+}
+
+/// A sink writing into a slice from an offset, refusing what does not fit.
+struct Slice<'b> {
+    into: &'b mut [u8],
+    at:   usize,
+}
+
+impl fmt::Write for Slice<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.at + s.len();
+        match self.into.get_mut(self.at .. end) {
+            Some(room) => {
+                room.copy_from_slice(s.as_bytes());
+                self.at = end;
+                Ok(())
+            },
+            None => Err(fmt::Error),
+        }
+    }
+}
+
+/// The length of a key dotted, its names decoded and spelled as the store
+/// spells them: bare, or quoted where they hold anything but a bare key's
+/// characters.
+pub(crate) fn dotted_len(path: &[Seg<'_>]) -> usize {
     let mut n = path.len().saturating_sub(1);
     for seg in path {
         n += match seg {
-            Seg::Name(s) => s.decoded_len(),
+            Seg::Name(s) if bare_chars(s.chars()) => s.decoded_len(),
+            Seg::Name(s) => {
+                let mut counted = Counted(0);
+                let _ = write_chars(s.chars(), &mut counted);
+                counted.0
+            },
             Seg::Index(i) => digits(*i),
         };
     }
@@ -174,10 +220,18 @@ fn spell(path: &[Seg<'_>], into: &mut [u8], mut at: usize) -> usize {
             at += 1;
         }
         match seg {
-            Seg::Name(s) => {
+            Seg::Name(s) if bare_chars(s.chars()) => {
                 for c in s.chars() {
                     at += c.encode_utf8(&mut into[at ..]).len();
                 }
+            },
+            Seg::Name(s) => {
+                let mut sink = Slice {
+                    into: &mut *into,
+                    at,
+                };
+                let _ = write_chars(s.chars(), &mut sink);
+                at = sink.at;
             },
             Seg::Index(i) => {
                 let len = digits(*i);
@@ -194,7 +248,7 @@ fn spell(path: &[Seg<'_>], into: &mut [u8], mut at: usize) -> usize {
 }
 
 /// The escaped strings of the document, as each one's span of the text.
-fn each_escaped(at: Entry<'_, '_>, f: &mut impl FnMut(Str<'_>, Range<usize>)) {
+pub(crate) fn each_escaped(at: Entry<'_, '_>, f: &mut impl FnMut(Str<'_>, Range<usize>)) {
     for child in at.children() {
         match child.holds() {
             Holds::Scalar => {
@@ -221,29 +275,6 @@ impl Toml {
     ) -> Outcome<TomlDocument<'t>, Unread> {
         let (nodes, spelling) = shelves.shelves();
         Self::read_in(text.as_bytes(), nodes, spelling)
-    }
-
-    /// The parser over `text`, its refusal as the store words it.
-    fn parsed<'t, 'n>(text: &'t [u8], nodes: &'n mut [Node]) -> Outcome<Document<'t, 'n>, Unread> {
-        match tomlfuse_parse::parse(text, Options::new(Version::V1_1_0), nodes, &mut ()) {
-            Ok(doc) => Outcome::Ok(doc),
-            Err(e) => {
-                Outcome::Err(match e.kind {
-                    ErrorKind::Exhausted(x) => Unread::Short(ShortShelf::new(StoreShelf::Index, x)),
-                    kind => Unread::Refused(kind, line_of(text, e.at)),
-                })
-            },
-        }
-    }
-
-    /// The spelling a document needs: its decoded strings at their places,
-    /// then its keys.
-    fn spelling_of(doc: &Document<'_, '_>) -> (usize, usize) {
-        let mut region = 0;
-        each_escaped(doc.root(), &mut |_, span| region = region.max(span.end));
-        let mut keys = 0;
-        each_key(doc, &mut |path| keys += dotted_len(path) + 1);
-        (region, region + keys)
     }
 
     /// How many of `nodes` and how many bytes of spelling a read of `text`

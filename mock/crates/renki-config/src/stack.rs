@@ -13,8 +13,22 @@ use core::fmt;
 
 use notko::{Maybe, Outcome};
 
-use crate::meta::{UNSET, is_meta};
-use crate::{BadMerge, Literal, Meet, Meta, Part, Shape, Store, Value, Walk, meet};
+use crate::meta::{REPLACE, UNSET, is_meta};
+use crate::{
+    BadMerge,
+    Literal,
+    Meet,
+    Meta,
+    MetaList,
+    Part,
+    Shape,
+    Store,
+    Value,
+    Walk,
+    dotted,
+    meet,
+    walk,
+};
 
 /// One read layer: which part of the manifest it is, a label for the file it
 /// came from, its document, held by value, and the `meta` table read out of
@@ -127,6 +141,17 @@ impl<'a, St: Store> Stack<'a, St> {
             layers,
         };
         for layer in held(layers) {
+            // an empty name in `meta.replace` names no key, and the merge
+            // would read it as the root every key sits under
+            if let Maybe::Is(Literal::List(list)) = layer.meta.replace()
+                && walk::find(St::items(list), |i| matches!(i, Literal::Str(""))).is()
+            {
+                return Outcome::Err(BadStack {
+                    layer,
+                    key: REPLACE,
+                    merge: BadMerge::Empty(MetaList::Replace),
+                });
+            }
             if let Maybe::Is(Literal::List(list)) = layer.meta.unset() {
                 let mut walk_items = St::items(list);
                 while let Maybe::Is(item) = walk_items.step() {
@@ -142,7 +167,11 @@ impl<'a, St: Store> Stack<'a, St> {
                 if is_meta(key) {
                     continue;
                 }
-                let tables = key.match_indices('.').map(|(at, _)| &key[.. at]);
+                // every table above the key, its first segment, its first two,
+                // and so on short of the key itself
+                let tables = (1 ..)
+                    .map(|segments| dotted::first(key, segments))
+                    .take_while(|table| table.len() < key.len());
                 for asked in tables.chain(core::iter::once(key)) {
                     if let Outcome::Err(e) = stacked(&stack, asked) {
                         return Outcome::Err(e);
@@ -156,6 +185,34 @@ impl<'a, St: Store> Stack<'a, St> {
     /// The slots, lowest first, as they were given.
     pub const fn layers(&self) -> &'a [Maybe<Layer<'a, St>>] {
         self.layers
+    }
+
+    /// The words of `meta.overlays.untracked` that hold for the stack, as
+    /// [`Meta::names_untracked`] takes them: [`Meta::untracked_of`] of the base
+    /// and `defaults`, found among the slots, the first of each held: the
+    /// base's list, else that of `defaults`. Nothing where neither is held or
+    /// neither sets a list.
+    pub const fn untracked(&self) -> Maybe<Literal<'a, St>> {
+        let layers = self.layers;
+        let (mut base, mut defaults) = (Maybe::Isnt, Maybe::Isnt);
+        let mut at = 0;
+        while at < layers.len() {
+            if let Maybe::Is(layer) = &layers[at] {
+                match (layer.part, &base, &defaults) {
+                    (Part::Base, Maybe::Isnt, _) => base = Maybe::Is(&layer.meta),
+                    (Part::Layer(name), _, Maybe::Isnt) if name.is_defaults() => {
+                        defaults = Maybe::Is(&layer.meta);
+                    },
+                    _ => {},
+                }
+            }
+            at += 1;
+        }
+        match (base, defaults) {
+            (Maybe::Is(base), defaults) => Meta::untracked_of(base, defaults),
+            (Maybe::Isnt, Maybe::Is(defaults)) => defaults.untracked(),
+            (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
+        }
     }
 }
 
@@ -221,9 +278,7 @@ fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -
     let mut walk_items = St::items(list);
     while let Maybe::Is(item) = walk_items.step() {
         if let Literal::Str(named) = item {
-            let under = key
-                .strip_prefix(named)
-                .is_some_and(|rest| rest.starts_with('.'));
+            let under = dotted::below(key, named).is();
             if (!within && named == key) || (within && under) {
                 return Maybe::Is(named);
             }

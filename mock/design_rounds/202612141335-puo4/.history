@@ -1,0 +1,50 @@
+f0e2a16 chore: lock src changelist 202612141335-puo4
+ac5f336 chore: record the test history after the reader's changes
+192fa95 fix: answer the list of `defaults` for a stack with no base
+271876a fix: leave the defaults layer out of the shell reader's git check
+11fdab7 chore: record the test history after the second wording
+056938e test: read a pin's layer with `stacked` and word the walk as designed
+e83358e chore: lock doc changelist 202612141335-puo4
+a608463 docs: say which readers a tool reads through and what taking a row is
+5a8d524 docs: write the doc changelist answering the second deprecated one
+ebf6c4f docs: add the readers a tool means and taking a row to the topic
+930ea86 chore: unlock design round, deprecate its locked design
+e9a95be chore: record the test history of the round's source
+48b846e feat: tell the engine the url its commit is of beside the commit
+fabd37d feat: make `with_manifest` public and hand a checked `Stack`
+8e822b5 feat: read the header by key names and fold the walk of rows
+7772730 refactor: ask `Meta::untracked_of` in the git check of layers
+86c0cca feat: add `Meta::untracked_of`, `Stack::untracked`, `StackedBuilt`
+11030f0 chore: lock doc changelist 202612141335-puo4
+1e66fcc docs: design the walk of every layer's rows and the header by keys
+5e67645 docs: write the doc changelist answering the deprecated one
+46b8691 docs: add the reopened questions to the round's topic
+4046e84 chore: unlock design round, deprecate its locked design
+b21bd5f chore: lock doc changelist 202612141335-puo4
+9033669 docs: design the untracked words, the read and the url an engine takes
+0aa441c docs: name the readme and the open item in the doc changelist
+f3b3978 docs: write the doc changelist of what an engine reads
+38ad4d8 docs: open a round on what an engine reads through the launcher
+ec2fe97 fix: pass the lint step with warnings denied
+447dcc9 chore: close design round 202612141254-tnli
+8ec3ba7 chore: lock src changelist 202612141254-tnli
+27a749d chore: record the whole test run
+ba8b5b6 fix: pass the lint step with warnings denied
+5c76ea3 docs: lock the doc changelist and write the source one
+c828332 docs: open a round for the lint step with warnings denied
+e1b9f2b chore: ship the changed members as release candidates beside renki
+1035566 chore: close design round 202612141224-bu9b
+cd74f7c chore: lock src changelist 202612141224-bu9b
+99139b2 test: record the whole run of every member
+0900c18 docs: add the source changelist of the prose and versions round
+d704c26 chore: lock doc changelist 202612141224-bu9b
+0b3e954 docs: bring three readmes and versions to the next candidate
+cfc658f docs: add the doc changelist of the prose and versions round
+953e416 docs: file the topic on the prose and versions of a candidate
+4593166 feat: pin an engine to one commit and read it as a built file
+c3b4f99 chore: close design round 202612120557-u1mo
+40f3be5 chore: lock src changelist 202612120557-u1mo
+5a62b6c test: record the whole run of every member
+395642d docs: carry part 20 and what is met in the source changelist
+d796698 test: search every file of the temporary directory for the output
+06d2e5b fix: make a lost commit's scratch repository with the fetch's git

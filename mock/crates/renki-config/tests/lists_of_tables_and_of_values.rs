@@ -8,10 +8,15 @@
 //! it meets both.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use layer::layer;
 use notko::{Maybe, Outcome};
 use renki_config::{BadMerge, Meet, Shape, Stack, Store, meet};

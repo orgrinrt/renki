@@ -15,9 +15,8 @@ use core::marker::PhantomData;
 
 use notko::Maybe;
 
-use crate::kind::got_of;
 use crate::walk::{self, Walk};
-use crate::{BadLayer, Literal, Part, Shape, Store};
+use crate::{BadLayer, Literal, Part, Shape, Store, dotted};
 
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const INCLUDE: &str = "meta.overlays.include";
@@ -28,17 +27,17 @@ const UNTRACKED: &str = "meta.overlays.untracked";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const WHEN: &str = "meta.when";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-const REPLACE: &str = "meta.replace";
+pub(crate) const REPLACE: &str = "meta.replace";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const UNSET: &str = "meta.unset";
 // lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-pub(crate) const PREDICATES: &str = "meta.predicates.";
+pub(crate) const PREDICATES: &str = "meta.predicates";
 
 /// Whether a dotted key is `meta` or under it, and so the reader's and no
 /// tool's.
 // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
-pub(crate) fn is_meta(key: &str) -> bool {
-    key == "meta" || key.starts_with("meta.")
+pub(crate) const fn is_meta(key: &str) -> bool {
+    dotted::under(key, "meta").is()
 }
 
 /// One of the lists the `meta` table holds, which a refusal of an item of it
@@ -143,7 +142,7 @@ impl<'d, St: Store> Meta<'d, St> {
                         Maybe::Is(BadLayer::MetaShape(key)),
                     )
                 }
-            } else if key.starts_with(PREDICATES) {
+            } else if dotted::below(key, PREDICATES).is() {
                 // the definitions are `Predicates`' to check, where they may stand
                 (Maybe::Isnt, Maybe::Is(BadLayer::AboveBase(key)))
             } else if key == WHEN {
@@ -157,10 +156,7 @@ impl<'d, St: Store> Meta<'d, St> {
                 }
             } else if let Some(leaf) = [WHEN, INCLUDE, ORDER, UNTRACKED, REPLACE, UNSET]
                 .into_iter()
-                .find(|leaf| {
-                    key.strip_prefix(leaf)
-                        .is_some_and(|rest| rest.starts_with('.'))
-                })
+                .find(|leaf| dotted::below(key, leaf).is())
             {
                 // a value under a key the reader holds as a leaf
                 (
@@ -175,8 +171,8 @@ impl<'d, St: Store> Meta<'d, St> {
                         let wrong_item =
                             walk::find(St::items(items), |i| !matches!(i, Literal::Str(_)));
                         let item = match wrong_item {
-                            Maybe::Is(i) if words => Maybe::Is(BadLayer::NotAWord(list, got_of(i))),
-                            Maybe::Is(i) => Maybe::Is(BadLayer::NotAString(list, got_of(i))),
+                            Maybe::Is(i) if words => Maybe::Is(BadLayer::NotAWord(list, i.got())),
+                            Maybe::Is(i) => Maybe::Is(BadLayer::NotAString(list, i.got())),
                             Maybe::Isnt => Maybe::Isnt,
                         };
                         // a name `meta.replace` lists that this layer does not hold
@@ -246,6 +242,54 @@ impl<'d, St: Store> Meta<'d, St> {
     /// it is not.
     pub const fn untracked(&self) -> Maybe<Literal<'d, St>> {
         self.untracked
+    }
+
+    /// The `untracked` literal that holds for a manifest: the base's where it
+    /// sets one, else that of `defaults` where there is such a layer and it
+    /// sets one, else none, which [`Meta::names_untracked`] reads as the three
+    /// defaults. It is read below the base as [`Order::read`](crate::Order::read)
+    /// reads the order, and decided here once: every reader that asks which
+    /// layers git is not to track hands what this answers to
+    /// [`Meta::names_untracked`] and keeps no test of a word of its own.
+    pub const fn untracked_of(
+        base: &Meta<'d, St>,
+        defaults: Maybe<&Meta<'d, St>>,
+    ) -> Maybe<Literal<'d, St>> {
+        match (base.untracked, defaults) {
+            (Maybe::Is(set), _) => Maybe::Is(set),
+            (Maybe::Isnt, Maybe::Is(below)) => below.untracked,
+            (Maybe::Isnt, Maybe::Isnt) => Maybe::Isnt,
+        }
+    }
+
+    /// Whether `layer` is one git is not to track, given the `untracked`
+    /// literal [`Meta::untracked_of`] answers: a layer whose word the list
+    /// names, or `local`, `secret` and `private` where no list is set, and
+    /// never the base or `defaults`. A literal that is no list names no layer.
+    /// The one test of it: [`Built::may_sit_in`](crate::Built::may_sit_in)
+    /// and a launcher's readers call it and keep none of their own.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
+    pub fn names_untracked(layer: Part<'_>, untracked: Maybe<Literal<'_, St>>) -> bool {
+        let Part::Layer(name) = layer else {
+            return false;
+        };
+        let word = name.word();
+        if word == "defaults" {
+            return false;
+        }
+        match untracked {
+            Maybe::Is(Literal::List(list)) => {
+                let mut items = St::items(list);
+                while let Maybe::Is(item) = items.step() {
+                    if matches!(item, Literal::Str(w) if w == word) {
+                        return true;
+                    }
+                }
+                false
+            },
+            Maybe::Is(_) => false,
+            Maybe::Isnt => Self::UNTRACKED.contains(&word),
+        }
     }
 
     /// `meta.when`, the name of the predicate the layer is read under.
