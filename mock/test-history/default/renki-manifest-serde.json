@@ -3,20 +3,20 @@
   "flavour": "",
   "member": "renki-manifest-serde",
   "green": {
-    "full": "cbc9390e5192ebb566e009f798a5b7bde3a6da3b873ebb33e2e99bdafbaa65d9",
+    "full": "be6826cebca01607131b4ab51b783b59e16c986fedf652e0509257d120ac4933",
     "own": {
-      "renki-config": "43dd7591b42442cb7e56e736e6a1939c47de1fc1941dc09a0e9bc59154868276",
+      "renki-config": "c72a38358b95c74cc846788a08edfda6b153ad2f2aa3b4b1d7d3096f334727a7",
       "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
       "renki-manifest-serde": "6d1539482365c3d66d4cd1632403cae9d9908343aa9c8dd42aaad464997abd2d"
     }
   },
   "tests": {},
   "bins": {
-    "renki-manifest-serde": "764c26766cf5bf2db4f1fdeb7a0cdfee8287f3b89036a3d3a8f6d7b19c3d2ded",
-    "renki-manifest-serde::a_quoted_name_is_handed_without_its_quotes": "f6bb8aa4936e2c557ed42c955f8572d81cd0861be6816e13508c19e49af55045",
-    "renki-manifest-serde::every_refusal_names_where_it_stands": "e96d461230f504e9a23939699cc29a5bcfbe83893978f2bf38af439d149527de",
-    "renki-manifest-serde::reading_into_a_type": "bdb78c4d9a846c696904fc3051089c8713348d929283380ac673a17a86ab09dc",
-    "renki-manifest-serde::reading_one_layer_built_by_hand": "b8354b11453ab48a2393d04311e5e90ce40da0d64e54b94bb3980530b9ef1f09",
-    "renki-manifest-serde::the_readme_tells_the_truth_about_the_package": "1b3c2d88e71c2ddeac3220af5cd82e7b8c508bd5c812981549709f0b654bb507"
+    "renki-manifest-serde": "08892bd6c14481cebbdf34be716b905f2f1e209441c8f3c8c9ebeee73e800504",
+    "renki-manifest-serde::a_quoted_name_is_handed_without_its_quotes": "f9c3eb99f1d4376e58d74b7e2f71b78440dce3ebb845dd02e744ae18a6225aeb",
+    "renki-manifest-serde::every_refusal_names_where_it_stands": "f23c5d33fa14a8876d3fdfdfa00160ef3a2767ca5065bd18e98e86d8bb182c64",
+    "renki-manifest-serde::reading_into_a_type": "6d72d761dbbb9429f401d2c7622a15c26171665ddc3ed472ac101d4f18e348a0",
+    "renki-manifest-serde::reading_one_layer_built_by_hand": "232fa402cf55cb129b5683b2ea2be85a6e5c3144ae218d0dec954a37936fccd1",
+    "renki-manifest-serde::the_readme_tells_the_truth_about_the_package": "f159f4d3208ca2d273dca33dab7d9d8c3bae6c13bb9bed5b9f6c0443abe4d8d6"
   }
 }
