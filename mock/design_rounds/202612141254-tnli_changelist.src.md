@@ -6,7 +6,7 @@ No public item changes. No manifest, version, lock file, lint level or dependenc
 
 ## `renki`, the three functions of eight arguments
 
-- `mock/crates/renki/src/resolution.rs`: `Asking<'a, S>`, `pub(crate)`, holds `sources: &'a S` and `deadline: Duration`, the remote a question is put to and the time it has. `resolved_and_built` takes `&Asking` where it took `sources` and `deadline`, and so is a function of seven. Its body hands `asking.sources` and `asking.deadline` to the calls that took them.
+- `mock/crates/renki/src/resolution.rs`: `Asking<'a, S>`, `pub(crate)`, holds `sources: &'a S` and `deadline: Duration`, the remote a question is put to and the time it has, made by `Asking::new(sources, deadline)`, a `const fn`. `resolved_and_built` takes `&Asking` where it took `sources` and `deadline`, and so is a function of seven. Its body hands `asking.sources` and `asking.deadline` to the calls that took them.
 - `mock/crates/renki/src/pin_update.rs`: `updated` takes `&Asking` the same way.
 - `mock/crates/renki/src/pin_query.rs`: `Places<'p>`, `pub(crate)`, holds `cache_root`, `state_root` and `root`, the three directories a pin query reads. `shown` and `checked` take `&Places` where each took the three, so `checked` is a function of six and `shown` of five. `answer` builds the one `Places` and the one `Asking` for `updated`.
 - Every caller changes only in how it hands the arguments: `lib.rs`, and the tests `built_route_tests`, `resolution_tests`, `resolution_lines_tests`, `answer_tests`, `start_tests`, `pin_update_tests`, `pin_query_tests` and the ones of `lib_tests/builds.rs`.

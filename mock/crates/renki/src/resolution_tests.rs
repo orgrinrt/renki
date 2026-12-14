@@ -115,7 +115,8 @@ impl Fixture {
         build: impl Build,
     ) -> Result<Built, String> {
         let (cache, root, say) = (&self.cache, &self.root, crate::say::stderr());
-        resolved_and_built(tool, at, cache, root, &ThisProcess, deadline, &say, build)
+        let asking = Asking::new(&ThisProcess, deadline);
+        resolved_and_built(tool, at, cache, root, &asking, &say, build)
     }
 
     fn locked(&self) -> Option<Locked> {

@@ -9,10 +9,14 @@
 //! refused as an unset of what no lower layer holds.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 
-use common::doc;
+use doc::doc;
 use layer::layer;
 use notko::{Maybe, Outcome};
 use renki_config::{BadMerge, Literal, MetaList, Stack, Value, stacked};

@@ -6,12 +6,17 @@
 //! Named predicates: their table, the caller's answers, and when one holds.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/one.rs"]
 mod one;
+#[path = "common/part.rs"]
+mod part;
 #[path = "common/said.rs"]
 mod said;
 
-use common::{Toy, ToyList, doc};
+use common::{Toy, ToyList};
+use doc::doc;
 use notko::{Maybe, Outcome};
 use one::one;
 use renki_config::{BadPredicate, Kind, Predicate, PredicateName, Predicates, holds, truthy};

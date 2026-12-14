@@ -10,8 +10,11 @@
 //! a dependency.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use notko::{Maybe, Outcome};
 use renki_config::{
     Address,

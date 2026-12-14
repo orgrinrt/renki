@@ -93,8 +93,7 @@ impl Fixture {
             at,
             &self.cache,
             &self.root,
-            &ThisProcess,
-            ASK_DEADLINE,
+            &Asking::new(&ThisProcess, ASK_DEADLINE),
             &crate::say::stderr(),
             build,
         )
@@ -356,8 +355,7 @@ fn a_registry_build_is_named_by_its_version_and_what_a_lock_held_by_its_tag() {
         &f.range(),
         &f.cache,
         &f.root,
-        &ThisProcess,
-        ASK_DEADLINE,
+        &Asking::new(&ThisProcess, ASK_DEADLINE),
         &crate::say::stderr(),
         seen.build(&f, Ok(())),
     )

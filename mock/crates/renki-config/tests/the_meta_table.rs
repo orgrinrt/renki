@@ -6,9 +6,15 @@
 //! The `meta` table: its keys, where each may stand, and the glob rule.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, ToyList, doc, part};
+use common::{Toy, ToyList};
+use doc::doc;
 use notko::Maybe;
+use part::part;
 use renki_config::{BadLayer, Got, Literal, Meta, MetaList, glob_matches};
 
 fn defect<'d>(text: &'d common::ToyDoc<'d>, file: &str) -> Maybe<BadLayer<'d>> {

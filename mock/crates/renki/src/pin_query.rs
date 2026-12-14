@@ -20,7 +20,7 @@ use crate::follow::{self, Record, Standing};
 use crate::lock::Locked;
 use crate::pin::{self, Reference, Resolved};
 use crate::remote::Unanswered;
-use crate::resolution::{PinAt, Run, unasked};
+use crate::resolution::{Asking, PinAt, Run, unasked};
 use crate::say::Say;
 use crate::tool::Tool;
 use crate::{cache, discover};
@@ -151,17 +151,28 @@ fn lines(at: &PinAt, run: &Run<'_, impl Say>, stand: &Stand, record: Option<&Rec
     )
 }
 
+/// The directories a pin query reads: where engines are kept, where the last ask of newer
+/// engines is recorded, and the repository the pin is of.
+pub(crate) struct Places<'p> {
+    pub(crate) cache_root: &'p Path,
+    pub(crate) state_root: &'p Path,
+    pub(crate) root:       &'p Path,
+}
+
 /// `pin`: what the pin of `at` stands at and the last ask of newer engines, as lines. Writes
 /// nothing.
 pub(crate) fn shown(
     tool: &Tool,
     at: &PinAt,
-    cache_root: &Path,
-    state_root: &Path,
-    root: &Path,
+    places: &Places<'_>,
     deadline: Duration,
     say: &impl Say,
 ) -> Result<String, String> {
+    let Places {
+        cache_root,
+        state_root,
+        root,
+    } = *places;
     let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
@@ -183,13 +194,16 @@ pub(crate) fn shown(
 pub(crate) fn checked(
     tool: &Tool,
     at: &PinAt,
-    cache_root: &Path,
-    state_root: &Path,
-    root: &Path,
+    places: &Places<'_>,
     now: u64,
     deadline: Duration,
     say: &impl Say,
 ) -> Result<String, String> {
+    let Places {
+        cache_root,
+        state_root,
+        root,
+    } = *places;
     let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
@@ -248,13 +262,13 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     let err = crate::say::stderr();
     let text = match verb {
         Some(Some("update")) => {
+            let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
             let line = crate::pin_update::updated(
                 tool,
                 &at,
                 &cache_root,
                 &root,
-                &ThisProcess,
-                ASK_DEADLINE,
+                &asking,
                 &err,
                 cache::ensure_built,
             )?;
@@ -262,27 +276,20 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
             return Ok(());
         },
         Some(Some("check")) => {
-            checked(
-                tool,
-                &at,
-                &cache_root,
-                &state_root,
-                &root,
-                crate::now_secs(),
-                ASK_DEADLINE,
-                &err,
-            )?
+            let places = Places {
+                cache_root: &cache_root,
+                state_root: &state_root,
+                root:       &root,
+            };
+            checked(tool, &at, &places, crate::now_secs(), ASK_DEADLINE, &err)?
         },
         _ => {
-            shown(
-                tool,
-                &at,
-                &cache_root,
-                &state_root,
-                &root,
-                ASK_DEADLINE,
-                &err,
-            )?
+            let places = Places {
+                cache_root: &cache_root,
+                state_root: &state_root,
+                root:       &root,
+            };
+            shown(tool, &at, &places, ASK_DEADLINE, &err)?
         },
     };
     std::io::stdout()

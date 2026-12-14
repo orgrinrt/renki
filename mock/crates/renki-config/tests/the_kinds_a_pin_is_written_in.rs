@@ -500,5 +500,5 @@ fn each_kind_is_read_from_text_and_from_a_literal() {
         Sha256::from_literal::<Toy>(Literal::Bool(true)).unwrap_err(),
         BadValue::new("sha256", Got::Bool)
     );
-    assert!(Commit::<'static>::QUOTED);
+    const { assert!(Commit::<'static>::QUOTED) };
 }

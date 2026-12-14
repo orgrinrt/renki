@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::pin::{Pin, Reference, branch_resolution_path};
-use crate::resolution::{PinAt, message_forgetting_a_refusal};
+use crate::resolution::{Asking, PinAt, message_forgetting_a_refusal};
 use crate::retry::BuildError;
 
 fn pin(reference: Reference) -> Pin {
@@ -51,7 +51,9 @@ fn untracked(pin: Pin) -> PinAt {
     }
 }
 
-const DEADLINE: std::time::Duration = crate::ask::ASK_DEADLINE;
+/// The remote asked as a run asks it: through the process, inside the usual deadline.
+const ASKING: Asking<'static, crate::ask::ThisProcess> =
+    Asking::new(&crate::ask::ThisProcess, crate::ask::ASK_DEADLINE);
 
 #[test]
 fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks_the_remote() {
@@ -67,8 +69,7 @@ fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks
         &untracked(dev()),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         failing(BuildError::Refused("the build broke".into())),
     )
@@ -88,8 +89,7 @@ fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks
         &untracked(dev()),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         |_, _, _, _, _| Ok(PathBuf::from("bin")),
     )
@@ -112,8 +112,7 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
         &untracked(dev()),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         |_, cache_root, _, _, _| {
             recorded(cache_root, "dev", "0123456789abcdef");
@@ -178,8 +177,7 @@ fn a_build_that_could_not_start_keeps_the_resolution_it_says_nothing_about() {
         &untracked(dev()),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         failing(BuildError::NotStarted("cargo is not on PATH".into())),
     )
@@ -203,8 +201,7 @@ fn a_build_that_succeeds_keeps_the_resolution_and_hands_back_what_it_built() {
         &untracked(dev()),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         |_, _, key, _, _| {
             assert!(!key.is_empty());
@@ -236,8 +233,7 @@ fn a_refused_build_of_a_pin_that_names_no_branch_leaves_a_branchs_resolution_alo
         &untracked(pin(Reference::Rev("abc1234".into()))),
         cache.path(),
         root.path(),
-        &crate::ask::ThisProcess,
-        DEADLINE,
+        &ASKING,
         &crate::say::stderr(),
         failing(BuildError::Refused("the build broke".into())),
     )

@@ -6,9 +6,15 @@
 //! Which files are a manifest's layers, and the order they stack in.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc, part};
+use common::Toy;
+use doc::doc;
 use notko::{Maybe, Outcome};
+use part::part;
 use renki_config::{BadLayer, Got, Meta, MetaList, Order, Part, Store, layer_of};
 
 fn word(file: &str) -> &str {

@@ -8,15 +8,21 @@
 #[path = "common/cli.rs"]
 mod cli;
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/part.rs"]
+mod part;
 #[path = "common/sound.rs"]
 mod sound;
 
 use cli::Cli;
-use common::{Toy, doc, part};
+use common::Toy;
+use doc::doc;
 use layer::layer;
 use notko::Maybe;
+use part::part;
 use renki_config::{
     BadTable,
     Declared,

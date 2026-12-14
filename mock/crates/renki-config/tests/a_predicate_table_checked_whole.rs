@@ -8,10 +8,15 @@
 //! whether anything uses them or not.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/one.rs"]
 mod one;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{Toy, doc};
+use common::Toy;
+use doc::doc;
 use notko::Maybe;
 use one::one;
 use renki_config::{BadPredicate, Predicates};

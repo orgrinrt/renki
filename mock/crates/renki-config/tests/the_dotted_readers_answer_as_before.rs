@@ -8,15 +8,20 @@
 //! is no key under it, and a key under it is.
 
 mod common;
+#[path = "common/doc.rs"]
+mod doc;
 #[path = "common/layer.rs"]
 mod layer;
 #[path = "common/one.rs"]
 mod one;
+#[path = "common/part.rs"]
+mod part;
 
-use common::{doc, part};
+use doc::doc;
 use layer::layer;
 use notko::{Maybe, Outcome};
 use one::one;
+use part::part;
 use renki_config::{
     BadLayer,
     BadMerge,
