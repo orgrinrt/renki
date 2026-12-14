@@ -133,8 +133,8 @@ fn a_file_row_in_a_layer_git_is_to_track_is_refused_naming_it() {
 }
 
 // Fails when the words are not asked of the stack: a layer the base's list
-// names takes a `file:` row, one it does not name refuses it though the three
-// defaults would have taken it, and a list in `defaults` holds where the base
+// names walks a `file:` row, one it does not name refuses it though the three
+// defaults would have walked it, and a list in `defaults` holds where the base
 // sets none.
 #[test]
 fn a_file_row_in_a_layer_the_list_names_is_walked() {
@@ -203,7 +203,7 @@ fn a_malformed_row_of_a_lower_layer_ends_the_walk_before_any_row_of_a_higher_one
     assert!(matches!(steps[0], Err(BadBuilt::Table(_))));
 }
 
-// Fails when the walk gives a row of its own choosing: a consumer takes the
+// Fails when the walk keeps a row of its own choosing: a consumer keeps the
 // row of one target from the highest layer that holds it, whole, and the row of
 // a target only a lower layer holds from that layer.
 #[test]

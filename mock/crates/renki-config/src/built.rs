@@ -346,8 +346,9 @@ impl<'d, St: Store> Walk for BuiltTable<'d, St> {
 /// name is a step of its own, [`BadBuilt::tracked`], as is the first
 /// malformed key or row; either ends the walk, so a malformed row of a lower
 /// layer is met before any row of a higher one. A layer holding no table has
-/// no step. The walk takes no row: which target's row is had, and that the
-/// highest layer holding a target gives its row whole, are the reader's.
+/// no step. The walk keeps no row: which row of a target a reader keeps, and
+/// that the highest layer holding a target's key gives its row whole, are the
+/// reader's. The row the launcher runs is the one it takes.
 pub struct StackedBuilt<'a, St: Store> {
     stack:     Stack<'a, St>,
     // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.

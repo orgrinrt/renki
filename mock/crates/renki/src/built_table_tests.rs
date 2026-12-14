@@ -205,7 +205,7 @@ fn the_words_the_base_names_decide_which_layers_the_launcher_reads_as_untracked(
 }
 
 #[test]
-fn a_reader_beside_the_launcher_takes_the_row_the_launcher_takes() {
+fn a_reader_beside_the_launcher_keeps_the_row_the_launcher_takes() {
     // Mutation: the launcher keeping the first step that holds the target and not the last, or a
     // walk of its own that parts from `StackedBuilt`, fails the row of the second layer.
     let dir = repo();
