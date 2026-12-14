@@ -464,9 +464,10 @@ words `Stack::untracked` gives, and a row that may not sit there is refused
 as `BadBuilt::tracked` of its target and its layer. The first refusal, of a
 key, a row or a layer, is a step of its own and ends the walk, so a malformed
 row of a lower layer is met before any row of a higher one. A layer that
-holds no table has no step. It takes no row: which target's row is had, and
-that the highest layer holding a target's key gives its row whole, are the
-reader's, the launcher's for the row it runs.
+holds no table has no step. It keeps no row: which row of a target a reader
+keeps, and that the highest layer holding a target's key gives its row whole,
+are the reader's. The row the launcher runs is the one it takes, as `renki`
+says of taking a row.
 
 The lock a launcher writes beside a manifest is the launcher's own type and
 not held here: only the launcher reads or writes it, and the reason the row is
