@@ -11,6 +11,8 @@ Nothing here reads a file or the environment, allocates, or names `std`. The rea
 
 The kinds a launcher reads a pin and a built file in are here too, `Commit`, `Target`, `Address`, `Sha256`, `Version`, `Requirement` and the row `Built`, so anything else reading the same manifest on any platform takes the same types and refuses a bad value with the same line. The feature `serde` reads each of them through serde, and is the only thing here that brings serde in. The module `dotted` reads a key by its segments, and a segment spelled quoted is one name, dots and all.
 
+Which layers git is not to track is answered here once, by `Stack::untracked`, which gives the words of `meta.overlays.untracked` from the base, or from `defaults` where the base sets none, and nothing where neither does, which reads as `local`, `secret` and `private`, so a reader beside the launcher keeps no list of its own that could part from the launcher's. `StackedBuilt` walks the rows of built files of every layer in a stack, lowest first, and refuses a `file:` row in a layer git tracks, while which row of a target is kept is left to the reader.
+
 ## Usage
 
 ```toml
