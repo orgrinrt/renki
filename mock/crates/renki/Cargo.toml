@@ -3,7 +3,7 @@
 # it, so it is its own crate and this one depends on it like anybody else does.
 [package]
 name = "renki"
-version = "0.0.5-rc.7"
+version = "0.0.5-rc.8"
 edition = "2024"
 publish = true
 description = "A library for building the launcher half of a two-part command line tool. Repo discovery, the version pin and its lock, a shared cache, a backend contract and the handover. Unix only, eight dependencies, six of them ours."
