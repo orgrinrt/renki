@@ -25,7 +25,7 @@ use renki_config::{Declared, EnvKey, Layer, Lookup, Origin, Part, Stack, Walk, d
 pub use renki_manifest::Toml;
 
 use crate::toml::{Shelved, parse};
-use crate::tool::Tool;
+use crate::tool::{RepoFile, Tool};
 
 /// The person's file: `<config root>/<config_file>`, so `~/.config/widget/widget.toml`
 /// on linux. The name reuses [`Tool::config_file`], which names the file a
@@ -313,9 +313,12 @@ pub(crate) fn resolve_stacks<'a>(
         ));
     }
     // The repository's files hold settings and the keys the launcher reads
-    // itself, which the check names and passes over.
+    // itself, which the check names and passes over. Where the engine reads
+    // them too, every other key is the engine's, and none is asked of them.
     let mut unknown = renki_config::unknown_keys(tool.settings, repo.layers());
-    while let Maybe::Is((key, layer)) = unknown.step() {
+    while tool.repo_file == RepoFile::LauncherOnly
+        && let Maybe::Is((key, layer)) = unknown.step()
+    {
         if !passed_over(tool, key) {
             return Err(format!(
                 "{} names {key:?}, which {} has no setting called and reads for no pin; `{} config \
@@ -407,3 +410,7 @@ mod tests;
 #[cfg(test)]
 #[path = "files_tests.rs"]
 mod files_tests;
+
+#[cfg(test)]
+#[path = "shared_file_tests.rs"]
+mod shared_file_tests;

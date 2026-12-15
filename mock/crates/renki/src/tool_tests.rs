@@ -23,6 +23,7 @@ const WITH: Tool = Tool {
     cache_namespace: "t",
     cache_retention: std::time::Duration::from_secs(30 * 24 * 60 * 60),
     settings:        &[],
+    repo_file:       RepoFile::LauncherOnly,
     commands:        &[],
     scan_skip:       &[".git", "target", "node_modules"],
     default_url:     "u",
@@ -68,6 +69,18 @@ fn a_descriptor_spreading_the_base_takes_its_limit_and_deadline() {
     };
     assert_eq!(spread.built_limit, Tool::CONVENTIONS.built_limit);
     assert_eq!(spread.built_deadline, Tool::CONVENTIONS.built_deadline);
+}
+
+// Fails if `CONVENTIONS` takes the repository's file for the engine's too, so
+// that a tool spreading the base stops refusing a misspelt setting there.
+#[test]
+fn the_conventions_keep_the_repository_file_the_launchers_alone() {
+    assert_eq!(Tool::CONVENTIONS.repo_file, RepoFile::LauncherOnly);
+    let spread = Tool {
+        short: "widget",
+        ..Tool::CONVENTIONS
+    };
+    assert_eq!(spread.repo_file, RepoFile::LauncherOnly);
 }
 
 #[test]

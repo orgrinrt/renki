@@ -169,6 +169,45 @@ fn a_command_is_tried_after_the_crates_own_queries() {
     );
 }
 
+const REPO_SETTINGS: &[Declared<'static, Toml>] =
+    &[
+        Setting::<Bool, renki_config::Repo>::new("strict", "false", "A flag the repository sets.")
+            .row(),
+    ];
+
+/// A tool with a command, whose engine reads the repository's file too.
+const SHARED: Tool = Tool {
+    settings: REPO_SETTINGS,
+    repo_file: crate::tool::RepoFile::EngineReadsToo,
+    ..WITH_COMMANDS
+};
+
+// Fails when a tool command of a tool whose engine reads the repository's file
+// is refused over a key of the engine's there, or is not handed the setting the
+// file sets.
+#[test]
+fn a_command_of_a_tool_whose_engine_reads_its_repository_file_gets_the_repositorys_setting() {
+    let _guard = SERIAL.lock().unwrap();
+    let dir = tempfile::tempdir().expect("temporary directory");
+    std::fs::write(
+        dir.path().join(SHARED.config_file),
+        format!(
+            "name = \"site\"\n{} = \"1.0\"\nstrict = true\n[engine]\njobs = 4\n",
+            SHARED.pin_keys.version
+        ),
+    )
+    .expect("fixture written");
+    let (cli, args) = config::Cli::take(&SHARED, s(&["record"])).unwrap();
+    let command = SHARED.command_named(&args).unwrap();
+    run_command(&SHARED, command, Some(dir.path()), &cli, &[]).expect("the command was refused");
+    let seen = SEEN.lock().unwrap().take().expect("the command never ran");
+    assert_eq!(seen.settings, vec![(
+        "strict",
+        "true".to_string(),
+        Origin::Repo
+    )]);
+}
+
 /// The two tests that read `SEEN` cannot interleave, and cargo runs tests
 /// on threads.
 static SERIAL: Mutex<()> = Mutex::new(());

@@ -144,6 +144,9 @@ pub struct Tool {
     /// Empty for a tool with nothing to configure, which also leaves the
     /// `config` subcommand to the engine.
     pub settings:        &'static [renki_config::Declared<'static, crate::config::Toml>],
+    /// Whether the repository's config file is the launcher's alone or the
+    /// engine's manifest too. See [`RepoFile`].
+    pub repo_file:       RepoFile,
     /// The subcommands this launcher answers itself, beside `locate` and
     /// `config`, for the questions the engine cannot be asked. Tried where
     /// `config` is, before a root is required, so one runs where there is no
@@ -199,6 +202,33 @@ pub enum VersionSource {
     /// a name is claimed or not at the moment somebody runs the launcher, not
     /// at the moment the descriptor is written.
     RegistryThenGitTag,
+}
+
+/// What the repository's config file is, for a tool that declares settings.
+///
+/// The schema check refuses a key of the repository's file that is no setting
+/// and none of the keys the launcher reads itself, the pin keys, the table of
+/// built files, the working directory's key and `meta`. That holds where the
+/// file is the launcher's alone. Where the engine reads keys of its own out of
+/// the same file, the launcher cannot tell one of them from a misspelt
+/// setting, and the tool says so here. The person's file holds settings alone
+/// under either answer, and is checked whole.
+///
+/// Left open like [`Anchor`]: a consumer writes one into its descriptor and is
+/// not asked to match one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RepoFile {
+    /// The file holds the launcher's keys and the settings, and nothing else,
+    /// so any other key in it is refused by name. [`Tool::CONVENTIONS`] gives
+    /// this.
+    LauncherOnly,
+    /// The file is the engine's manifest too, so the keys it holds beside the
+    /// launcher's and the settings are the engine's to read, and none is
+    /// refused for naming no setting. A setting of the person's scope set
+    /// there is still refused, and every setting's value is still read by its
+    /// kind.
+    EngineReadsToo,
 }
 
 /// Conventional spellings for the two launcher flags.
@@ -580,6 +610,7 @@ impl Tool {
         built_deadline:  Duration::from_secs(15 * 60),
         pin_query:       Some("pin"),
         settings:        &[],
+        repo_file:       RepoFile::LauncherOnly,
         commands:        &[],
         hooks:           Hooks::NONE,
     };

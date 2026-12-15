@@ -168,6 +168,7 @@ pub use crate::tool::{
     Hooks,
     Locate,
     PinKeys,
+    RepoFile,
     SelfUpdate,
     Tool,
     VersionSource,
