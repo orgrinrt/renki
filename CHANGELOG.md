@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.0.5-rc.8 (2026-12-15)
+
+### feat
+
+- feat: let a tool say its engine reads its repository file too `c2389bb`
+- feat: let a tool's engine read its repository file beside the launcher `adeac97`
+
+### docs
+
+- docs: pin the eighth candidate in the renki readme `3d92da5`
+- docs: write the src changelist of a file the engine reads too `3b6c8a7`
+- docs: let a tool say its engine reads its repository file too `9632c9d`
+- docs: write the doc changelist of a file the engine reads too `4ca0132`
+- docs: open a round on a repository file the engine reads too `de3c6df`
+
+### chore
+
+- chore: move renki to the eighth candidate in a round `910b821`
+- chore: close design round 202612151001-m8in `6a05cd0`
+- chore: lock src changelist 202612151001-m8in `14ba379`
+- chore: bump renki to 0.0.5-rc.8 `90531a0`
+- chore: lock doc changelist 202612151001-m8in `0e918d4`
+- chore: close design round 202612150931-wdiy `d551a06`
+- chore: lock src changelist 202612150931-wdiy `e6f1ade`
+- chore: lock doc changelist 202612150931-wdiy `512cd4d`
+
+### test
+
+- test: record the whole run of the launcher crate `a65a0fc`
+- test: record the whole run of a file the engine reads too `f832c73`
+
 ## 0.0.5-rc.7 (2026-12-14)
 
 ### feat
