@@ -1,0 +1,50 @@
+14ba379 chore: lock src changelist 202612151001-m8in
+90531a0 chore: bump renki to 0.0.5-rc.8
+0e918d4 chore: lock doc changelist 202612151001-m8in
+3d92da5 docs: pin the eighth candidate in the renki readme
+c2389bb feat: let a tool say its engine reads its repository file too
+d551a06 chore: close design round 202612150931-wdiy
+e6f1ade chore: lock src changelist 202612150931-wdiy
+a65a0fc test: record the whole run of the launcher crate
+f832c73 test: record the whole run of a file the engine reads too
+adeac97 feat: let a tool's engine read its repository file beside the launcher
+3b6c8a7 docs: write the src changelist of a file the engine reads too
+512cd4d chore: lock doc changelist 202612150931-wdiy
+9632c9d docs: let a tool say its engine reads its repository file too
+4ca0132 docs: write the doc changelist of a file the engine reads too
+de3c6df docs: open a round on a repository file the engine reads too
+b0be986 chore: release 0.0.5-rc.7
+a55ab4f chore: move renki and its readme line to the next candidate
+319991d chore: close design round 202612141657-j457
+bc50304 chore: lock src changelist 202612141657-j457
+e06f0a0 chore: bump renki to 0.0.5-rc.7
+7b12a46 docs: name the version lines the source half moves
+a0436a5 chore: lock doc changelist 202612141657-j457
+cdf969c docs: pin rc.7 in the readme ahead of its release
+d62de6e docs: say in the readmes what a reader beside the launcher takes
+62d96a6 chore: close design round 202612141617-bnfw
+37d9445 chore: lock src changelist 202612141617-bnfw
+8edfe1a test: let the readme of renki name the reads beside the launcher
+403c3ed docs: write the src changelist on the readmes and a reader
+cc7e6a3 chore: lock doc changelist 202612141617-bnfw
+8a8a14d docs: say what a reader beside the launcher gets in two readmes
+e92de76 docs: write the doc changelist on the readmes and a reader
+dd0733e docs: file the topic on the readmes and what a reader takes
+3cd20c3 feat: let a reader beside the launcher read as the launcher does
+aa51fc0 chore: close design round 202612141335-puo4
+f0e2a16 chore: lock src changelist 202612141335-puo4
+ac5f336 chore: record the test history after the reader's changes
+192fa95 fix: answer the list of `defaults` for a stack with no base
+271876a fix: leave the defaults layer out of the shell reader's git check
+11fdab7 chore: record the test history after the second wording
+056938e test: read a pin's layer with `stacked` and word the walk as designed
+e83358e chore: lock doc changelist 202612141335-puo4
+a608463 docs: say which readers a tool reads through and what taking a row is
+5a8d524 docs: write the doc changelist answering the second deprecated one
+ebf6c4f docs: add the readers a tool means and taking a row to the topic
+930ea86 chore: unlock design round, deprecate its locked design
+e9a95be chore: record the test history of the round's source
+48b846e feat: tell the engine the url its commit is of beside the commit
+fabd37d feat: make `with_manifest` public and hand a checked `Stack`
+8e822b5 feat: read the header by key names and fold the walk of rows
+7772730 refactor: ask `Meta::untracked_of` in the git check of layers
