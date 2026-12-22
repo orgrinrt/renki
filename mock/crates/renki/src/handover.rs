@@ -137,7 +137,7 @@ pub(crate) fn run_with(
     if !the_files {
         return Err(failed(&bin, &err));
     }
-    let commit = resolved.commit.as_str();
+    let commit = resolved.commit_text();
     remove(h, &key);
     h.say.say(&format!(
         "{}: the built engine for {TARGET} at {commit} could not be run here ({err}); removed, \

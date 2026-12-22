@@ -26,7 +26,7 @@ fn each_repository_on_one_pin_is_answered_against_its_own_lock() {
     std::fs::create_dir_all(&other).unwrap();
     let lock = other.join("widget.lock");
     let (tag, version) = (Some("0.4.3".to_string()), Some("0.4.3".to_string()));
-    Locked::new(reference, &f.remote.url(), &three, tag, version)
+    crate::test_fixtures::locked_at(reference, &f.remote.url(), &three, tag, version)
         .write(&lock, "widget")
         .unwrap();
     let b = PinAt {

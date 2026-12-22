@@ -11,10 +11,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use notko::{Maybe, Outcome};
-use renki_config::{Commit, Literal, Store, Walk};
+use renki_config::{Commit, Literal, Store, Version, Walk};
 use renki_manifest::Toml;
 
 use crate::manifest::Reference;
+use crate::revision::Revision;
 use crate::toml::{Shelved, parse};
 
 /// The keys a lock may hold, in the order it is written.
@@ -22,21 +23,15 @@ const KEYS: [&str; 6] = ["form", "value", "url", "commit", "tag", "version"];
 
 /// What a lock holds: the pin it was resolved from, and what it resolved to.
 ///
-/// Read from a lock, never built field by field outside this crate, so it is
-/// closed for the reason [`Reference`] is.
-#[non_exhaustive]
+/// Made by [`Locked::parse`] or by the launcher and by nobody else, and set by
+/// nobody: no field is public, so what one holds is what was checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Locked {
-    /// The pin's form and its text as the file wrote it.
-    pub reference: Reference,
-    /// Where the engine's source is.
-    pub url:       String,
-    /// The rev as written for a rev pin, a full commit for every other form.
-    pub commit:    String,
-    /// The tag of a tag, a version or a range pin.
-    pub tag:       Option<String>,
-    /// The version of a version or a range pin.
-    pub version:   Option<String>,
+    reference: Reference,
+    url:       String,
+    commit:    Revision,
+    tag:       Option<String>,
+    version:   Option<String>,
 }
 
 /// Why a lock does not read, one line each, written after the lock's path.
@@ -53,8 +48,11 @@ pub enum BadLock {
     Field(&'static str, &'static str),
     /// A commit the form's grammar refuses: the form and the refusal's line.
     Commit(&'static str, String),
-    /// A rev pin's commit that is not the rev as written: the commit and the rev.
-    Rev(String, String),
+    /// A version that is none, in a lock of the form: the form and the refusal's line.
+    Version(&'static str, String),
+    /// A key that repeats the pin and is not the pin's: the key, the form, the
+    /// text it holds and the pin's.
+    Written(&'static str, &'static str, String, String),
     /// A text that is no TOML, as the store's refusal says it, with its line.
     Document(String),
 }
@@ -80,13 +78,27 @@ impl fmt::Display for BadLock {
                 write!(f, "the lock holds {key}, which a {form} pin has not")
             },
             BadLock::Commit(form, line) => write!(f, "the lock's commit for a {form} pin: {line}"),
-            BadLock::Rev(text, value) => {
+            BadLock::Version(form, line) => {
+                write!(f, "the lock's version for a {form} pin: {line}")
+            },
+            BadLock::Written(key, form, text, value) => {
                 write!(
                     f,
-                    "the lock's commit is {text}, and a rev pin's lock holds the rev as written, {value}"
+                    "the lock's {key} is {text}, and a {form} pin's lock holds the {form} as \
+                     written, {value}"
                 )
             },
         }
+    }
+}
+
+/// The key of a lock of `form` that repeats the pin's own text, where one does.
+const fn repeating_key(form: &str) -> Option<&'static str> {
+    match form.as_bytes() {
+        b"rev" => Some("commit"),
+        b"tag" => Some("tag"),
+        b"version" => Some("version"),
+        _ => None,
     }
 }
 
@@ -104,17 +116,47 @@ impl Locked {
     pub(crate) fn new(
         reference: Reference,
         url: &str,
-        commit: &str,
+        commit: Revision,
         tag: Option<String>,
         version: Option<String>,
     ) -> Locked {
         Locked {
             reference,
             url: url.to_string(),
-            commit: commit.to_string(),
+            commit,
             tag,
             version,
         }
+    }
+
+    /// The pin's form and its text as the file wrote it.
+    #[must_use]
+    pub const fn reference(&self) -> &Reference {
+        &self.reference
+    }
+
+    /// Where the engine's source is, as the pin names it.
+    #[must_use]
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// The rev as written for a rev pin, a full commit for every other form.
+    #[must_use]
+    pub const fn commit(&self) -> &Revision {
+        &self.commit
+    }
+
+    /// The tag of a tag, a version or a range pin.
+    #[must_use]
+    pub fn tag(&self) -> Option<&str> {
+        self.tag.as_deref()
+    }
+
+    /// The version of a version or a range pin.
+    #[must_use]
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
     }
 
     /// The lock `text` holds, or the line of why it does not read.
@@ -167,19 +209,31 @@ impl Locked {
         {
             return Err(BadLock::Field(key, form));
         }
-        if form == "rev" {
-            if commit != value {
-                return Err(BadLock::Rev(commit, value));
+        if let Some(key) = repeating_key(form)
+            && let Some(text) = get(key).filter(|text| *text != value)
+        {
+            return Err(BadLock::Written(key, form, text, value));
+        }
+        let commit = if form == "rev" {
+            Revision::as_written(&commit)
+        } else {
+            match Commit::parse(&commit) {
+                Outcome::Ok(commit) => commit.into(),
+                Outcome::Err(bad) => return Err(BadLock::Commit(form, bad.to_string())),
             }
-        } else if let Outcome::Err(bad) = Commit::parse(&commit) {
-            return Err(BadLock::Commit(form, bad.to_string()));
+        };
+        let version = get("version");
+        if let Some(text) = &version
+            && let Outcome::Err(bad) = Version::parse(text)
+        {
+            return Err(BadLock::Version(form, bad.to_string()));
         }
         Ok(Locked {
             reference,
             url,
             commit,
             tag: get("tag"),
-            version: get("version"),
+            version,
         })
     }
 
@@ -205,7 +259,7 @@ impl Locked {
             .text("form", self.reference.form())
             .text("value", self.reference.value())
             .text("url", &self.url)
-            .text("commit", &self.commit);
+            .text("commit", self.commit.as_str());
         let row = match &self.tag {
             Some(t) => row.text("tag", t),
             None => row,

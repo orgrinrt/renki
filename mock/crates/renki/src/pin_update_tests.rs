@@ -69,7 +69,7 @@ impl Fixture {
         // A lock holds a version only for a version or a range.
         let version = matches!(reference, Reference::Version(_) | Reference::Range(_))
             .then(|| tag.to_string());
-        Locked::new(
+        crate::test_fixtures::locked_at(
             reference,
             &self.remote.url(),
             commit,
@@ -124,7 +124,10 @@ impl Seen {
     ) -> impl FnMut(&Tool, &Path, &str, &crate::pin::Resolved, &Path) -> Result<PathBuf, BuildError> + 'a
     {
         move |_, _, key, resolved, _| {
-            let held = Locked::read(&f.lock).ok().flatten().map(|l| l.commit);
+            let held = Locked::read(&f.lock)
+                .ok()
+                .flatten()
+                .map(|l| l.commit().to_string());
             self.builds
                 .borrow_mut()
                 .push((resolved.label().to_string(), held));
@@ -155,11 +158,7 @@ fn update_has_the_engine_first_then_moves_the_lock() {
     assert_eq!(*seen.builds.borrow(), [("0.4.2".to_string(), Some(first))]);
     let held = f.locked().unwrap();
     assert_eq!(
-        (
-            held.commit.as_str(),
-            held.tag.as_deref(),
-            held.version.as_deref()
-        ),
+        (held.commit().as_str(), held.tag(), held.version()),
         (second.as_str(), Some("0.4.2"), Some("0.4.2"))
     );
 }
@@ -226,7 +225,7 @@ fn with_no_lock_update_locks_the_pin_after_its_engine() {
         "{said}"
     );
     assert_eq!(*seen.builds.borrow(), [("0.4.1".to_string(), None)]);
-    assert_eq!(f.locked().unwrap().commit, first);
+    assert_eq!(f.locked().unwrap().commit().as_str(), first);
 }
 
 // Fails if a refused build with no lock writes one, or says it holds one.
@@ -261,7 +260,7 @@ fn a_lock_of_another_pin_is_replaced_and_says_what_it_held() {
             && said.contains("held range ^0.3; locked to 0.4.1 at "),
         "{said}"
     );
-    assert_eq!(f.locked().unwrap().commit, first);
+    assert_eq!(f.locked().unwrap().commit().as_str(), first);
 }
 
 // Fails if a lock that does not read stops the update, which writes it again.
@@ -272,7 +271,7 @@ fn a_lock_that_does_not_read_is_written_again() {
     std::fs::write(&f.lock, "this is not a lock").unwrap();
     let seen = Seen::new();
     f.update(&f.range(), seen.build(&f, Ok(()))).unwrap();
-    assert_eq!(f.locked().unwrap().commit, first);
+    assert_eq!(f.locked().unwrap().commit().as_str(), first);
 }
 
 // Fails if a remote that cannot be asked moves or empties the lock, or the refusal does not say
@@ -287,7 +286,7 @@ fn a_remote_that_cannot_be_asked_leaves_the_lock() {
         .display()
         .to_string();
     let reference = Reference::Range("^0.4".into());
-    Locked::new(reference.clone(), &gone, &"a".repeat(40), None, None)
+    crate::test_fixtures::locked_at(reference.clone(), &gone, &"a".repeat(40), None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let before = std::fs::read(&f.lock).unwrap();
@@ -339,7 +338,7 @@ fn a_registry_build_is_named_by_its_version_and_what_a_lock_held_by_its_tag() {
     };
     let f = Fixture::new();
     let first = f.release("v0.4.1");
-    Locked::new(
+    crate::test_fixtures::locked_at(
         Reference::Range("^0.4".into()),
         &f.remote.url(),
         &first,
@@ -380,7 +379,7 @@ fn what_a_lock_held_with_no_tag_is_named_by_its_commit() {
     let f = Fixture::new();
     let first = f.remote.commit("one");
     let at = f.at(Reference::Branch("dev".into()));
-    Locked::new(at.pin.reference.clone(), &at.pin.url, &first, None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, &first, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let second = f.remote.commit("two");
@@ -416,5 +415,5 @@ fn a_tag_that_moved_is_moved_to_by_update_alone() {
         said.contains(&format!("moved from v1 at {first} to v1 at {second}")),
         "{said}"
     );
-    assert_eq!(f.locked().unwrap().commit, second);
+    assert_eq!(f.locked().unwrap().commit().as_str(), second);
 }

@@ -78,7 +78,7 @@ impl Fixture {
         let version = matches!(reference, Reference::Version(_) | Reference::Range(_))
             .then(|| tag.map(str::to_string))
             .flatten();
-        Locked::new(reference, url, commit, tag.map(str::to_string), version)
+        crate::test_fixtures::locked_at(reference, url, commit, tag.map(str::to_string), version)
             .write(&self.lock, "widget")
             .unwrap();
     }
@@ -236,7 +236,7 @@ fn a_branch_with_no_remote_answers_its_last_resolution() {
     let f = Fixture::new();
     let gone = f.gone();
     let sha = "e".repeat(40);
-    pin::record_resolution(&f.cache, &gone, "dev", &sha);
+    pin::record_resolution(&f.cache, &gone, "dev", &crate::test_fixtures::full(&sha));
     let said = f
         .show(&f.at_url(Reference::Branch("dev".into()), &gone))
         .unwrap();
@@ -301,7 +301,7 @@ fn the_query_prints_whether_a_built_file_is_taken() {
     let sha = renki_config::Sha256::from_bytes([7; 32]);
     let row = |rev: &str| {
         Some(Row {
-            rev:    rev.into(),
+            rev:    crate::test_fixtures::full(rev),
             url:    "https://e.example/x".into(),
             sha256: sha,
         })

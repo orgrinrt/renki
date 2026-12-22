@@ -23,7 +23,7 @@ fn path_pin(src: &Path) -> Resolved {
         },
         key_rev:  "r".into(),
         attempts: vec![vec!["--path".into(), src.display().to_string(), "--offline".into()]],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     }

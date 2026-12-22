@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{BadBuilt, Built as BuiltRow, Sha256, Stack, StackedBuilt, Walk};
+use renki_config::{BadBuilt, Built as BuiltRow, Commit, Sha256, Stack, StackedBuilt, Walk};
 use renki_manifest::Toml;
 
 use crate::tool::Tool;
@@ -23,7 +23,7 @@ use crate::tool::Tool;
 /// was built from, where it is, and the digest its bytes must have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Row {
-    pub(crate) rev:    String,
+    pub(crate) rev:    Commit,
     pub(crate) url:    String,
     pub(crate) sha256: Sha256,
 }
@@ -101,7 +101,7 @@ impl Table {
 /// The row, held by the launcher past the read that found it.
 fn owned(row: &BuiltRow<'_>) -> Row {
     Row {
-        rev:    row.rev().as_str().to_owned(),
+        rev:    row.rev(),
         url:    row.url().as_str().to_owned(),
         sha256: row.sha256(),
     }

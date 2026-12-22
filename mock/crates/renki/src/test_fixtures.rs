@@ -12,7 +12,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use notko::Outcome;
+use renki_config::Commit;
+
 use crate::ask::SshSources;
+use crate::lock::Locked;
+use crate::manifest::Reference;
+use crate::revision::Revision;
 
 /// A command for `curl` whose `PATH`, and the `PATH` of nothing else, has a
 /// `curl` of `body` first. The test process's own environment is not touched,
@@ -118,6 +124,26 @@ impl SshSources for GitStandingIn {
     fn git(&self) -> OsString {
         self.script.clone().into_os_string()
     }
+}
+
+/// The full commit `text` spells.
+pub(crate) fn full(text: &str) -> Commit {
+    match Commit::parse(text) {
+        Outcome::Ok(commit) => commit,
+        Outcome::Err(bad) => panic!("{bad}"),
+    }
+}
+
+/// The lock of `reference` on `url` at `commit`, read as a rev as written is, so a test names a commit
+/// by its text.
+pub(crate) fn locked_at(
+    reference: Reference,
+    url: &str,
+    commit: &str,
+    tag: Option<String>,
+    version: Option<String>,
+) -> Locked {
+    Locked::new(reference, url, Revision::as_written(commit), tag, version)
 }
 
 /// A crate called `engine` with one binary and nothing to fetch, outside any workspace, at

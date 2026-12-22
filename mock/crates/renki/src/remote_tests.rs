@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::ask::{ASK_DEADLINE, ThisProcess};
+use crate::test_fixtures::full;
 use crate::test_remote::Remote;
 
 const S: &str = "widget";
@@ -18,14 +19,7 @@ fn requirement(text: &str) -> Requirement<'_> {
     }
 }
 
-fn full(text: &str) -> Commit<'_> {
-    match Commit::parse(text) {
-        Outcome::Ok(c) => c,
-        Outcome::Err(e) => panic!("{e}"),
-    }
-}
-
-fn not_there(answer: Result<Answer, Unanswered>) -> String {
+fn not_there(answer: Result<Answer<String>, Unanswered>) -> String {
     match answer {
         Err(Unanswered::NotThere(line)) => line,
         other => panic!("a pin the remote has nothing for was answered {other:?}"),

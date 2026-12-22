@@ -31,23 +31,35 @@ fn a_text_that_is_no_toml_is_refused_as_the_document_with_the_stores_line() {
 fn a_lock_of_every_form_is_written_and_read_back_unchanged() {
     // Mutation: a field left out of the written text, or read under another key, fails this.
     for locked in [
-        Locked::new(
+        crate::test_fixtures::locked_at(
             Reference::Version("1.2.3".into()),
             "u",
             C,
             Some("v1.2.3".into()),
             Some("1.2.3".into()),
         ),
-        Locked::new(
+        crate::test_fixtures::locked_at(
             Reference::Range("^1".into()),
             "u",
             C,
             Some("1.4.0".into()),
             Some("1.4.0".into()),
         ),
-        Locked::new(Reference::Tag("v9".into()), "u", C, Some("v9".into()), None),
-        Locked::new(Reference::Branch("dev".into()), "u", C, None, None),
-        Locked::new(Reference::Rev("abc1234".into()), "u", "abc1234", None, None),
+        crate::test_fixtures::locked_at(
+            Reference::Tag("v9".into()),
+            "u",
+            C,
+            Some("v9".into()),
+            None,
+        ),
+        crate::test_fixtures::locked_at(Reference::Branch("dev".into()), "u", C, None, None),
+        crate::test_fixtures::locked_at(
+            Reference::Rev("abc1234".into()),
+            "u",
+            "abc1234",
+            None,
+            None,
+        ),
     ] {
         let text = locked.render("widget");
         assert!(
@@ -72,7 +84,13 @@ fn a_lock_is_written_beside_the_config_and_renamed_into_place() {
         d.path().join("widget.lock")
     );
     let path = lock_path(&d.path().join("widget.toml"));
-    let locked = Locked::new(Reference::Tag("v9".into()), "u", C, Some("v9".into()), None);
+    let locked = crate::test_fixtures::locked_at(
+        Reference::Tag("v9".into()),
+        "u",
+        C,
+        Some("v9".into()),
+        None,
+    );
     locked.write(&path, "widget").unwrap();
     assert_eq!(Locked::read(&path), Ok(Some(locked)));
     assert_eq!(
@@ -172,7 +190,13 @@ fn a_version_that_is_none_is_refused_by_the_kinds_line() {
 #[test]
 fn a_lock_is_of_a_pin_only_where_its_form_value_and_url_are_the_pins() {
     // Mutation: a lock taken for a pin on another url, or of another form, fails this.
-    let tag = Locked::new(Reference::Tag("v9".into()), "u", C, Some("v9".into()), None);
+    let tag = crate::test_fixtures::locked_at(
+        Reference::Tag("v9".into()),
+        "u",
+        C,
+        Some("v9".into()),
+        None,
+    );
     assert!(tag.is_of(&Reference::Tag("v9".into()), "u"));
     assert!(!tag.is_of(&Reference::Tag("v9".into()), "w"));
     assert!(!tag.is_of(&Reference::Version("v9".into()), "u"));

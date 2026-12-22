@@ -11,6 +11,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::pin::Resolved;
+use crate::revision::Revision;
 use crate::tool::Tool;
 
 /// The variable that makes a run take no row of a built file.
@@ -60,7 +61,7 @@ impl EngineFrom {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Told {
     pub(crate) from:   EngineFrom,
-    pub(crate) commit: Option<String>,
+    pub(crate) commit: Option<Revision>,
     /// The pin's url, wherever there is a commit and never where there is none.
     pub(crate) url:    Option<String>,
 }
@@ -73,8 +74,8 @@ impl Told {
     /// It is the pin's url, never the address of the row of a built file.
     pub(crate) fn of(from: EngineFrom, resolved: &Resolved) -> Told {
         let commit = resolved
-            .git_ref()
-            .map(|(_, commit)| commit.to_owned())
+            .commit
+            .clone()
             .filter(|_| from != EngineFrom::Registry);
         let url = commit.as_ref().map(|_| resolved.pin.url.clone());
         Told {
@@ -90,7 +91,7 @@ impl Told {
     pub(crate) fn hand(&self, tool: &Tool, cmd: &mut Command) {
         cmd.env(engine_from_env(tool), self.from.as_str());
         match &self.commit {
-            Some(commit) => cmd.env(engine_commit_env(tool), commit),
+            Some(commit) => cmd.env(engine_commit_env(tool), commit.as_str()),
             None => cmd.env_remove(engine_commit_env(tool)),
         };
         match &self.url {
@@ -153,8 +154,8 @@ pub(crate) enum Family {
     Linux,
     /// Solaris and illumos: `ELIBBAD` is there, with its own number.
     Solaris,
-    /// The apple targets: no `ELIBBAD`, and `EBADARCH` and `EBADMACHO` say the
-    /// file is of a format this machine does not run.
+    /// The apple targets: no `ELIBBAD`, and four errors of their own say the
+    /// file is one this machine does not run.
     Apple,
     /// Every other target: only the errors every unix has.
     Other,
@@ -202,8 +203,8 @@ impl Family {
     /// one this machine runs.
     const fn bad_format(self) -> &'static [i32] {
         match self {
-            // `EBADARCH` and `EBADMACHO`.
-            Family::Apple => &[86, 88],
+            // `EBADEXEC`, `EBADARCH`, `ESHLIBVERS` and `EBADMACHO`.
+            Family::Apple => &[85, 86, 87, 88],
             Family::Linux | Family::Solaris | Family::Other => &[],
         }
     }

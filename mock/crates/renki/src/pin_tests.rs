@@ -33,7 +33,7 @@ fn pin(r: Reference) -> Pin {
 
 fn answer(tag: Option<&str>, version: Option<&str>) -> Answer {
     Answer {
-        commit:  C.into(),
+        commit:  Revision::as_written(C),
         tag:     tag.map(Into::into),
         version: version.map(Into::into),
     }
@@ -110,7 +110,7 @@ fn a_rev_or_a_branch_is_keyed_and_labelled_by_its_commit() {
 fn a_short_rev_is_built_as_written() {
     // Mutation: padding or refusing a short rev fails this.
     let r = of_answer(&T, &pin(Reference::Rev("abc1234".into())), &Answer {
-        commit:  "abc1234".into(),
+        commit:  Revision::as_written("abc1234"),
         tag:     None,
         version: None,
     });
@@ -180,12 +180,18 @@ fn the_engine_an_earlier_launcher_kept_answers_no_ref() {
 fn every_other_pin_resolves_without_the_network_only_from_its_own_lock() {
     // Mutation: resolving from a lock of another pin, or from none, fails this.
     let p = pin(Reference::Tag("v9".into()));
-    let lock = crate::lock::Locked::new(p.reference.clone(), "u", C, Some("v9".into()), None);
+    let lock =
+        crate::test_fixtures::locked_at(p.reference.clone(), "u", C, Some("v9".into()), None);
     let r = Resolved::without_network(&T, &p, Some(&lock)).unwrap();
     assert_eq!(r, of_answer(&T, &p, &answer(Some("v9"), None)));
 
-    let other =
-        crate::lock::Locked::new(Reference::Tag("v8".into()), "u", C, Some("v8".into()), None);
+    let other = crate::test_fixtures::locked_at(
+        Reference::Tag("v8".into()),
+        "u",
+        C,
+        Some("v8".into()),
+        None,
+    );
     for held in [None, Some(&other)] {
         let err = Resolved::without_network(&T, &p, held).unwrap_err();
         assert!(err.contains("v9") && err.contains("network"), "{err}");
@@ -210,10 +216,10 @@ fn a_branchs_last_resolution_is_kept_whatever_its_age() {
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let stale = unix_now() - AN_HOUR - 1;
-    std::fs::write(&path, format!("{stale}\nfeedface99c0ffee\n")).unwrap();
+    std::fs::write(&path, format!("{stale}\n{C}\n")).unwrap();
     assert_eq!(
-        last_resolution(d.path(), "u", "dev").as_deref(),
-        Some("feedface99c0ffee")
+        last_resolution(d.path(), "u", "dev"),
+        Some(crate::test_fixtures::full(C))
     );
 
     // The control: with nothing recorded there is nothing to fall back to.
@@ -297,7 +303,7 @@ fn the_sweep_leaves_the_resolution_the_offline_fallback_reads() {
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let stale = unix_now() - AN_HOUR - 1;
-    std::fs::write(&path, format!("{stale}\nfeedface99c0ffee\n")).unwrap();
+    std::fs::write(&path, format!("{stale}\n{C}\n")).unwrap();
     filetime_back(&path, AN_HOUR + 1);
 
     sweep_branch_resolutions(d.path(), Duration::from_secs(60 * 60 * 24 * 30));
@@ -306,8 +312,8 @@ fn the_sweep_leaves_the_resolution_the_offline_fallback_reads() {
         "the sweep removed the resolution the offline fallback exists to read"
     );
     assert_eq!(
-        last_resolution(d.path(), "u", "dev").as_deref(),
-        Some("feedface99c0ffee")
+        last_resolution(d.path(), "u", "dev"),
+        Some(crate::test_fixtures::full(C))
     );
 }
 
@@ -318,7 +324,7 @@ fn the_sweep_still_removes_a_resolution_nothing_could_want() {
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("{}\nfeedface99c0ffee\n", unix_now())).unwrap();
+    std::fs::write(&path, format!("{}\n{C}\n", unix_now())).unwrap();
 
     let retention = Duration::from_secs(60 * 60 * 24 * 30);
     filetime_back(&path, retention.as_secs() + 1);
@@ -332,7 +338,7 @@ fn a_zero_retention_sweeps_everything_and_a_huge_one_sweeps_nothing() {
     let d = tempfile::tempdir().unwrap();
     let path = branch_resolution_path(d.path(), "u", "dev");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("{}\nfeedface99c0ffee\n", unix_now())).unwrap();
+    std::fs::write(&path, format!("{}\n{C}\n", unix_now())).unwrap();
     filetime_back(&path, 60);
 
     sweep_branch_resolutions(d.path(), Duration::from_secs(60 * 60 * 24 * 3650));
@@ -348,4 +354,20 @@ fn filetime_back(path: &Path, secs: u64) {
     let t = std::time::SystemTime::now() - Duration::from_secs(secs);
     let f = std::fs::File::options().write(true).open(path).unwrap();
     f.set_modified(t).unwrap();
+}
+
+#[test]
+fn a_kept_resolution_that_is_no_full_commit_is_none() {
+    // Mutation: keeping the record's text without reading it as a commit answers the first, and a
+    // run with no remote would build whatever the file holds.
+    let d = tempfile::tempdir().unwrap();
+    let path = branch_resolution_path(d.path(), "u", "dev");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, format!("{}\nabc1234\n", unix_now())).unwrap();
+    assert_eq!(last_resolution(d.path(), "u", "dev"), None);
+    record_resolution(d.path(), "u", "dev", &crate::test_fixtures::full(C));
+    assert_eq!(
+        last_resolution(d.path(), "u", "dev"),
+        Some(crate::test_fixtures::full(C))
+    );
 }

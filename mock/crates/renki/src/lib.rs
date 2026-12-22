@@ -132,6 +132,7 @@ mod registry;
 mod remote;
 mod resolution;
 mod retry;
+mod revision;
 mod run_files;
 mod say;
 mod selfupdate;
@@ -159,6 +160,7 @@ pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 pub use crate::read::with_manifest;
 use crate::resolution::{Asking, resolved_and_built};
+pub use crate::revision::Revision;
 use crate::say::Say as _;
 pub use crate::target::TARGET;
 pub use crate::tool::{

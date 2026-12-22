@@ -173,7 +173,7 @@ fn update_refuses_an_answer_that_is_no_commit_and_leaves_the_lock() {
     let f = Fixture::new();
     let at = f.at(Reference::Tag("v1".into()));
     let held = "a".repeat(40);
-    Locked::new(
+    crate::test_fixtures::locked_at(
         at.pin.reference.clone(),
         &at.pin.url,
         &held,
@@ -199,7 +199,7 @@ fn a_lost_commit_is_asked_by_one_fetch_with_the_end_of_options_before_the_url() 
     f.remote.commit("one");
     let at = f.at(Reference::Branch("dev".into()));
     let never = "1".repeat(40);
-    Locked::new(at.pin.reference.clone(), &at.pin.url, &never, None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, &never, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let git = GitStandingIn::new(&f.remote.scratch("stand-in"), "");
@@ -230,7 +230,7 @@ fn a_git_that_refuses_the_end_of_options_leaves_the_builds_own_refusal() {
     let f = Fixture::new();
     f.remote.commit("one");
     let at = f.at(Reference::Branch("dev".into()));
-    Locked::new(
+    crate::test_fixtures::locked_at(
         at.pin.reference.clone(),
         &at.pin.url,
         &"1".repeat(40),
@@ -263,7 +263,7 @@ fn a_short_rev_is_never_asked_as_a_lost_commit() {
     let f = Fixture::new();
     f.remote.commit("one");
     let at = f.at(Reference::Rev("abc1234".into()));
-    Locked::new(at.pin.reference.clone(), &at.pin.url, "abc1234", None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, "abc1234", None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let git = GitStandingIn::new(&f.remote.scratch("stand-in"), "");

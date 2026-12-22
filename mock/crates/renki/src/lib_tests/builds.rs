@@ -14,6 +14,13 @@ use crate::pin::{Pin, Reference, branch_resolution_path};
 use crate::resolution::{Asking, PinAt, message_forgetting_a_refusal};
 use crate::retry::BuildError;
 
+/// The commit a branch was last resolved to, whose build most tests here refuse.
+const REFUSED: &str = "feedface99c0ffeefeedface99c0ffeefeedface";
+/// The commit of another branch.
+const OTHER: &str = "badc0ffee0ddf00dbadc0ffee0ddf00dbadc0ffe";
+/// A commit another launcher resolved a branch to meanwhile.
+const NEWER: &str = "0123456789abcdef0123456789abcdef01234567";
+
 fn pin(reference: Reference) -> Pin {
     Pin {
         url: "u".into(),
@@ -61,8 +68,8 @@ fn a_refused_build_drops_its_branch_resolution_and_no_other_so_the_next_run_asks
     // its hour and every run built the same broken revision.
     let cache = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
-    let other = recorded(cache.path(), "main", "badc0ffee0ddf00d");
+    let path = recorded(cache.path(), "dev", REFUSED);
+    let other = recorded(cache.path(), "main", OTHER);
 
     let err = resolved_and_built(
         &T,
@@ -105,7 +112,7 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
     // the refused revision, so the newer record stays.
     let cache = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
+    let path = recorded(cache.path(), "dev", REFUSED);
 
     let err = resolved_and_built(
         &T,
@@ -115,7 +122,7 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
         &ASKING,
         &crate::say::stderr(),
         |_, cache_root, _, _, _| {
-            recorded(cache_root, "dev", "0123456789abcdef");
+            recorded(cache_root, "dev", NEWER);
             Err(BuildError::Refused("the build broke".into()))
         },
     )
@@ -124,7 +131,7 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
     assert_eq!(err, "the build broke");
     let kept = std::fs::read_to_string(&path).unwrap();
     assert!(
-        kept.contains("0123456789abcdef"),
+        kept.contains(NEWER),
         "the newer record went with the refused one: {kept}"
     );
 }
@@ -133,13 +140,13 @@ fn a_refused_build_keeps_a_resolution_another_launcher_recorded_while_it_built()
 fn the_message_of_a_refused_rebuild_forgets_the_resolution_like_the_first_build_does() {
     // `dispatch` rebuilds after an eviction through this, so it has no exception of its own.
     let cache = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
+    let path = recorded(cache.path(), "dev", REFUSED);
     let resolved = Resolved {
         pin:      dev(),
-        key_rev:  "feedface99c0ffee".into(),
+        key_rev:  REFUSED.into(),
         attempts: vec![],
-        commit:   "feedface99c0ffee".into(),
-        label:    "feedface99c0ffee".into(),
+        commit:   Some(crate::revision::Revision::as_written(REFUSED)),
+        label:    REFUSED.into(),
         registry: None,
     };
 
@@ -170,7 +177,7 @@ fn a_build_that_could_not_start_keeps_the_resolution_it_says_nothing_about() {
     // The control of the test above: it passes against a launcher that forgot on any error.
     let cache = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
+    let path = recorded(cache.path(), "dev", REFUSED);
 
     let err = resolved_and_built(
         &T,
@@ -194,7 +201,7 @@ fn a_build_that_could_not_start_keeps_the_resolution_it_says_nothing_about() {
 fn a_build_that_succeeds_keeps_the_resolution_and_hands_back_what_it_built() {
     let cache = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
+    let path = recorded(cache.path(), "dev", REFUSED);
 
     let built = resolved_and_built(
         &T,
@@ -210,13 +217,13 @@ fn a_build_that_succeeds_keeps_the_resolution_and_hands_back_what_it_built() {
     )
     .ok()
     .unwrap();
-    assert_eq!(built.resolved.key_rev, "feedface99c0ffee");
+    assert_eq!(built.resolved.key_rev, REFUSED);
     assert_eq!(built.bin, PathBuf::from("bin"));
     // Only that the resolution and the toolchain reached the key; what the key is made of is
     // `cache_tests`' to say.
     assert_eq!(
         built.key,
-        crate::cache::compute_key("u", "feedface99c0ffee", &built.toolchain),
+        crate::cache::compute_key("u", REFUSED, &built.toolchain),
         "the key is the one the resolution and the toolchain make"
     );
     assert!(path.exists(), "a build that worked cost the resolution");
@@ -226,7 +233,7 @@ fn a_build_that_succeeds_keeps_the_resolution_and_hands_back_what_it_built() {
 fn a_refused_build_of_a_pin_that_names_no_branch_leaves_a_branchs_resolution_alone() {
     let cache = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = recorded(cache.path(), "dev", "feedface99c0ffee");
+    let path = recorded(cache.path(), "dev", REFUSED);
 
     let err = resolved_and_built(
         &T,

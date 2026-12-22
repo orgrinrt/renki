@@ -11,9 +11,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use notko::Outcome;
-use renki_config::Commit;
-
 use crate::ask::SshSources;
 use crate::built_table::Table;
 use crate::lock::Locked;
@@ -124,11 +121,9 @@ pub(crate) fn resolved_and_built(
         return run.have(resolved, &mut build).map_err(|e| {
             // Only a full commit is asked for: a rev pin's short rev is not one.
             let lost = e.is_refused()
-                && matches!(
-                    Commit::parse(&l.commit),
-                    Outcome::Ok(c)
-                        if remote::lacks_commit(sources, &pin.url, &c, cache_root, deadline)
-                );
+                && l.commit().commit().is_some_and(|c| {
+                    remote::lacks_commit(sources, &pin.url, c, cache_root, deadline)
+                });
             let refused = e.into_message();
             if !lost {
                 return refused;
@@ -136,7 +131,8 @@ pub(crate) fn resolved_and_built(
             format!(
                 "{refused}\n{short}: {lock} holds {}, which {} does not have, so it cannot be \
                  built; `{short} pin update` resolves {form} {value} again",
-                l.commit, pin.url
+                l.commit(),
+                pin.url
             )
         });
     }
@@ -158,7 +154,7 @@ pub(crate) fn resolved_and_built(
     let locked = Locked::new(
         pin.reference.clone(),
         &pin.url,
-        &answer.commit,
+        answer.commit,
         answer.tag,
         answer.version,
     );
@@ -189,8 +185,8 @@ pub(crate) fn unasked(
         Some(l) => {
             format!(
                 "{lock} holds {} {}, the pin before it was changed",
-                l.reference.form(),
-                l.reference.value()
+                l.reference().form(),
+                l.reference().value()
             )
         },
     };
@@ -211,9 +207,9 @@ pub(crate) fn wrote(
     written: Result<(), String>,
 ) -> String {
     let (form, value, commit) = (
-        locked.reference.form(),
-        locked.reference.value(),
-        &locked.commit,
+        locked.reference().form(),
+        locked.reference().value(),
+        locked.commit(),
     );
     match (written, held) {
         (Err(why), _) => {
@@ -231,8 +227,8 @@ pub(crate) fn wrote(
             format!(
                 "{short}: the pin is now {form} {value}, and {lock} held {} {}; locked to {label} \
                  at {commit}; commit it, so every clone runs this commit",
-                l.reference.form(),
-                l.reference.value()
+                l.reference().form(),
+                l.reference().value()
             )
         },
     }
@@ -247,8 +243,10 @@ pub(crate) fn asked(
     deadline: Duration,
 ) -> Result<Answer, Unanswered> {
     let answer = pin::ask(tool, pin, sources, deadline)?;
-    if let Reference::Branch(b) = &pin.reference {
-        pin::record_resolution(cache_root, &pin.url, b, &answer.commit);
+    if let Reference::Branch(b) = &pin.reference
+        && let Some(head) = answer.commit.commit()
+    {
+        pin::record_resolution(cache_root, &pin.url, b, head);
     }
     Ok(answer)
 }
@@ -352,12 +350,12 @@ impl<S: Say> Run<'_, S> {
     fn have_from_before(&self, why: &str, build: &mut impl Build) -> Option<Result<Built, String>> {
         let (tool, pin) = (self.tool, self.pin);
         if let Reference::Branch(b) = &pin.reference {
-            let sha = pin::last_resolution(self.cache_root, &pin.url, b)?;
+            let head = pin::last_resolution(self.cache_root, &pin.url, b)?;
             self.say.say(why);
             self.say
-                .say(&format!("using the last known revision for {b}: {sha}"));
+                .say(&format!("using the last known revision for {b}: {head}"));
             let resolved = pin::of_answer(tool, pin, &Answer {
-                commit:  sha,
+                commit:  head.into(),
                 tag:     None,
                 version: None,
             });

@@ -424,7 +424,7 @@ fn the_lock_of_a_legacy_pin_is_beside_where_the_config_file_would_stand_and_is_n
     .unwrap();
     assert_eq!(source, crate::pin_source::PinSource::Legacy);
     assert_eq!(at.lock, root.join("t.lock"));
-    let locked = crate::lock::Locked::new(
+    let locked = crate::test_fixtures::locked_at(
         at.pin.reference.clone(),
         &at.pin.url,
         &"a".repeat(40),
