@@ -1,0 +1,50 @@
+191e2bf chore: lock src changelist 202612221635-rnbf
+3ae3f3b test: say which answer each counted query gave
+1b182b1 fix: say whose file a config query could not read, and look once
+1bc0828 chore: lock the corrected doc changelist 202612221635-rnbf
+4b4a574 docs: say whose file a config query could not read
+f4d0469 research: a mark left before exec cannot tell a start from a death
+b711b67 fix: name the layers a config query read and ask for no toolchain early
+fd559fe chore: lock doc changelist 202612221635-rnbf
+b533541 docs: say which layers the query names and when the toolchain is asked
+d1a1ea0 docs: open a round on the layers named and the toolchain asked for
+54c56ff test: record the whole run at the end of the round
+4e611f3 chore: close design round 202612221603-djz4
+3b62d79 chore: lock src changelist 202612221603-djz4
+e1585dd test: hold the whole table of tails, and correct the topic
+48dd7c2 fix: take out the lint markers that silence nothing
+ff861bc chore: lock doc changelist 202612221603-djz4
+97664c9 docs: say where a lint marker stands, and a tail as a type
+f2dffb4 docs: open a round on the lint markers that silence nothing
+7ad1047 feat: carry a commit as a value and read a program by its file type
+eafab44 chore: close design round 202612221344-qvvy
+010a0b1 chore: lock src changelist 202612221344-qvvy
+88db639 test: record the whole run at the end of the round
+b288439 chore: lock the doc changelist with the walk corrected
+c6ca574 docs: say what a step of the misplaced walk holds
+390c4c0 docs: write what a step of the misplaced walk holds
+04a0157 chore: reopen the doc changelist for one sentence
+e1837c7 test: record the whole run after the fixes
+d668824 fix: keep a person's setting under a launcher key the person's
+3431436 fix: leave the launcher's own keys out of a person's setting
+cec5b19 chore: lock the completed doc changelist 202612221344-qvvy
+069dd57 docs: complete the comparison of the doc changelist
+a003f1f chore: reopen the doc changelist for its comparison
+7eeb255 chore: lock the doc changelist 202612221344-qvvy
+c144555 docs: say what each check passes over and what was read of it
+8b4280b docs: write the doc changelist with its comparison
+2797b74 docs: append the last corrections to the topics
+993bb11 chore: reopen the design of round 202612221344-qvvy again
+985b445 test: record the whole run of the round
+e003fa6 fix: read a lock the launcher wrote, and take the nearest setting
+879f734 chore: lock the corrected doc changelist 202612221344-qvvy
+082b7ae docs: say what kills a launcher, and which setting a key is
+d9ad8d3 docs: write the corrected doc changelist
+6ce9d0a docs: append three corrections to the topics
+2c43a09 chore: reopen the design of round 202612221344-qvvy
+85af190 test: ship the compile-fail cases by their names
+98c0def feat: carry a commit as a value and close the fields of a lock
+508227b feat: name the one file a refused key is in
+54e2760 feat: refuse a built file whose header says it is no program
+12c63ad test: hold a lock, a look, a locale and a refused key to the design
+f52cc21 docs: write the src changelist of what a pin, a look and a refusal say
