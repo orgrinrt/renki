@@ -1,0 +1,50 @@
+3b62d79 chore: lock src changelist 202612221603-djz4
+e1585dd test: hold the whole table of tails, and correct the topic
+48dd7c2 fix: take out the lint markers that silence nothing
+ff861bc chore: lock doc changelist 202612221603-djz4
+97664c9 docs: say where a lint marker stands, and a tail as a type
+f2dffb4 docs: open a round on the lint markers that silence nothing
+7ad1047 feat: carry a commit as a value and read a program by its file type
+eafab44 chore: close design round 202612221344-qvvy
+010a0b1 chore: lock src changelist 202612221344-qvvy
+88db639 test: record the whole run at the end of the round
+b288439 chore: lock the doc changelist with the walk corrected
+c6ca574 docs: say what a step of the misplaced walk holds
+390c4c0 docs: write what a step of the misplaced walk holds
+04a0157 chore: reopen the doc changelist for one sentence
+e1837c7 test: record the whole run after the fixes
+d668824 fix: keep a person's setting under a launcher key the person's
+3431436 fix: leave the launcher's own keys out of a person's setting
+cec5b19 chore: lock the completed doc changelist 202612221344-qvvy
+069dd57 docs: complete the comparison of the doc changelist
+a003f1f chore: reopen the doc changelist for its comparison
+7eeb255 chore: lock the doc changelist 202612221344-qvvy
+c144555 docs: say what each check passes over and what was read of it
+8b4280b docs: write the doc changelist with its comparison
+2797b74 docs: append the last corrections to the topics
+993bb11 chore: reopen the design of round 202612221344-qvvy again
+985b445 test: record the whole run of the round
+e003fa6 fix: read a lock the launcher wrote, and take the nearest setting
+879f734 chore: lock the corrected doc changelist 202612221344-qvvy
+082b7ae docs: say what kills a launcher, and which setting a key is
+d9ad8d3 docs: write the corrected doc changelist
+6ce9d0a docs: append three corrections to the topics
+2c43a09 chore: reopen the design of round 202612221344-qvvy
+85af190 test: ship the compile-fail cases by their names
+98c0def feat: carry a commit as a value and close the fields of a lock
+508227b feat: name the one file a refused key is in
+54e2760 feat: refuse a built file whose header says it is no program
+12c63ad test: hold a lock, a look, a locale and a refused key to the design
+f52cc21 docs: write the src changelist of what a pin, a look and a refusal say
+c5888fc chore: lock doc changelist 202612221344-qvvy
+d5b6f62 docs: hold a pin, a look and a refusal to what each knows
+614de60 docs: write the doc changelist of what a pin, a look and a refusal say
+6ecfa47 docs: open a round on what a pin, a look and a refusal say
+184fdb2 chore: release 0.0.5-rc.8
+910b821 chore: move renki to the eighth candidate in a round
+6a05cd0 chore: close design round 202612151001-m8in
+14ba379 chore: lock src changelist 202612151001-m8in
+90531a0 chore: bump renki to 0.0.5-rc.8
+0e918d4 chore: lock doc changelist 202612151001-m8in
+3d92da5 docs: pin the eighth candidate in the renki readme
+c2389bb feat: let a tool say its engine reads its repository file too
