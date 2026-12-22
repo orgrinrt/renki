@@ -5,10 +5,6 @@
 
 //! The `meta` table, read before the rest of any layer, and the one glob rule
 //! its includes are matched by.
-//!
-//! Every `bool` and `&str` here is marked for the port to arvo's `Bool` and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -18,24 +14,23 @@ use notko::Maybe;
 use crate::walk::{self, Walk};
 use crate::{BadLayer, Literal, Part, Shape, Store, dotted};
 
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const INCLUDE: &str = "meta.overlays.include";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const ORDER: &str = "meta.overlays.order";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const UNTRACKED: &str = "meta.overlays.untracked";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const WHEN: &str = "meta.when";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const REPLACE: &str = "meta.replace";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const UNSET: &str = "meta.unset";
-// lint:allow(no-bare-string, no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-static-str) reason: the reader's static key names. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) const PREDICATES: &str = "meta.predicates";
 
 /// Whether a dotted key is `meta` or under it, and so the reader's and no
 /// tool's.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub(crate) const fn is_meta(key: &str) -> bool {
     dotted::under(key, "meta").is()
 }
@@ -268,7 +263,6 @@ impl<'d, St: Store> Meta<'d, St> {
     /// never the base or `defaults`. A literal that is no list names no layer.
     /// The one test of it: [`Built::may_sit_in`](crate::Built::may_sit_in)
     /// and a launcher's readers call it and keep none of their own.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub fn names_untracked(layer: Part<'_>, untracked: Maybe<Literal<'_, St>>) -> bool {
         let Part::Layer(name) = layer else {
             return false;
@@ -293,7 +287,6 @@ impl<'d, St: Store> Meta<'d, St> {
     }
 
     /// `meta.when`, the name of the predicate the layer is read under.
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn when(&self) -> Maybe<&'d str> {
         match self.when {
             Maybe::Is(Literal::Str(name)) => Maybe::Is(name),
@@ -329,12 +322,10 @@ impl<'d, St: Store> Meta<'d, St> {
 /// `]` first a member. There is no `**`; two stars are one. A `[` with no
 /// closing `]` is itself. A `.` that begins the name or follows a `/` is
 /// matched by a `.` in the pattern alone, never by `*`, `?` or `[...]`.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub fn glob_matches(pattern: &str, name: &str) -> bool {
     let (p, n) = (pattern.as_bytes(), name.as_bytes());
     let (mut pi, mut ni) = (0, 0);
     // where the last star stood, and the byte of the name it has taken up to
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own positions. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     let mut back: Maybe<(usize, usize)> = Maybe::Isnt;
     while ni < n.len() {
         // a `.` that begins a name is matched by a `.` in the pattern alone
@@ -389,7 +380,6 @@ pub fn glob_matches(pattern: &str, name: &str) -> bool {
 
 enum Bracket {
     /// One byte matched; the pattern goes on past the `]`.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own position. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     Matches(usize),
     Misses,
     /// No closing `]`: the `[` is a byte like any other.
@@ -397,7 +387,6 @@ enum Bracket {
 }
 
 /// The bracket expression opening at `p[at]`, against the byte `c`.
-// lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own positions and bytes. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 fn bracket(p: &[u8], at: usize, c: u8) -> Bracket {
     let mut i = at + 1;
     let negated = i < p.len() && p[i] == b'!';

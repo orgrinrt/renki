@@ -41,10 +41,10 @@ renki = "#EDE6F3 | #5C2D82"
 # ---------------------------------------------------------------------------
 
 [lint-crates]
-mockspace-extra-lints = { git = "ssh://git@github.com/orgrinrt/mockspace-extra-lints.git", rev = "6a454721e6f58602ea32debaa5de8fe4e2e63c21" }
+mockspace-extra-lints = { git = "ssh://git@github.com/orgrinrt/mockspace-extra-lints.git", rev = "1d2cecdfab0afeae20ad8c2633ecb9b1f0d4f65d" }
 # `mock search`: the one search over this repository, answered from its own index and never building
 # it. It comes in alone from the lint pack's repository, without the pack's workflow tools.
-mockspace-extra-search = { git = "ssh://git@github.com/orgrinrt/mockspace-extra-lints.git", rev = "6a454721e6f58602ea32debaa5de8fe4e2e63c21" }
+mockspace-extra-search = { git = "ssh://git@github.com/orgrinrt/mockspace-extra-lints.git", rev = "1d2cecdfab0afeae20ad8c2633ecb9b1f0d4f65d" }
 
 # --- Universal quality lints (mockspace built-ins) -------------------------
 

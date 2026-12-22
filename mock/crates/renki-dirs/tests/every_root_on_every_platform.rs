@@ -25,6 +25,7 @@ use renki_dirs::{
     Short,
     Sources,
     State,
+    Tail,
     Xdg,
 };
 
@@ -87,6 +88,21 @@ fn macos_uses_library_and_never_a_dot_directory() {
     ] {
         assert!(!p.contains("/."), "a mac root under a dot directory: {p}");
     }
+}
+
+#[test]
+fn a_kind_takes_a_tail_only_under_a_directory_it_shares() {
+    // the table itself: the word is the kind's own, so only whether there is
+    // one is held, and no kind takes one where its directory is its own.
+    let shared = "Library/Application Support";
+    assert_eq!(MacOs::under_home::<State>(), (shared, Tail::Name));
+    assert_eq!(MacOs::under_home::<Data>(), (shared, Tail::Name));
+    assert_eq!(MacOs::under_home::<Config>(), (shared, Tail::Isnt));
+    assert_eq!(MacOs::under_home::<Cache>(), ("Library/Caches", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<Cache>(), (".cache", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<Config>(), (".config", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<State>(), (".local/state", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<Data>(), (".local/share", Tail::Isnt));
 }
 
 #[test]

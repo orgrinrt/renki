@@ -4,10 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 //! A stack of read layers, and a key answered over it by the merge rule.
-//!
-//! Every `bool` and `&str` here is marked for the port to arvo's `Bool` and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -36,7 +32,6 @@ use crate::{
 /// builds.
 pub struct Layer<'a, St: Store> {
     part:  Part<'a>,
-    // lint:allow(no-bare-string) reason: the caller's label for the file. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     label: &'a str,
     doc:   St::Document<'a>,
     meta:  Meta<'a, St>,
@@ -62,7 +57,6 @@ impl<St: Store> fmt::Debug for Layer<'_, St> {
 impl<'a, St: Store> Layer<'a, St> {
     /// The layer `part` of a manifest, read from the file `label` names into
     /// `doc`.
-    // lint:allow(no-bare-string) reason: the caller's label for the file. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn new(part: Part<'a>, label: &'a str, doc: St::Document<'a>) -> Self {
         Layer {
             part,
@@ -78,7 +72,6 @@ impl<'a, St: Store> Layer<'a, St> {
     }
 
     /// The label of the file it came from.
-    // lint:allow(no-bare-string) reason: the caller's label for the file. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn label(&self) -> &'a str {
         self.label
     }
@@ -221,7 +214,6 @@ impl<'a, St: Store> Stack<'a, St> {
 /// unset names what no lower layer holds, so a reader writes it at that line.
 pub struct BadStack<'a, St: Store> {
     layer: &'a Layer<'a, St>,
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:   &'a str,
     merge: BadMerge<'a>,
 }
@@ -257,7 +249,6 @@ impl<'a, St: Store> BadStack<'a, St> {
     }
 
     /// The dotted key in that layer it stands at.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn key(&self) -> &'a str {
         self.key
     }
@@ -270,7 +261,6 @@ impl<'a, St: Store> BadStack<'a, St> {
 
 /// Whether the list literal `list` names `key` itself, or, with `within`, a
 /// table `key` sits under.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: dotted keys and a predicate over them. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 fn names<'l, St: Store>(list: Maybe<Literal<'l, St>>, key: &str, within: bool) -> Maybe<&'l str> {
     let Maybe::Is(Literal::List(list)) = list else {
         return Maybe::Isnt;
@@ -301,14 +291,12 @@ pub type Holding<'a, St> = (&'a Layer<'a, St>, Value<'a, St>);
 /// it names, and one shape over another, are refused here, and
 /// [`Stack::new`] checks a stack by asking this every key, so over a stack it
 /// answered nothing is refused.
-// lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub fn stacked<'a, St: Store>(
     stack: &Stack<'a, St>,
     key: &'a str,
 ) -> Outcome<Maybe<Holding<'a, St>>, BadStack<'a, St>> {
     let stack = stack.layers;
     // the layer that last set the key, with its shape, and where a list's run starts
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     let mut last: Maybe<(usize, Shape)> = Maybe::Isnt;
     let mut from = 0;
     for (i, slot) in stack.iter().enumerate() {
@@ -384,7 +372,6 @@ pub fn stacked<'a, St: Store>(
 /// neither copied nor allocated.
 pub struct ListRun<'a, St: Store> {
     rest: &'a [Maybe<Layer<'a, St>>],
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:  &'a str,
 }
 
@@ -397,7 +384,6 @@ impl<St: Store> Clone for ListRun<'_, St> {
 impl<St: Store> Copy for ListRun<'_, St> {}
 
 impl<St: Store> PartialEq for ListRun<'_, St> {
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: `PartialEq::eq` is core's signature.
     fn eq(&self, other: &Self) -> bool {
         core::ptr::eq(self.rest, other.rest) && self.key == other.key
     }

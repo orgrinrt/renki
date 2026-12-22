@@ -5,10 +5,6 @@
 
 //! The resolver: every declared setting from five places in a fixed order,
 //! each answer carrying which place won.
-//!
-//! Every `&str` here is marked for the port to `hilavitkutin_str::Str`, which
-//! is a later unit; the markers sit above the item they cover, which is where
-//! rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -37,10 +33,8 @@ use crate::{
 /// `flag`.
 pub trait Lookup {
     /// The value of the tool's flag for `key`, where one was passed.
-    // lint:allow(no-bare-string) reason: a dotted key and the caller's own text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn flag<'s>(&'s self, key: &str) -> Maybe<&'s str>;
     /// The value of the variable `name` renders to, where it is set to text.
-    // lint:allow(no-bare-string) reason: the caller's own text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn env<'s>(&'s self, name: EnvKey<'_>) -> Maybe<&'s str>;
 }
 
@@ -50,15 +44,12 @@ pub trait Lookup {
 /// without either allocating to compute it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnvKey<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     short: &'a str,
-    // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:   &'a str,
 }
 
 impl<'a> EnvKey<'a> {
     /// The variable for `key` under the tool whose short name is `short`.
-    // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn of(short: &'a str, key: &'a str) -> Self {
         EnvKey {
             short,
@@ -69,7 +60,6 @@ impl<'a> EnvKey<'a> {
     /// The variable naming the person's file itself, `<SHORT>_CONFIG_FILE`.
     /// Not `<SHORT>_CONFIG`, which `renki-dirs` gives the config root, the
     /// directory the file sits in.
-    // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn file(short: &'a str) -> Self {
         EnvKey {
             short,
@@ -91,7 +81,6 @@ impl fmt::Display for EnvKey<'_> {
         for c in self.key.chars() {
             f.write_char(if c == '.' { '_' } else { c.to_ascii_uppercase() })?;
         }
-        // lint:allow(no-bare-result) reason: `fmt::Result` is core's signature.
         Ok(())
     }
 }
@@ -100,7 +89,6 @@ impl fmt::Display for EnvKey<'_> {
 /// store's literal from one layer, or a list appended across a stack.
 pub enum Value<'a, St: Store> {
     /// Text, in the kind's own form.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Text(&'a str),
     /// A literal, from a layer's document.
     Stored(Literal<'a, St>),
@@ -117,7 +105,6 @@ impl<St: Store> Clone for Value<'_, St> {
 impl<St: Store> Copy for Value<'_, St> {}
 
 impl<St: Store> PartialEq for Value<'_, St> {
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: `PartialEq::eq` is core's signature.
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Value::Text(a), Value::Text(b)) => a == b,
@@ -210,7 +197,6 @@ enum Cause<'a> {
 /// stack that do not merge at its key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BadConfig<'a> {
-    // lint:allow(no-bare-string) reason: the row's key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:    &'a str,
     source: Origin,
     layer:  Maybe<Part<'a>>,
@@ -219,7 +205,6 @@ pub struct BadConfig<'a> {
 
 impl<'a> BadConfig<'a> {
     /// The setting.
-    // lint:allow(no-bare-string) reason: the row's key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn key(&self) -> &'a str {
         self.key
     }
@@ -275,7 +260,6 @@ impl fmt::Display for BadConfig<'_> {
 /// the row's kind; a refusal names the place and the layer, since a wrong
 /// value in the repository's file wants a different repair than one in a
 /// variable.
-// lint:allow(no-bare-string) reason: the tool's short name, borrowed from its descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub fn resolve<'a, St: Store, L: Lookup>(
     rows: &'a [Declared<'a, St>],
     short: &'a str,
@@ -316,7 +300,6 @@ pub fn resolve<'a, St: Store, L: Lookup>(
 
 type Found<'a, St> = (Origin, Maybe<Part<'a>>, Value<'a, St>);
 
-// lint:allow(no-bare-string) reason: the tool's short name, borrowed from its descriptor. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn find<'a, St: Store, L: Lookup>(
     row: &'a Declared<'a, St>,
     short: &'a str,

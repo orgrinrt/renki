@@ -4,10 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 //! The seam between a store and a kind.
-//!
-//! Every `bool`, `i64` and `&str` here is marked for the port to arvo's types
-//! and `hilavitkutin_str::Str`, which is a later unit; the markers sit above
-//! the item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -22,13 +18,10 @@ use crate::Store;
 /// hand a value across.
 pub enum Literal<'a, St: Store> {
     /// `true` or `false`.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the file's own boolean. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     Bool(bool),
     /// A whole number.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the file's own integer. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     Int(i64),
     /// Text, a path included, borrowed from the document already decoded.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's document text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Str(&'a str),
     /// A list, as the store's own handle on it. The store that produced it is
     /// the one that can walk it, through [`Store::items`], so a kind asks the
@@ -60,7 +53,6 @@ impl<St: Store> Clone for Literal<'_, St> {
 impl<St: Store> Copy for Literal<'_, St> {}
 
 impl<St: Store> PartialEq for Literal<'_, St> {
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: `PartialEq::eq` is core's signature.
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Literal::Bool(a), Literal::Bool(b)) => a == b,
@@ -95,7 +87,6 @@ pub enum Got<'a> {
     /// A list literal.
     List,
     /// Text, from a flag, a variable, or a string literal.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Text(&'a str),
 }
 
@@ -113,14 +104,12 @@ impl fmt::Display for Got<'_> {
 /// Why text or a literal is not a value of some kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BadValue<'a> {
-    // lint:allow(no-bare-string, no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     kind: &'static str,
     got:  Got<'a>,
 }
 
 impl<'a> BadValue<'a> {
     /// The refusal of `got` by the kind named `kind`.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn new(kind: &'static str, got: Got<'a>) -> Self {
         BadValue {
             kind,
@@ -129,7 +118,6 @@ impl<'a> BadValue<'a> {
     }
 
     /// The kind that refused, by its schema name.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn kind(&self) -> &'static str {
         self.kind
     }

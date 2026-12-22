@@ -5,10 +5,6 @@
 
 //! A version requirement as a Rust manifest writes it, and what a pin's
 //! version key holds.
-//!
-//! Every `&str` and `u64` here is marked for the port to arvo's types and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::cmp::Ordering;
 use core::fmt;
@@ -41,7 +37,6 @@ const BAD_PRE: &str = "holds a pre-release that is no dot-separated list of iden
 /// means `=`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Requirement<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     text: &'a str,
 }
 
@@ -58,17 +53,13 @@ enum Op {
 
 struct Comparator<'a> {
     op:    Op,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the grammar's own numbers. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     major: Maybe<u64>,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the grammar's own numbers. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     minor: Maybe<u64>,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the grammar's own numbers. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     patch: Maybe<u64>,
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pre:   &'a str,
 }
 
-// lint:allow(no-bare-string, no-bare-static-str, no-bare-result) reason: the private reader of one comparator, which answers its reason as a plain `Result`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-result) reason: the private reader of one comparator, which answers its reason as a plain `Result`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn comparator(text: &str) -> Result<Comparator<'_>, &'static str> {
     let text = text.trim();
     if text.is_empty() {
@@ -237,10 +228,8 @@ impl Comparator<'_> {
 impl<'a> Requirement<'a> {
     /// The requirement `text` spells, or the refusal naming the first
     /// comparator refused and what is wrong with it.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn parse(text: &'a str) -> Outcome<Self, BadPin<'a>> {
         for c in text.split(',') {
-            // lint:allow(no-bare-result) reason: the private reader's own `Result`, read here. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             if let Err(why) = comparator(c) {
                 return Outcome::Err(BadPin::Requirement(text, c.trim(), why));
             }
@@ -253,7 +242,6 @@ impl<'a> Requirement<'a> {
     /// Whether `v` satisfies every comparator, by the rules of that syntax: a
     /// version with a pre-release is matched only where a comparator names a
     /// pre-release of the same major, minor and patch.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub fn matches(&self, v: &Version<'_>) -> bool {
         let mut named = v.pre().is_empty();
         for c in self.text.split(',') {
@@ -269,7 +257,6 @@ impl<'a> Requirement<'a> {
     }
 
     /// The requirement as written.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn as_str(&self) -> &'a str {
         self.text
     }
@@ -296,7 +283,6 @@ pub enum VersionPin<'a> {
 
 impl<'a> VersionPin<'a> {
     /// The pin `text` spells, or the refusal of it as a requirement.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn parse(text: &'a str) -> Outcome<Self, BadPin<'a>> {
         match Version::parse(text) {
             Outcome::Ok(v) => Outcome::Ok(VersionPin::Exact(v)),

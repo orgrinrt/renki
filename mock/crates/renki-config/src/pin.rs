@@ -5,10 +5,6 @@
 
 //! The kinds a pin is written in that are one short word of text: a commit, a
 //! target and a digest, and the refusal every kind of a pin shares.
-//!
-//! Every `&str` here is marked for the port to `hilavitkutin_str::Str`, which
-//! is a later unit; the markers sit above the item they cover, which is where
-//! rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -22,23 +18,17 @@ use crate::{BadValue, Got, Kind, Literal, Store};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadPin<'a> {
     /// No full commit.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Commit(&'a str),
     /// No target triple.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Target(&'a str),
     /// Neither an https address nor a local one, and the reason.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: the caller's text and a static sentence. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Address(&'a str, &'static str),
     /// No sha256.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Sha256(&'a str),
     /// No version.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Version(&'a str),
     /// No version requirement: the text, the first comparator refused and what
     /// is wrong with it.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: the caller's text and a static sentence. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Requirement(&'a str, &'a str, &'static str),
 }
 
@@ -82,15 +72,11 @@ impl fmt::Display for BadPin<'_> {
 macro_rules! text_kind {
     ($ty:ident, $name:literal) => {
         impl Kind for $ty<'static> {
-            // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             type Value<'a, S: Store> = $ty<'a>;
 
-            // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             const NAME: &'static str = $name;
-            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
             const QUOTED: bool = true;
 
-            // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             fn from_text<'a, S: Store>(text: &'a str) -> Outcome<$ty<'a>, BadValue<'a>> {
                 match $ty::parse(text) {
                     Outcome::Ok(v) => Outcome::Ok(v),
@@ -98,7 +84,6 @@ macro_rules! text_kind {
                 }
             }
 
-            // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<$ty<'a>, BadValue<'a>> {
                 match lit {
                     Literal::Str(s) => Self::from_text::<S>(s),
@@ -121,12 +106,9 @@ macro_rules! value_kind {
         impl Kind for $ty {
             type Value<'a, S: Store> = $ty;
 
-            // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             const NAME: &'static str = $name;
-            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
             const QUOTED: bool = true;
 
-            // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             fn from_text<'a, S: Store>(text: &'a str) -> Outcome<$ty, BadValue<'a>> {
                 match $ty::parse(text) {
                     Outcome::Ok(v) => Outcome::Ok(v),
@@ -134,7 +116,6 @@ macro_rules! value_kind {
                 }
             }
 
-            // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
             fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<$ty, BadValue<'a>> {
                 match lit {
                     Literal::Str(s) => Self::from_text::<S>(s),
@@ -149,13 +130,11 @@ macro_rules! value_kind {
     };
 }
 
-// lint:allow(no-bare-numeric, arvo-types-only) reason: a byte of text. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 const fn is_lower_hex(b: u8) -> bool {
     b.is_ascii_digit() || (b'a' <= b && b <= b'f')
 }
 
 /// The digits of the longest commit, that of a SHA-256 repository.
-// lint:allow(no-bare-numeric, arvo-types-only) reason: a count of digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 const LONGEST: usize = 64;
 
 /// A full commit: 40 lowercase hex digits for a SHA-1 repository or 64 for a
@@ -165,15 +144,12 @@ const LONGEST: usize = 64;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Commit {
     /// The digits, and zeros after the 40 of a SHA-1 commit.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the commit's own digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     digits: [u8; LONGEST],
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a count of digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     len:    usize,
 }
 
 impl Commit {
     /// The commit `text` spells, or the refusal.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn parse(text: &str) -> Outcome<Self, BadPin<'_>> {
         let bytes = text.as_bytes();
         if bytes.len() != 40 && bytes.len() != LONGEST {
@@ -195,7 +171,6 @@ impl Commit {
     }
 
     /// The commit as written, lent by the commit.
-    // lint:allow(no-bare-string) reason: the commit's own digits as text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn as_str(&self) -> &str {
         // Every digit was read as lowercase hex, which is text.
         match core::str::from_utf8(self.digits.split_at(self.len).0) {
@@ -224,13 +199,11 @@ value_kind!(Commit, "commit");
 /// so a target a toolchain adds later is taken with no release of this crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Target<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     text: &'a str,
 }
 
 impl<'a> Target<'a> {
     /// The target `text` spells, or the refusal.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn parse(text: &'a str) -> Outcome<Self, BadPin<'a>> {
         let bytes = text.as_bytes();
         let mut segments = 1;
@@ -260,7 +233,6 @@ impl<'a> Target<'a> {
     }
 
     /// The target as written.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn as_str(&self) -> &'a str {
         self.text
     }
@@ -280,13 +252,11 @@ text_kind!(Target, "target");
 /// compares what it computed with the row's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Sha256 {
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the digest's own bytes. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     bytes: [u8; 32],
 }
 
 impl Sha256 {
     /// The digest `text` spells, or the refusal.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn parse(text: &str) -> Outcome<Sha256, BadPin<'_>> {
         let hex = text.as_bytes();
         if hex.len() != 64 {
@@ -308,7 +278,6 @@ impl Sha256 {
     }
 
     /// The digest of these 32 bytes.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the digest's own bytes. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Sha256 {
             bytes,
@@ -316,13 +285,11 @@ impl Sha256 {
     }
 
     /// The 32 bytes.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the digest's own bytes. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     pub const fn bytes(&self) -> &[u8; 32] {
         &self.bytes
     }
 }
 
-// lint:allow(no-bare-numeric, arvo-types-only) reason: a hex digit's value. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 const fn nibble(digit: u8) -> u8 {
     if digit.is_ascii_digit() { digit - b'0' } else { digit - b'a' + 10 }
 }

@@ -5,10 +5,6 @@
 
 //! `serde::Deserialize` for each kind of a pin and for a built file's row, over
 //! borrowed text, for the feature `serde`.
-//!
-//! Every `&str` and `Result` here is marked for the port to
-//! `hilavitkutin_str::Str`, which is a later unit, and `serde`'s own
-//! signatures answer in core's `Result`.
 
 use core::fmt;
 
@@ -31,7 +27,7 @@ macro_rules! borrowed_text {
                         f.write_str($expecting)
                     }
 
-                    // lint:allow(no-bare-result, no-bare-string) reason: `Visitor::visit_borrowed_str` is serde's signature.
+                    // lint:allow(no-bare-result) reason: `Visitor::visit_borrowed_str` is serde's signature.
                     fn visit_borrowed_str<E: Error>(self, text: &'de str) -> Result<$ty<'de>, E> {
                         match $ty::parse(text) {
                             Outcome::Ok(v) => Ok(v),
@@ -64,7 +60,7 @@ macro_rules! text_of_a_value {
                         f.write_str($expecting)
                     }
 
-                    // lint:allow(no-bare-result, no-bare-string) reason: `Visitor::visit_str` is serde's signature.
+                    // lint:allow(no-bare-result) reason: `Visitor::visit_str` is serde's signature.
                     fn visit_str<E: Error>(self, text: &str) -> Result<$ty, E> {
                         match $ty::parse(text) {
                             Outcome::Ok(v) => Ok(v),
@@ -95,7 +91,6 @@ impl<'de: 'a, 'a> Deserialize<'de> for Built<'a> {
             // lint:allow(no-bare-result) reason: `Visitor::visit_map` is serde's signature.
             fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Built<'de>, M::Error> {
                 let (mut rev, mut url, mut sha256) = (Maybe::Isnt, Maybe::Isnt, Maybe::Isnt);
-                // lint:allow(no-bare-option, no-bare-string, no-bare-result) reason: `MapAccess::next_key` is serde's signature, and a key is borrowed text.
                 while let Some(key) = map.next_key::<&'de str>()? {
                     match key {
                         "rev" => rev = Maybe::Is(map.next_value::<Commit>()?),

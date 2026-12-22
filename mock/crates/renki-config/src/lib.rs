@@ -46,6 +46,12 @@
 // name the design has to account for.
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
+// Everything this crate says in text, a bool or a number waits for the stack's
+// own types, whole, so it is said here and not over each line.
+// FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port every `&str` to `hilavitkutin_str::Str`.
+// FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port every `bool` to arvo's `Bool`.
+// FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port every integer and size to arvo's.
+
 mod address;
 mod built;
 pub mod dotted;

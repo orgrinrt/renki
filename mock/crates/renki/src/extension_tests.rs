@@ -557,7 +557,7 @@ fn a_cargo_install_that_succeeds_without_the_binary_is_a_failure() {
 /// One attempt as the list of attempts. Named rather than written inline
 /// because `vec![vec![..]]` reads as a mistake.
 trait PipeOne {
-    // lint:allow(no-vec-in-trait-sig, trait-first-signatures) reason: a test helper shaping a plan's attempts, which are a list of argument lists.
+    // lint:allow(no-vec-in-trait-sig) reason: a test helper shaping a plan's attempts, which are a list of argument lists.
     fn pipe_one(self) -> Vec<Vec<String>>;
 }
 
