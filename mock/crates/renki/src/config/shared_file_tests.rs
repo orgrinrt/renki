@@ -247,6 +247,38 @@ fn a_persons_setting_written_as_a_table_is_refused_by_the_settings_key() {
     }
 }
 
+/// A person's setting named as the table a tool keeps its pin keys under.
+const ENGINE: &[Declared<'static, Toml>] =
+    &[Setting::<Text, User>::new("engine", "", "Which engine.").row()];
+
+// Fails when a key the launcher reads apart from the settings is refused for
+// standing under a person's setting, in a file of either kind, or lets another
+// key under it through.
+#[test]
+fn a_pin_key_under_a_persons_setting_is_the_launchers() {
+    for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+        let tool = Tool {
+            settings: ENGINE,
+            pin_keys: crate::PinKeys {
+                version: "engine.version",
+                ..crate::pin_keys!("t")
+            },
+            repo_file,
+            ..SHARED
+        };
+        let all = resolved(&tool, None, Some("[engine]\nversion = \"1.2.3\"\n"))
+            .expect("the pin's own key");
+        assert!(has(&all, "engine", ""), "{all:?}");
+        let refused = resolved(
+            &tool,
+            None,
+            Some("[engine]\nversion = \"1.2.3\"\nname = \"x\"\n"),
+        )
+        .expect_err("a key under the setting that is no pin key");
+        assert!(refused.contains(" sets \"engine\""), "{refused}");
+    }
+}
+
 // Fails when a key that names no setting of the person's is refused for being
 // near one: a key above it, one beside it, or one that only begins with its
 // name.

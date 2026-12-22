@@ -12,6 +12,8 @@ mod common;
 mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/misplaced.rs"]
+mod misplaced;
 #[path = "common/part.rs"]
 mod part;
 #[path = "common/sound.rs"]
@@ -21,6 +23,7 @@ use cli::Cli;
 use common::Toy;
 use doc::doc;
 use layer::layer;
+use misplaced::misplaced;
 use notko::Maybe;
 use part::part;
 use renki_config::{
@@ -34,7 +37,6 @@ use renki_config::{
     Setting,
     Text,
     User,
-    misplaced_keys,
     resolve,
     unknown_keys,
 };
@@ -222,12 +224,11 @@ fn unknown_and_misplaced_keys_skip_meta_and_name_their_layer() {
     let repo = [layer("app.toy", &b), layer("app.local.toy", &l)];
     let unknown = labelled(unknown_keys(&rows, &repo));
     assert_eq!(unknown, [("prot", "app.local.toy")]);
-    let misplaced = labelled(misplaced_keys(&rows, &repo));
-    assert_eq!(misplaced, [("theme", "app.local.toy")]);
+    assert_eq!(misplaced(&rows, &repo), [("theme", "app.local.toy")]);
     // the control: a stack of declared keys and meta alone has neither
     let repo = [layer("app.toy", &b)];
     assert!(labelled(unknown_keys(&rows, &repo)).is_empty());
-    assert!(labelled(misplaced_keys(&rows, &repo)).is_empty());
+    assert!(misplaced(&rows, &repo).is_empty());
 }
 
 #[test]
@@ -243,7 +244,7 @@ fn a_key_under_a_persons_setting_is_that_setting_misplaced() {
         doc("spawn.repos.deep.home = 1\nspawn.repos = \"a\"\n"),
     );
     let repo = [layer("app.toy", &b), layer("app.local.toy", &l)];
-    assert_eq!(labelled(misplaced_keys(&rows, &repo)), [
+    assert_eq!(misplaced(&rows, &repo), [
         ("spawn.repos", "app.toy"),
         ("spawn.repos", "app.local.toy"),
         ("spawn.repos", "app.local.toy"),
@@ -252,7 +253,7 @@ fn a_key_under_a_persons_setting_is_that_setting_misplaced() {
     // under a setting the repository's file is read for
     let b = doc("spawn = 1\nspawn.repoz = 1\nspawn.repos-dir = 1\nopen.x = 1\n");
     let repo = [layer("app.toy", &b)];
-    assert!(labelled(misplaced_keys(&rows, &repo)).is_empty());
+    assert!(misplaced(&rows, &repo).is_empty());
 }
 
 #[test]
@@ -267,10 +268,10 @@ fn a_key_is_the_nearest_setting_declared_at_or_above_it() {
     for _ in 0 .. 2 {
         let b = doc("spawn.loud = \"a\"\nspawn.loud.by = 1\n");
         let repo = [layer("app.toy", &b)];
-        assert!(labelled(misplaced_keys(&rows, &repo)).is_empty());
+        assert!(misplaced(&rows, &repo).is_empty());
         let b = doc("spawn.x = 1\nspawn.loud.at.x = 1\n");
         let repo = [layer("app.toy", &b)];
-        assert_eq!(labelled(misplaced_keys(&rows, &repo)), [
+        assert_eq!(misplaced(&rows, &repo), [
             ("spawn", "app.toy"),
             ("spawn.loud.at", "app.toy")
         ]);

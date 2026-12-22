@@ -409,8 +409,8 @@ pub fn unknown_keys<'d, St: Store>(
 }
 
 /// The person's settings the repository's stack holds, each step the setting's
-/// key and the layer that holds it, one for each key held at the setting or
-/// under it, so a clone cannot set somebody's theme and a table written where
+/// key, the key held and the layer that holds it, one for each key held at the
+/// setting or under it, so a clone cannot set somebody's theme and a table written where
 /// the setting stands is refused as the setting is. A key is of the nearest
 /// setting declared at or above it, so one declared under a person's is itself.
 pub fn misplaced_keys<'d, St: Store>(
@@ -445,12 +445,12 @@ pub struct MisplacedKeys<'d, St: Store, F> {
 }
 
 impl<'d, St: Store, F: FnMut(&str) -> Maybe<&'d str>> Walk for MisplacedKeys<'d, St, F> {
-    type Item = (&'d str, &'d Layer<'d, St>);
+    type Item = (&'d str, &'d str, &'d Layer<'d, St>);
 
     fn step(&mut self) -> Maybe<Self::Item> {
         while let Maybe::Is((key, layer)) = self.held.step() {
             if let Maybe::Is(setting) = (self.setting)(key) {
-                return Maybe::Is((setting, layer));
+                return Maybe::Is((setting, key, layer));
             }
         }
         Maybe::Isnt

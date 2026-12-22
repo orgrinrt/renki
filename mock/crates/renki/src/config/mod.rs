@@ -326,11 +326,14 @@ pub(crate) fn resolve_stacks<'a>(
     }
     // A person's setting is refused as itself before its keys are asked for as
     // unknown ones, so it reads the same whoever else reads the file.
-    if let Maybe::Is((key, layer)) =
-        renki_config::misplaced_keys(tool.settings, repo.layers()).step()
-    {
+    let mut misplaced = renki_config::misplaced_keys(tool.settings, repo.layers());
+    while let Maybe::Is((setting, key, layer)) = misplaced.step() {
+        // A key of the launcher's own that stands under the setting is no part of it.
+        if key != setting && passed_over(tool, key) {
+            continue;
+        }
         return Err(format!(
-            "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
+            "the repository's {} sets {setting:?}, which is a user setting and does not belong in a \
              repository file",
             layer.label()
         ));

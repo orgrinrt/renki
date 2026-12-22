@@ -16,6 +16,8 @@ mod common;
 mod doc;
 #[path = "common/layer.rs"]
 mod layer;
+#[path = "common/misplaced.rs"]
+mod misplaced;
 #[path = "common/part.rs"]
 mod part;
 #[path = "common/sound.rs"]
@@ -25,6 +27,7 @@ use cli::Cli;
 use common::{Toy, ToyDoc, ToyList};
 use doc::doc;
 use layer::layer;
+use misplaced::misplaced;
 use notko::lend::{Exhausted, Lend};
 use notko::{Maybe, Outcome};
 use renki_config::{
@@ -55,7 +58,6 @@ use renki_config::{
     Walk,
     choices,
     key_is_wellformed,
-    misplaced_keys,
     resolve,
     unknown_keys,
 };
@@ -353,8 +355,7 @@ fn a_repo_file_cannot_set_a_persons_setting_and_a_user_file_cannot_set_the_repos
     let got = all(&rows, &cli, &stack(Maybe::Is(&repo)), &[]);
     assert_eq!(got[0], ("theme", "dark".to_string(), Origin::Default));
     let repo_stack = stack(Maybe::Is(&repo));
-    let misplaced: Vec<&str> = held(misplaced_keys(&rows, &repo_stack));
-    assert_eq!(misplaced, ["theme"]);
+    assert_eq!(misplaced(&rows, &repo_stack), [("theme", "app.toy")]);
     // and the other way: `strict` is the repo's, and a user file naming it is
     // not read for it
     let user = doc("strict = true\n");
@@ -362,10 +363,7 @@ fn a_repo_file_cannot_set_a_persons_setting_and_a_user_file_cannot_set_the_repos
     assert_eq!(got[2], ("strict", "false".to_string(), Origin::Default));
     // the control: a key the repo may hold is not misplaced
     let repo = doc("strict = true\nserver.port = 9\n");
-    assert_eq!(
-        held(misplaced_keys(&rows, &stack(Maybe::Is(&repo)))).len(),
-        0
-    );
+    assert_eq!(misplaced(&rows, &stack(Maybe::Is(&repo))).len(), 0);
 }
 
 #[test]
