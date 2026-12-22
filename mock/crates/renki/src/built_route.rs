@@ -143,7 +143,7 @@ impl<S: Say> Run<'_, S> {
                 return Some(bin);
             }
         }
-        self.kept_source(resolved)
+        self.source().kept_engine(resolved)
     }
 
     /// The engine for `resolved`, in the order of the cases above. Where a row
@@ -162,8 +162,9 @@ impl<S: Say> Run<'_, S> {
                 return Ok(built(resolved, key, bin));
             }
         }
-        if self.kept_source(&resolved).is_some() {
-            return self.have_from_source(resolved, build);
+        let source = self.source();
+        if source.kept_engine(&resolved).is_some() {
+            return source.have(resolved, build);
         }
         if let Some(line) = standing.why_not(short, &self.built.file, &commit) {
             self.say.say(&line);
@@ -176,7 +177,7 @@ impl<S: Say> Run<'_, S> {
                 },
             }
         }
-        self.have_from_source(resolved, build)
+        source.have(resolved, build)
     }
 
     /// The file of `row` read, checked and placed under its key, held under the

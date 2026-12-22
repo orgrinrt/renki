@@ -187,6 +187,7 @@ pub struct ResolvedSetting {
     key:    &'static str,
     text:   String,
     source: Origin,
+    layer:  Option<String>,
 }
 
 impl ResolvedSetting {
@@ -372,6 +373,10 @@ pub(crate) fn resolve_stacks<'a>(
                     key:    row.key(),
                     text:   r.to_string(),
                     source: r.source(),
+                    layer:  match r.layer() {
+                        Maybe::Is(part) => query::word_of(part).map(str::to_owned),
+                        Maybe::Isnt => None,
+                    },
                 })
             },
             Outcome::Err(e) => return Err(format!("setting {e}")),

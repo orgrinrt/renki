@@ -483,3 +483,7 @@ fn a_lock_that_does_not_read_is_refused_by_the_designs_line() {
 // What the query prints of the ask, per lock, and the newer versions it names.
 #[path = "pin_query_tests/per_lock.rs"]
 mod per_lock;
+
+// How often a query asks for the toolchain.
+#[path = "pin_query_tests/toolchain.rs"]
+mod toolchain;

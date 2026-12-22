@@ -3,9 +3,9 @@
   "flavour": "",
   "member": "renki",
   "green": {
-    "full": "f0dcad49ee4e44d81daa26ae42422f9497e0c6c10b5ff94115f318f395285e3f",
+    "full": "782d64bea3b854409724cb3dc1aa075f8f1e13eca6f8f8756cd1f0ae61ed8066",
     "own": {
-      "renki": "72079ed791cbda0c6c150fda46c3a4e5427ab02003308d4855363ed7c471ae63",
+      "renki": "b4ad5a3b26a6588460dd94a3cf40d59e14714b5d1214dbcd01e2eacee86e0444",
       "renki-config": "69150491905264e1f49543275587345e581cfd08671b33a1830e1d921bac35cf",
       "renki-dirs": "7faecc7de0c881eee85c0219c87d6a320bb027e4fd1553edb42ada289b38a9d6",
       "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
@@ -13,27 +13,20 @@
     }
   },
   "tests": {
-    "renki::the_unix_assumption_is_stated": {
-      "a_non_unix_build_explains_itself": {
-        "secs": 5.3,
+    "renki": {
+      "cache::tests::a_new_revision_shapes::a_revision_that_fails_for_its_own_reasons_is_refused_after_one_forgetting": {
+        "secs": 5.1,
         "passed": true,
-        "passed_at": "e56d8c3a1933ec10b666cb7d7d66fb577fcf4349db48b3a6a7ecd076e867218c"
-      }
-    },
-    "renki::what_must_not_compile": {
-      "a_lock_a_revision_and_a_commit_take_no_text_of_a_consumers": {
-        "secs": 36.6,
-        "passed": true,
-        "passed_at": "266db0374eb0c8311cf164b4219e1af69d32b31fc59befdddaec17043cfff0cb"
+        "passed_at": "ca16c0a60d99bb5e1c64302d89d21947abd583aff5796d7d64de4a18c1cfacc2"
       }
     }
   },
   "bins": {
-    "renki": "447a1a0f6a980f6bb3c59d111a3225794bc8f0d637f8d7b447686a5931515613",
-    "renki::a_manifest_is_read_as_the_launcher_reads_it": "9efd883e1a9ef5c40f8293c4a807b4d44973ba4263839b4a9a1fed6cc360be20",
-    "renki::every_rust_file_is_under_the_header_tool": "68a432b6814b68d005e76fbd13de93714745cb06ecc52db2855dbe985e296e56",
-    "renki::the_readme_tells_the_truth_about_the_package": "5a6e98770870f6ca6d919c9714aacbdae2bcdabecb4c974eb16ca861738adc7a",
-    "renki::the_unix_assumption_is_stated": "e56d8c3a1933ec10b666cb7d7d66fb577fcf4349db48b3a6a7ecd076e867218c",
-    "renki::what_must_not_compile": "266db0374eb0c8311cf164b4219e1af69d32b31fc59befdddaec17043cfff0cb"
+    "renki": "ca16c0a60d99bb5e1c64302d89d21947abd583aff5796d7d64de4a18c1cfacc2",
+    "renki::a_manifest_is_read_as_the_launcher_reads_it": "954ac14e5a04ca885ed5cb85d74b981ca400552caca870d7a98c337ef3a4b0f7",
+    "renki::every_rust_file_is_under_the_header_tool": "1dbbe74f1ca78a59426d5e3f136eab296c6012258968ac265fe96706bbcc5260",
+    "renki::the_readme_tells_the_truth_about_the_package": "2b8ca84972d86285cfe34d2b92bd95c83177b48b59fbc951c899b0a849c8638c",
+    "renki::the_unix_assumption_is_stated": "4768cc64341c6f2b38bb08d83ceb5bd5efd280b8934c78639035f7b35453318d",
+    "renki::what_must_not_compile": "37bf2212fbb281e312d1093fe8defef0cd0118ab65560f263478159985c8fd29"
   }
 }

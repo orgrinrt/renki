@@ -12,7 +12,7 @@
 
 use std::ffi::OsString;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use renki_config::Commit;
@@ -39,6 +39,8 @@ struct Stand {
     tag:      Option<String>,
     version:  Option<String>,
     from:     &'static str,
+    /// The engine kept for it, looked for once, since the look can ask for the toolchain.
+    engine:   Option<PathBuf>,
 }
 
 /// What the pin of `at` stands at: the lock where it holds the pin, else what the remote says,
@@ -59,11 +61,13 @@ fn stand(
         None
     };
     if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
+        let resolved = pin::of_lock(tool, pin, l);
         return Ok(Stand {
-            resolved: pin::of_lock(tool, pin, l),
-            tag:      l.tag().map(str::to_string),
-            version:  l.version().map(str::to_string),
-            from:     "lock",
+            tag: l.tag().map(str::to_string),
+            version: l.version().map(str::to_string),
+            from: "lock",
+            engine: run.kept_engine(&resolved),
+            resolved,
         });
     }
     let override_or = |tracked: &'static str| {
@@ -71,23 +75,26 @@ fn stand(
     };
     match pin::ask(tool, pin, &ThisProcess, deadline) {
         Ok(answer) => {
+            let resolved = pin::of_answer(tool, pin, &answer);
             Ok(Stand {
-                resolved: pin::of_answer(tool, pin, &answer),
-                tag:      answer.tag,
-                version:  answer.version,
-                from:     override_or("remote"),
+                tag: answer.tag,
+                version: answer.version,
+                from: override_or("remote"),
+                engine: run.kept_engine(&resolved),
+                resolved,
             })
         },
         Err(Unanswered::NotThere(line)) => Err(line),
         Err(Unanswered::Unasked(why)) => {
             if let Some(resolved) = pin::kept_from_before(pin)
-                && run.kept_engine(&resolved).is_some()
+                && let Some(engine) = run.kept_engine(&resolved)
             {
                 return Ok(Stand {
                     resolved,
                     tag: None,
                     version: None,
                     from: "before-lock",
+                    engine: Some(engine),
                 });
             }
             if let Reference::Branch(b) = &pin.reference
@@ -98,11 +105,13 @@ fn stand(
                     tag:     None,
                     version: None,
                 };
+                let resolved = pin::of_answer(tool, pin, &answer);
                 return Ok(Stand {
-                    resolved: pin::of_answer(tool, pin, &answer),
-                    tag:      None,
-                    version:  None,
-                    from:     override_or("before-lock"),
+                    tag: None,
+                    version: None,
+                    from: override_or("before-lock"),
+                    engine: run.kept_engine(&resolved),
+                    resolved,
                 });
             }
             Err(unasked(tool, pin, &lock, held.as_ref(), &why))
@@ -111,11 +120,12 @@ fn stand(
 }
 
 /// The `key=value` lines of the query for `stand`, `record` the last ask of newer engines.
-fn lines(at: &PinAt, run: &Run<'_, impl Say>, stand: &Stand, record: Option<&Record>) -> String {
+fn lines(at: &PinAt, stand: &Stand, record: Option<&Record>) -> String {
     let pin = &at.pin;
     let follows = follow::follows(&pin.reference);
-    let engine = run
-        .kept_engine(&stand.resolved)
+    let engine = stand
+        .engine
+        .as_ref()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     let record = record.filter(|_| follows);
@@ -170,13 +180,11 @@ pub(crate) fn shown(
         state_root,
         root,
     } = *places;
-    let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
         pin: &at.pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };
@@ -187,7 +195,7 @@ pub(crate) fn shown(
         &at.pin,
         stand.resolved.commit.as_ref(),
     );
-    Ok(lines(at, &run, &stand, record.as_ref()))
+    Ok(lines(at, &stand, record.as_ref()))
 }
 
 /// `pin check`: ask the remote now for newer engines than the pin stands at, record the answer
@@ -206,13 +214,11 @@ pub(crate) fn checked(
         state_root,
         root,
     } = *places;
-    let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
         pin: &at.pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };
@@ -238,7 +244,7 @@ pub(crate) fn checked(
             ));
         }
     }
-    Ok(lines(at, &run, &stand, record.as_ref()))
+    Ok(lines(at, &stand, record.as_ref()))
 }
 
 /// What `<short> pin`, `pin check` or `pin update` is asked, and its answer on the terminal.

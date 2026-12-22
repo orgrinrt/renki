@@ -204,6 +204,42 @@ fn the_run_the_path_hides_the_toolchain_from() {
     );
 }
 
+// Fails if a run whose row's file is kept asks for the toolchain: the test below is run where each
+// call of `rustc` is counted.
+#[test]
+fn a_run_of_a_kept_file_asks_for_no_toolchain() {
+    crate::test_fixtures::run_counting_rustc(
+        "built_route::tests::lines::the_runs_a_rustc_counts_its_calls_in",
+    );
+}
+
+// Runs the runs of the test above where the calls are counted, and is no check where they are not.
+#[test]
+fn the_runs_a_rustc_counts_its_calls_in() {
+    let Some(count) = crate::test_fixtures::rustc_calls() else {
+        return;
+    };
+    let f = Fixture::new();
+    let at = f.at(COMMIT, f.table(Some(f.row(COMMIT, digest_of(BODY)))));
+    // the control: the first run looks for an engine built from source, whose key asks once
+    f.run(&at, never).unwrap();
+    assert_eq!(count(), 1, "the first run of a row");
+    f.run(&at, never).unwrap();
+    assert_eq!(count(), 1, "a run of the kept file asked for the toolchain");
+    // and the queries, which look for the same engine, ask no more than the run does
+    assert!(super::kept(&f, &at).is_some());
+    assert_eq!(
+        count(),
+        1,
+        "the query of the kept file asked for the toolchain"
+    );
+    // a run with no row makes a source key more than once and asks once
+    let built = Cell::new(0);
+    f.run(&f.at(OTHER, Table::default()), counting(&built))
+        .unwrap();
+    assert_eq!((built.get(), count()), (1, 2), "a run built from source");
+}
+
 // Fails if a file of the row's digest that this target cannot run is said to be anything but a
 // file no executable of the target, with the reason the look gives for a text file.
 #[test]

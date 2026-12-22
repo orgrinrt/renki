@@ -185,3 +185,34 @@ pub(crate) fn targets_under(root: &Path) -> impl Iterator<Item = PathBuf> {
     }
     found.into_iter()
 }
+
+/// The variable that names the file a counted `rustc` writes a line in each time it is started.
+const CALLS: &str = "RENKI_TEST_COUNT_THE_TOOLCHAIN";
+
+/// Run the test `name` of this binary in a process of its own, where a `rustc` that only writes
+/// down that it was started comes first on the path. The test reads the count by [`rustc_calls`].
+pub(crate) fn run_counting_rustc(name: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let rustc = dir.path().join("rustc");
+    std::fs::write(&rustc, format!("#!/bin/sh\necho started >> \"${CALLS}\"\n")).unwrap();
+    std::fs::set_permissions(&rustc, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&path));
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture", "--test-threads=1"])
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .env(CALLS, dir.path().join("calls"))
+        .output()
+        .unwrap();
+    let said =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "the test did not run: {said}");
+}
+
+/// How often `rustc` was started so far, where [`run_counting_rustc`] runs the test asking; none
+/// where the test is run as any other is.
+pub(crate) fn rustc_calls() -> Option<impl Fn() -> usize> {
+    let calls = std::env::var_os(CALLS)?;
+    Some(move || std::fs::read_to_string(&calls).map_or(0, |text| text.lines().count()))
+}
