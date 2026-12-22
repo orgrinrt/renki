@@ -16,9 +16,9 @@ The crates `renki-config` and `renki` change. No version and no lock line of a p
 
 ## A revision, and a lock nobody can set, `renki`
 
-- `mock/crates/renki/src/revision.rs`, new: the public type `Revision`, `Revision::commit`, `Revision::as_str`, `Display`, `From<Commit>`, and `Revision::as_written` for the crate alone. `mock/crates/renki/src/lib.rs` exports it.
+- `mock/crates/renki/src/revision.rs`, new: the public type `Revision`, `Revision::commit`, `Revision::as_str`, `Display`, `From<Commit>`, and `Revision::as_written` for the crate alone, with `mock/crates/renki/src/revision_tests.rs` beside it. `mock/crates/renki/src/lib.rs` exports it.
 - `mock/crates/renki/src/remote.rs`: `Answer` is generic over what its commit is, text as a remote said it, which every function here answers, or a `Revision`, which is the default. `lacks_commit` sets `LC_ALL` to `C` on its fetch.
-- `mock/crates/renki/src/pin.rs`: `ask` reads the text as a `Commit` and answers a `Revision`. `Resolved` holds an `Option<Revision>`, none for an engine kept from before a lock, and `Resolved::git_ref` answers from it with the signature it has. A branch's last resolution is kept and forgotten by the text of its record, as before.
+- `mock/crates/renki/src/pin.rs`: `ask` reads the text as a `Commit` and answers a `Revision`. `Resolved` holds an `Option<Revision>`, none for an engine kept from before a lock, and `Resolved::git_ref` answers from it with the signature it has. A branch's last resolution is read as a `Commit`: a record that holds none is no record, and the run is refused as one with nothing to fall back to is.
 - `mock/crates/renki/src/lock.rs`: `Locked` has private fields and the accessors the design names. `BadLock::Written` takes the place of `BadLock::Rev`, and `BadLock::Version` is new.
 - `resolution.rs`, `pin_update.rs`, `pin_query.rs`, `follow.rs`, `handover.rs`, `start.rs`, `built_route.rs` and `built_table.rs` of the same directory: each holds and compares a `Revision`, or a `Commit` in a built file's row, where it held text. No line a run prints changes.
 
@@ -42,6 +42,7 @@ Committed before the code they hold, each seen failing:
 - `lock_tests.rs`: a line for each field that repeats the pin and for a version that is none.
 - `config/config_tests.rs`, `config/files_tests.rs` and `config/shared_file_tests.rs`: the whole of each of the three refusals, over files with a layer beside each base; a person's setting written as a table; a key above one and a misspelt one passed on.
 - `renki-config/tests/rows_and_stacks_resolved.rs` and `renki-config/tests/the_kinds_a_pin_is_written_in.rs`: the misplaced walk, and a `Commit` that outlives the text it was read from.
+- `mock/crates/renki/Cargo.toml`: the compile-fail test and its cases ship with the package, being about the crate.
 
 ## Not run
 
