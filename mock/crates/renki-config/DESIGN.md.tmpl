@@ -65,9 +65,10 @@ file is the repository's file for this: a person's setting in
 under a person's setting, one of a table written where the setting stands, is
 that setting in a shape its kind does not take, and is refused as the setting
 is: `misplaced_keys` answers the setting's key and the layer for it, once for
-each key held there. A key above a person's setting is none of the settings
-and is not refused by this check; it is an unknown key, where a reader asks
-for those.
+each key held there. The setting a key is of is the nearest declared one at or
+above it, so a setting declared under a person's is itself and no part of that
+one. A key above a person's setting is none of the settings and is not refused
+by this check; it is an unknown key, where a reader asks for those.
 
 ## The setting and its row
 

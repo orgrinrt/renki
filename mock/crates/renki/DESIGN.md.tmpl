@@ -63,7 +63,8 @@ the repository's have one name. The person's is named by its whole path, that
 of the layer holding the key; the repository's as the repository's, with the
 layer's file name. A key under a setting of the person's scope, one of a table
 written where the setting stands, is refused in the repository's files as the
-setting is, by the setting's key. A key above such a setting, `spawn = "x"`
+setting is, by the setting's key, before any key there is refused as unknown,
+whoever else reads the file. A key above such a setting, `spawn = "x"`
 beside a setting `spawn.repos`, is not: it names no setting, and where the
 engine reads the file too it can be the engine's, as a misspelt setting can.
 `config set` reads the text it is about to write by the same check, and a
@@ -623,7 +624,10 @@ read as a `Commit`, and a `Revision` from there on: the resolution, the lock,
 the record of a daily ask and what the engine is told hold one, and a row of a
 built file holds a `Commit`, so whether a revision is full is asked of the
 type and no reader parses it again. The engine an earlier launcher kept has
-none.
+none. A branch's last resolution and the record of a daily ask are read back
+from files of the launcher's own, a commit in either as a `Commit`: a
+resolution that is none is no resolution, and a record whose newer head is
+none is no record.
 
 `Resolved` holds the revision and a label. The label, `Resolved::label`, is what
 the engine is told it is: the tag for a tag or a version pin built from git,
@@ -721,7 +725,7 @@ the rev exactly as the pin wrote it, equal to `value`; for every other form it
 is a full `renki_config::Commit`. A branch pin is locked to the head it
 resolved to, as every other form is to its commit. `BadLock` refuses a key the
 lock does not know, a missing key, a form it does not know, a field its form
-has not, a `commit` its form's grammar refuses, a `version` that is no
+has not, a `commit` its form's grammar refuses, a range's `version` that is no
 `renki_config::Version`, and a field that repeats the pin and is not the
 pin's: a rev's `commit`, a tag's `tag` and an exact version's `version` are
 each the `value`. The `tag` of a version or a range is one of the names the
@@ -979,9 +983,10 @@ the two runs of bytes, which takes or refuses the file:
   these, the file is taken on its digest alone, as before;
 - any other file is refused.
 
-On ELF the format, word size, byte order, machine and kind are compared, since
-a file that differs in any there fails with `ENOEXEC`, which the shell takes.
-The sketch `202612221350_a-file-that-is-no-program-under-exec` shows an object
+On ELF the format, word size, byte order, machine and kind are compared. A file
+of another machine or of a kind that is no program fails there with `ENOEXEC`,
+which the shell takes; the word size and the byte order are the launcher's own
+in every file of its target, and are compared for that. The sketch `202612221350_a-file-that-is-no-program-under-exec` shows an object
 file, a core dump and a file of no type, each with the machine's own header
 otherwise, run by the shell.
 
@@ -996,23 +1001,27 @@ file that begins one of the magics so:
   with `EBADARCH`;
 - a thin file that is no program, a library, a bundle or an object file, or one
   cut before its `filetype`, with `ENOEXEC`, so the look refuses it;
-- a thin program whose load commands do not hold together with `EBADMACHO`,
-  with `EBADEXEC` where the failure has no other name, or with `ESHLIBVERS`
-  for a library's version;
-- a fat file whose entries are more than a page holds, or cover the header,
-  the end of the file or each other, with `EBADMACHO`, and one with no entry
+- a thin program of this architecture whose load commands do not hold together
+  with nothing: the kernel finds it out past the point a call can come back
+  from, and kills the process that made it, which is the launcher;
+- a fat file whose entries are more than a page holds, cover the header, the
+  end of the file or each other, or are two of one cpu type and subtype, with
+  `EBADMACHO`, and one with no entry
   for this machine with `EBADARCH`. A Java class file, which shares `ca fe ba
   be`, has its version where the count of entries stands and is refused as one
   of the two;
 - a file that begins `ca fe ba bf`, the fat header of 64 bits, with `ENOEXEC`,
   so it is none of the magics.
 
-`EBADARCH`, `EBADMACHO`, `EBADEXEC` and `ESHLIBVERS` are not `ENOEXEC` and come
-back, and evict as below. So no cpu type is compared and no fat header walked:
+`EBADARCH` and `EBADMACHO` are not `ENOEXEC` and come back, as does `EBADEXEC`,
+which the kernel answers where it gives up on a file, and evict as below. So no cpu type is compared and no fat header walked:
 the kernel picks an entry by a grading of cpu subtypes that would have to be
 written again here, for what its own errors already tell. What the 20 bytes do
 not show, and the shell is then handed, is a fat file whose entry for this
-machine is no program, and an ELF file whose header is malformed past them. The
+machine is no program, and an ELF file whose header is malformed past them. What
+they do not show either is a Mach-O program the launcher is killed over: it
+stays in the cache, and the next run is killed by it too, until the row names
+another file or `<SHORT>_NO_BUILT_ENGINE` is set. The
 launcher's own executable is the fact, so no table of targets is written: a
 table chosen at compile time from the target would hold the same facts by
 hand, and a target added later would not be in it. Where the launcher's own
@@ -1035,7 +1044,7 @@ format this machine does not run, where the C library returns it, and
 itself is in place, its loader or interpreter missing or bad. `ELIBBAD` is of
 the targets that have it, the linux, android, emscripten and solaris families
 among them, and not apple or the other bsd families; on apple targets
-`EBADEXEC`, `EBADARCH`, `ESHLIBVERS` and `EBADMACHO` evict as `ENOEXEC` does.
+`EBADEXEC`, `EBADARCH` and `EBADMACHO` evict as `ENOEXEC` does.
 Every other error, `E2BIG`, `ENOMEM`, `ETXTBSY`, `EACCES`, `EPERM` and the rest, is the
 machine's or the moment's and not the file's: it is refused as a failed
 `exec` is refused today, and the file stays.
