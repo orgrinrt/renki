@@ -99,6 +99,8 @@ fn a_kind_takes_a_tail_only_under_a_directory_it_shares() {
     assert_eq!(MacOs::under_home::<Data>(), (shared, Tail::Name));
     assert_eq!(MacOs::under_home::<Config>(), (shared, Tail::Isnt));
     assert_eq!(MacOs::under_home::<Cache>(), ("Library/Caches", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<Cache>(), (".cache", Tail::Isnt));
+    assert_eq!(Xdg::under_home::<Config>(), (".config", Tail::Isnt));
     assert_eq!(Xdg::under_home::<State>(), (".local/state", Tail::Isnt));
     assert_eq!(Xdg::under_home::<Data>(), (".local/share", Tail::Isnt));
 }

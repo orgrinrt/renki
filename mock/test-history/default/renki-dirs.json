@@ -2,28 +2,18 @@
   "version": 2,
   "flavour": "",
   "member": "renki-dirs",
-  "green": null,
-  "tests": {
-    "renki-dirs::a_platform_without_a_column_is_refused": {
-      "a_target_with_no_column_is_refused_by_name": {
-        "secs": 5.4,
-        "passed": true,
-        "passed_at": "8259ad869144effa06f8e027bcd6f76993736c4978abfaa68aa4352d7255920d"
-      }
-    },
-    "renki-dirs::refusals": {
-      "a_root_of_the_wrong_kind_or_platform_is_refused_at_compile_time": {
-        "secs": 33.6,
-        "passed": true,
-        "passed_at": "5ddca0ae2a3a69cbabb9e7af571478eb37d43a8f788fb328f7163762363269e6"
-      }
+  "green": {
+    "full": "943f7b97cf1818e00f657d600b908c6792f831ad0c9e884ad71950154b52708f",
+    "own": {
+      "renki-dirs": "3df9fbdc32b27b44071f96f281965d94e3c9610e3855bad187a3d7b07b524818"
     }
   },
+  "tests": {},
   "bins": {
     "renki-dirs": "9adf13d7e0f5418667d72ee30cdc3a94dd6febdbb0e097b907c0c038f9a971b6",
-    "renki-dirs::a_platform_without_a_column_is_refused": "8259ad869144effa06f8e027bcd6f76993736c4978abfaa68aa4352d7255920d",
-    "renki-dirs::every_root_on_every_platform": "5190fe7494fbb798671a061b2f9ac791f15269343b0190fbcfd855e0ce98d0cd",
-    "renki-dirs::refusals": "5ddca0ae2a3a69cbabb9e7af571478eb37d43a8f788fb328f7163762363269e6",
-    "renki-dirs::the_readme_tells_the_truth_about_the_package": "cf83f7baa846dfc28a7a013a1705c5e6dde8307b6b27aed582097c39ba8513e2"
+    "renki-dirs::a_platform_without_a_column_is_refused": "cd72618f679905ce2ea651c68c1cf99f47b1e87a8537b002d0c5d10a5598c09c",
+    "renki-dirs::every_root_on_every_platform": "fa771b86d4baa28b3777a2ca621540b5b1c0c1e1ac8835fad73b7875c8ca189e",
+    "renki-dirs::refusals": "b4f31fd641c943aac9810a7f86c760232eabca3de95b9ec5c7606c29f549cdcf",
+    "renki-dirs::the_readme_tells_the_truth_about_the_package": "7ee648a0c4bdb6349e85cfdbfc32254695844aa5aef449cadcdf070ae194b092"
   }
 }
