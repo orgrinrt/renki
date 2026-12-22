@@ -84,13 +84,21 @@ fn layers_of(source: Origin, base: &Path) -> Result<String, String> {
     })
 }
 
-/// The lines of `config path`, and the first refusal of a file that does not
-/// read, which leaves that file its base line alone.
-fn paths(user: &Path, repo: Option<&Path>) -> (String, Result<(), String>) {
+/// The lines of `config path`, and a refusal with a line for each file that does
+/// not read, which leaves that file its base line alone. The refusal says whose
+/// file it is and where, since the read names a layer by a name both files have.
+fn paths(short: &str, user: &Path, repo: Option<&Path>) -> (String, Result<(), String>) {
     let alone = |source: Origin, base: &str| format!("{source}={base}\n");
-    let (mut lines, mut refused) = (String::new(), Ok(()));
-    let files = [(Origin::User, Some(user)), (Origin::Repo, repo.filter(|r| r.is_file()))];
-    for (source, base) in files {
+    let (mut lines, mut refused) = (String::new(), Vec::new());
+    let files = [
+        (Origin::User, "your file", Some(user)),
+        (
+            Origin::Repo,
+            "the repository's",
+            repo.filter(|r| r.is_file()),
+        ),
+    ];
+    for (source, whose, base) in files {
         let Some(base) = base else {
             lines.push_str(&alone(source, ""));
             continue;
@@ -100,8 +108,15 @@ fn paths(user: &Path, repo: Option<&Path>) -> (String, Result<(), String>) {
             Ok(of_it) if !of_it.is_empty() => lines.push_str(of_it),
             _ => lines.push_str(&alone(source, &base.display().to_string())),
         }
-        refused = refused.and(read.map(drop));
+        if let Err(why) = read {
+            refused.push(format!("{whose} {} does not read: {why}", base.display()));
+        }
     }
+    let refused = if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(refused.join(&format!("\n{short}: ")))
+    };
     (lines, refused)
 }
 
@@ -118,7 +133,7 @@ fn answer_into(
     let verb = args.get(1).and_then(|a| a.to_str());
     match verb {
         Some("path") => {
-            let (lines, refused) = paths(user, repo);
+            let (lines, refused) = paths(tool.short, user, repo);
             out.write_all(lines.as_bytes()).map_err(|e| e.to_string())?;
             refused
         },

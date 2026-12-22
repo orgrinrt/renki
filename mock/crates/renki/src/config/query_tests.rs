@@ -156,18 +156,49 @@ fn path_over_a_file_that_does_not_read_prints_what_it_knows_and_refuses() {
             ("repo:local", "repo/t.local.toml"),
         ])
     );
+    let of_the_persons = |layer: &str| {
+        format!(
+            "your file {} does not read: {layer}:1: ",
+            f.at("home/t.toml").display()
+        )
+    };
     let refused = answer.expect_err("a file that does not read");
-    assert!(refused.contains("t.toml"), "{refused}");
-    // the repository's the same, and of two the first is the one said
+    assert!(refused.starts_with(&of_the_persons("t.toml")), "{refused}");
+    assert_eq!(refused.lines().count(), 1, "{refused}");
+    // a layer both files have, broken in the person's alone: the sound one's path is printed, and
+    // the refusal is of the other
+    f.file("home/t.toml", "").file("home/t.local.toml", broken);
+    let (said, answer) = f.asked(&["path"]);
+    assert_eq!(
+        said,
+        f.lines(&[
+            ("user", "home/t.toml"),
+            ("repo", "repo/t.toml"),
+            ("repo:local", "repo/t.local.toml"),
+        ])
+    );
+    let refused = answer.expect_err("a layer that does not read");
+    assert!(
+        refused.starts_with(&of_the_persons("t.local.toml")),
+        "{refused}"
+    );
+    // and broken in both, a line of each
     f.file("repo/t.local.toml", broken);
     let (said, answer) = f.asked(&["path"]);
     assert_eq!(
         said,
         f.lines(&[("user", "home/t.toml"), ("repo", "repo/t.toml")])
     );
-    assert_eq!(answer, Err(refused));
-    f.file("home/t.toml", "");
-    let (_, answer) = f.asked(&["path"]);
-    let refused = answer.expect_err("a layer that does not read");
-    assert!(refused.contains("t.local.toml"), "{refused}");
+    let refused = answer.expect_err("two layers that do not read");
+    let lines: Vec<&str> = refused.lines().collect();
+    assert_eq!(lines.len(), 2, "{refused}");
+    assert!(
+        lines[0].starts_with(&of_the_persons("t.local.toml")),
+        "{refused}"
+    );
+    let of_the_repositorys = format!(
+        "t: the repository's {} does not read: t.local.toml:1: ",
+        f.at("repo/t.toml").display()
+    );
+    assert!(lines[1].starts_with(&of_the_repositorys), "{refused}");
 }
