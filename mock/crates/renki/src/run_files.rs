@@ -103,7 +103,7 @@ impl RunFiles {
         repo: Option<&Path>,
     ) -> Result<RunFiles, String> {
         crate::read::with_manifests(cli, Some(user), repo, |cli, user_stack, repo_stack| {
-            let settings = crate::config::resolve_stacks(tool, cli, repo_stack, user_stack)?;
+            let settings = crate::config::resolve_stacks(tool, cli, repo_stack, user_stack, user)?;
             let pin = match repo {
                 Some(path) => PinFiles::of_stack(tool, path, repo_stack),
                 None => PinFiles::none(tool),

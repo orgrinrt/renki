@@ -73,7 +73,7 @@ fn resolved(
     user: Option<&str>,
     repo: Option<&str>,
 ) -> Result<Vec<(String, String)>, String> {
-    resolve_all(tool, &none(), &texts(user, repo)).map(|all| {
+    resolve_all(tool, &none(), &texts(user, repo), Path::new("user.toml")).map(|all| {
         all.into_iter()
             .map(|s| (s.key().to_owned(), s.text().to_owned()))
             .collect()

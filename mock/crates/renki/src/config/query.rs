@@ -174,7 +174,7 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
         repo: Maybe::Isnt,
     };
     let cli = Cli::take_with(Vec::new(), Vec::new())?.0;
-    resolve_all(tool, &cli, &texts)?;
+    resolve_all(tool, &cli, &texts, user)?;
     Ok(out)
 }
 

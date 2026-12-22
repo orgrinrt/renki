@@ -27,6 +27,7 @@ use crate::{
     Part,
     Stack,
     Store,
+    dotted,
     stacked,
 };
 
@@ -407,15 +408,49 @@ pub fn unknown_keys<'d, St: Store>(
     }
 }
 
-/// The keys the repository's stack holds that are the person's alone, each
-/// with the layer that holds it, so a clone cannot set somebody's theme.
+/// The person's settings the repository's stack holds, each step the setting's
+/// key and the layer that holds it, one for each key held at the setting or
+/// under it, so a clone cannot set somebody's theme and a table written where
+/// the setting stands is refused as the setting is.
 pub fn misplaced_keys<'d, St: Store>(
     rows: &'d [Declared<'_, St>],
     repo: &'d [Maybe<Layer<'d, St>>],
-) -> KeysHeld<'d, St, impl FnMut(&str) -> bool + 'd> {
-    KeysHeld {
-        layers: repo,
-        keys:   Maybe::Isnt,
-        keep:   move |k: &str| rows.iter().any(|r| r.key() == k && !r.reads_repo()),
+) -> MisplacedKeys<'d, St, impl FnMut(&str) -> Maybe<&'d str> + 'd> {
+    MisplacedKeys {
+        held:    KeysHeld {
+            layers: repo,
+            keys:   Maybe::Isnt,
+            keep:   |_: &str| true,
+        },
+        setting: move |k: &str| {
+            match rows
+                .iter()
+                .find(|r| !r.reads_repo() && dotted::under(k, r.key()).is())
+            {
+                Some(row) => Maybe::Is(row.key()),
+                None => Maybe::Isnt,
+            }
+        },
+    }
+}
+
+/// The walk [`misplaced_keys`] answers: every key a stack's layers hold, each
+/// named by the setting `setting` answers for it and passed over where it
+/// answers none.
+pub struct MisplacedKeys<'d, St: Store, F> {
+    held:    KeysHeld<'d, St, fn(&str) -> bool>,
+    setting: F,
+}
+
+impl<'d, St: Store, F: FnMut(&str) -> Maybe<&'d str>> Walk for MisplacedKeys<'d, St, F> {
+    type Item = (&'d str, &'d Layer<'d, St>);
+
+    fn step(&mut self) -> Maybe<Self::Item> {
+        while let Maybe::Is((key, layer)) = self.held.step() {
+            if let Maybe::Is(setting) = (self.setting)(key) {
+                return Maybe::Is((setting, layer));
+            }
+        }
+        Maybe::Isnt
     }
 }
