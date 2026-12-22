@@ -204,6 +204,63 @@ fn the_run_the_path_hides_the_toolchain_from() {
     );
 }
 
+/// The variable that names the file a `rustc` of the next test's own counts its calls in.
+const ASKED: &str = "RENKI_TEST_COUNT_THE_TOOLCHAIN";
+
+// Fails if a run whose row's file is kept asks for the toolchain: the test binary is started again
+// with a `rustc` on its path that writes a line each time it runs, to run the test below.
+#[test]
+fn a_run_of_a_kept_file_asks_for_no_toolchain() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = tempfile::tempdir().unwrap();
+    let rustc = path.path().join("rustc");
+    std::fs::write(&rustc, format!("#!/bin/sh\necho asked >> \"${ASKED}\"\n")).unwrap();
+    std::fs::set_permissions(&rustc, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "built_route::tests::lines::the_runs_a_rustc_counts_its_calls_in",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("PATH", path.path())
+        .env(ASKED, path.path().join("asked"))
+        .output()
+        .unwrap();
+    let said =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "the runs did not run: {said}");
+}
+
+// Runs the runs of the test above where the variable is set, and is no check where it is not.
+#[test]
+fn the_runs_a_rustc_counts_its_calls_in() {
+    let Some(asked) = std::env::var_os(ASKED) else {
+        return;
+    };
+    let count = || std::fs::read_to_string(&asked).map_or(0, |text| text.lines().count());
+    let f = Fixture::new();
+    let at = f.at(COMMIT, f.table(Some(f.row(COMMIT, digest_of(BODY)))));
+    // the control: the first run looks for an engine built from source, whose key asks once
+    f.run(&at, never).unwrap();
+    assert_eq!(count(), 1, "the first run of a row");
+    f.run(&at, never).unwrap();
+    assert_eq!(count(), 1, "a run of the kept file asked for the toolchain");
+    // and the queries, which look for the same engine, ask no more than the run does
+    assert!(super::kept(&f, &at).is_some());
+    assert_eq!(
+        count(),
+        1,
+        "the query of the kept file asked for the toolchain"
+    );
+    // a run with no row makes a source key more than once and asks once
+    let built = Cell::new(0);
+    f.run(&f.at(OTHER, Table::default()), counting(&built))
+        .unwrap();
+    assert_eq!((built.get(), count()), (1, 2), "a run built from source");
+}
+
 // Fails if a file of the row's digest that this target cannot run is said to be anything but a
 // file no executable of the target, with the reason the look gives for a text file.
 #[test]

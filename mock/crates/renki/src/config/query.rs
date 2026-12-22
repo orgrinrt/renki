@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::Path;
 
 use notko::{Maybe, Outcome};
-use renki_config::{Rendered, Store};
+use renki_config::{Origin, Part, Rendered, Store};
 
 use super::{Cli, Texts, Toml, read_texts, resolve_all, resolve_files, row_of, user_file};
 use crate::tool::Tool;
@@ -31,28 +31,96 @@ pub(crate) fn is_the_config_query(tool: &Tool, args: &[OsString]) -> bool {
     !tool.settings.is_empty() && args.first().and_then(|a| a.to_str()) == Some(SUBCOMMAND)
 }
 
-/// Answer the query. `root` is the repository root where one was found, for
-/// the repository's file.
+/// Answer the query on standard output. `root` is the repository root where one
+/// was found, for the repository's file.
 pub(crate) fn answer(
     tool: &Tool,
     root: Option<&Path>,
     cli: &Cli,
     args: &[OsString],
 ) -> Result<(), String> {
-    let verb = args.get(1).and_then(|a| a.to_str());
     let user = user_file(tool)?;
     let repo = root.map(|r| r.join(tool.config_file));
-    let out = std::io::stdout();
-    let mut out = out.lock();
+    let mut out = std::io::stdout().lock();
+    answer_into(&mut out, tool, &user, repo.as_deref(), cli, args)
+}
+
+/// The word of the layer `part` is, or none for the base.
+pub(super) const fn word_of<'a>(part: Part<'a>) -> Option<&'a str> {
+    match part {
+        Part::Base => None,
+        Part::Layer(name) => Some(name.word()),
+    }
+}
+
+/// A source, and the layer of it where it is a file and the layer is not the
+/// base: `repo`, `repo:local`.
+struct Named<'a>(Origin, Option<&'a str>);
+
+impl core::fmt::Display for Named<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.1 {
+            Some(word) => write!(f, "{}:{word}", self.0),
+            None => write!(f, "{}", self.0),
+        }
+    }
+}
+
+/// A line for each layer read of the manifest whose base is `base`, lowest
+/// first, or why it does not read. A base that is not there has none.
+fn layers_of(source: Origin, base: &Path) -> Result<String, String> {
+    crate::read::with_manifest(base, |stack| {
+        let mut lines = String::new();
+        for layer in stack.layers() {
+            if let Maybe::Is(layer) = layer {
+                lines.push_str(&format!(
+                    "{}={}\n",
+                    Named(source, word_of(layer.part())),
+                    base.with_file_name(layer.label()).display()
+                ));
+            }
+        }
+        Ok(lines)
+    })
+}
+
+/// The lines of `config path`, and the first refusal of a file that does not
+/// read, which leaves that file its base line alone.
+fn paths(user: &Path, repo: Option<&Path>) -> (String, Result<(), String>) {
+    let alone = |source: Origin, base: &str| format!("{source}={base}\n");
+    let (mut lines, mut refused) = (String::new(), Ok(()));
+    let files = [(Origin::User, Some(user)), (Origin::Repo, repo.filter(|r| r.is_file()))];
+    for (source, base) in files {
+        let Some(base) = base else {
+            lines.push_str(&alone(source, ""));
+            continue;
+        };
+        let read = layers_of(source, base);
+        match &read {
+            Ok(of_it) if !of_it.is_empty() => lines.push_str(of_it),
+            _ => lines.push_str(&alone(source, &base.display().to_string())),
+        }
+        refused = refused.and(read.map(drop));
+    }
+    (lines, refused)
+}
+
+/// Answer the query into `out`: `user` is the person's file and `repo` the
+/// repository's, each there or not.
+fn answer_into(
+    out: &mut impl Write,
+    tool: &Tool,
+    user: &Path,
+    repo: Option<&Path>,
+    cli: &Cli,
+    args: &[OsString],
+) -> Result<(), String> {
+    let verb = args.get(1).and_then(|a| a.to_str());
     match verb {
         Some("path") => {
-            writeln!(out, "user={}", user.display()).map_err(|e| e.to_string())?;
-            match &repo {
-                Some(r) if r.is_file() => writeln!(out, "repo={}", r.display()),
-                _ => writeln!(out, "repo="),
-            }
-            .map_err(|e| e.to_string())?;
-            Ok(())
+            let (lines, refused) = paths(user, repo);
+            out.write_all(lines.as_bytes()).map_err(|e| e.to_string())?;
+            refused
         },
         Some("schema") => {
             for row in tool.settings {
@@ -75,13 +143,14 @@ pub(crate) fn answer(
                 .and_then(|a| a.to_str())
                 .ok_or("config get takes a key")?;
             row_of(tool, key)?;
-            let all = resolve_files(tool, cli, &user, repo.as_deref())?;
+            let all = resolve_files(tool, cli, user, repo)?;
             let one = all
                 .iter()
                 .find(|s| s.key == key)
                 .ok_or("resolved nothing for the key")?;
             writeln!(out, "{}={}", one.key, one.text).map_err(|e| e.to_string())?;
-            writeln!(out, "source={}", one.source).map_err(|e| e.to_string())?;
+            writeln!(out, "source={}", Named(one.source, one.layer.as_deref()))
+                .map_err(|e| e.to_string())?;
             Ok(())
         },
         Some("set") => {
@@ -93,8 +162,8 @@ pub(crate) fn answer(
                 .get(3)
                 .and_then(|a| a.to_str())
                 .ok_or("config set takes a key and a value")?;
-            let text = set(tool, &user, key, value)?;
-            write_user(&user, &text)?;
+            let text = set(tool, user, key, value)?;
+            write_user(user, &text)?;
             writeln!(out, "{key}={value}").map_err(|e| e.to_string())?;
             writeln!(out, "file={}", user.display()).map_err(|e| e.to_string())?;
             Ok(())
@@ -108,7 +177,7 @@ pub(crate) fn answer(
                 .or_else(|| std::env::var_os("EDITOR"))
                 .unwrap_or_else(|| "vi".into());
             let status = std::process::Command::new(&editor)
-                .arg(&user)
+                .arg(user)
                 .status()
                 .map_err(|e| format!("could not run {}: {e}", editor.to_string_lossy()))?;
             if !status.success() {
@@ -116,7 +185,7 @@ pub(crate) fn answer(
             }
             // The schema check, so a typo in the edit is refused now rather than
             // on the next run of something else.
-            resolve_files(tool, cli, &user, repo.as_deref()).map(|_| ())
+            resolve_files(tool, cli, user, repo).map(|_| ())
         },
         _ => {
             Err(format!(
@@ -200,3 +269,7 @@ pub(crate) fn lines(settings: &[super::ResolvedSetting]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "query_tests.rs"]
+mod tests;

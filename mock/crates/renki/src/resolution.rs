@@ -84,7 +84,6 @@ pub(crate) fn resolved_and_built(
     mut build: impl Build,
 ) -> Result<Built, String> {
     let (sources, deadline) = (asking.sources, asking.deadline);
-    let toolchain = crate::cache::rustc_fingerprint(Some(root));
     let (pin, short, lock) = (&at.pin, tool.short, at.lock.display().to_string());
     let (form, value) = (pin.reference.form(), pin.reference.value());
     let run = Run {
@@ -92,7 +91,6 @@ pub(crate) fn resolved_and_built(
         pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };
@@ -257,7 +255,6 @@ pub(crate) struct Run<'r, S> {
     pub(crate) pin:        &'r Pin,
     pub(crate) cache_root: &'r Path,
     pub(crate) root:       &'r Path,
-    pub(crate) toolchain:  &'r str,
     pub(crate) built:      &'r Table,
     pub(crate) say:        &'r S,
 }
@@ -269,79 +266,14 @@ impl<S: Say> Run<'_, S> {
         crate::cache::builds_dir(&at)
     }
 
-    /// The source build's engine kept for `resolved`, where one is: the registry's build where
-    /// cargo's record names a registry source, else the git build's.
-    pub(crate) fn kept_source(&self, resolved: &Resolved) -> Option<PathBuf> {
-        if let Some((key_rev, _)) = resolved.registry_build(self.tool) {
-            let (_, install_root, bin) = self.kept(&key_rev);
-            if bin.is_file()
-                && crate::install_record::from_a_registry(&install_root, self.tool.engine_crate)
-            {
-                return Some(bin);
-            }
-        }
-        let (_, _, bin) = self.kept(&resolved.key_rev);
-        bin.is_file().then_some(bin)
-    }
-
-    /// The key of `key_rev`, and where its engine is kept.
-    fn kept(&self, key_rev: &str) -> (String, PathBuf, PathBuf) {
-        let key = crate::cache::compute_key(&self.pin.url, key_rev, self.toolchain);
-        let install_root = self.builds().join(&key);
-        let bin = install_root.join("bin").join(self.tool.engine_bin_name());
-        (key, install_root, bin)
-    }
-
-    /// The engine for `resolved` built from source: the registry's build first where the tool
-    /// takes one, a kept one run only where cargo's record names a registry source, then the git
-    /// build. A refused build forgets the branch resolution it was built from.
-    pub(crate) fn have_from_source(
-        &self,
-        resolved: Resolved,
-        build: &mut impl Build,
-    ) -> Result<Built, BuildError> {
-        let toolchain = self.toolchain.to_string();
-        if let Some((key_rev, registry)) = resolved.registry_build(self.tool) {
-            let (key, install_root, bin) = self.kept(&key_rev);
-            let take = |bin| {
-                Built {
-                    resolved: registry.clone(),
-                    toolchain: toolchain.clone(),
-                    key: key.clone(),
-                    bin,
-                    from: EngineFrom::Registry,
-                }
-            };
-            if bin.is_file() {
-                if crate::install_record::from_a_registry(&install_root, self.tool.engine_crate) {
-                    return Ok(take(bin));
-                }
-            } else {
-                match build(self.tool, self.cache_root, &key, &registry, self.root) {
-                    Ok(bin) => return Ok(take(bin)),
-                    Err(e) if !e.is_refused() => return Err(e),
-                    // The registry refused: the git build of the tag's commit.
-                    Err(_) => {},
-                }
-            }
-        }
-        let (key, ..) = self.kept(&resolved.key_rev);
-        match build(self.tool, self.cache_root, &key, &resolved, self.root) {
-            Ok(bin) => {
-                Ok(Built {
-                    resolved,
-                    toolchain,
-                    key,
-                    bin,
-                    from: EngineFrom::Source,
-                })
-            },
-            Err(e) => {
-                if e.is_refused() {
-                    pin::forget_resolution(self.pin, self.cache_root, &resolved.key_rev);
-                }
-                Err(e)
-            },
+    /// The builds from source of this run, whose keys are made with the toolchain, asked for
+    /// here. The question starts a `rustc`, and where that is rustup's, one that can fetch the
+    /// toolchain the root names before it answers, so a run whose engine is a kept built file
+    /// never comes here.
+    pub(crate) fn source(&self) -> FromSource<'_, S> {
+        FromSource {
+            run:       self,
+            toolchain: crate::cache::rustc_fingerprint(Some(self.root)),
         }
     }
 
@@ -362,7 +294,8 @@ impl<S: Say> Run<'_, S> {
             return Some(self.have(resolved, build).map_err(BuildError::into_message));
         }
         let resolved = pin::kept_from_before(pin)?;
-        let (key, install_root, bin) = self.kept(&resolved.key_rev);
+        let source = self.source();
+        let (key, install_root, bin) = source.kept(&resolved.key_rev);
         if !bin.is_file() {
             return None;
         }
@@ -381,11 +314,105 @@ impl<S: Say> Run<'_, S> {
         ));
         Some(Ok(Built {
             resolved,
-            toolchain: self.toolchain.to_string(),
+            toolchain: source.toolchain,
             key,
             bin,
             from,
         }))
+    }
+}
+
+/// The builds from source of a run: what is kept of them and the having of one. Only
+/// [`Run::source`] makes one, so no key of a source build is made before the toolchain is asked
+/// for, and none is asked for where no such key is made.
+pub(crate) struct FromSource<'r, S> {
+    run:       &'r Run<'r, S>,
+    toolchain: String,
+}
+
+impl<S: Say> FromSource<'_, S> {
+    /// The source build's engine kept for `resolved`, where one is: the registry's build where
+    /// cargo's record names a registry source, else the git build's.
+    pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {
+        let tool = self.run.tool;
+        if let Some((key_rev, _)) = resolved.registry_build(tool) {
+            let (_, install_root, bin) = self.kept(&key_rev);
+            if bin.is_file()
+                && crate::install_record::from_a_registry(&install_root, tool.engine_crate)
+            {
+                return Some(bin);
+            }
+        }
+        let (_, _, bin) = self.kept(&resolved.key_rev);
+        bin.is_file().then_some(bin)
+    }
+
+    /// The key of `key_rev`, and where its engine is kept.
+    fn kept(&self, key_rev: &str) -> (String, PathBuf, PathBuf) {
+        let run = self.run;
+        let key = crate::cache::compute_key(&run.pin.url, key_rev, &self.toolchain);
+        let install_root = run.builds().join(&key);
+        let bin = install_root.join("bin").join(run.tool.engine_bin_name());
+        (key, install_root, bin)
+    }
+
+    /// The engine for `resolved` built from source: the registry's build first where the tool
+    /// takes one, a kept one run only where cargo's record names a registry source, then the git
+    /// build. A refused build forgets the branch resolution it was built from.
+    pub(crate) fn have(
+        self,
+        resolved: Resolved,
+        build: &mut impl Build,
+    ) -> Result<Built, BuildError> {
+        let Run {
+            tool,
+            pin,
+            cache_root,
+            root,
+            ..
+        } = *self.run;
+        if let Some((key_rev, registry)) = resolved.registry_build(tool) {
+            let (key, install_root, bin) = self.kept(&key_rev);
+            let take = |bin| {
+                Built {
+                    resolved: registry.clone(),
+                    toolchain: self.toolchain.clone(),
+                    key: key.clone(),
+                    bin,
+                    from: EngineFrom::Registry,
+                }
+            };
+            if bin.is_file() {
+                if crate::install_record::from_a_registry(&install_root, tool.engine_crate) {
+                    return Ok(take(bin));
+                }
+            } else {
+                match build(tool, cache_root, &key, &registry, root) {
+                    Ok(bin) => return Ok(take(bin)),
+                    Err(e) if !e.is_refused() => return Err(e),
+                    // The registry refused: the git build of the tag's commit.
+                    Err(_) => {},
+                }
+            }
+        }
+        let (key, ..) = self.kept(&resolved.key_rev);
+        match build(tool, cache_root, &key, &resolved, root) {
+            Ok(bin) => {
+                Ok(Built {
+                    resolved,
+                    toolchain: self.toolchain,
+                    key,
+                    bin,
+                    from: EngineFrom::Source,
+                })
+            },
+            Err(e) => {
+                if e.is_refused() {
+                    pin::forget_resolution(pin, cache_root, &resolved.key_rev);
+                }
+                Err(e)
+            },
+        }
     }
 }
 

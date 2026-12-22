@@ -76,13 +76,11 @@ pub(crate) fn updated(
             l.commit()
         ));
     }
-    let toolchain = crate::cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
         pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };

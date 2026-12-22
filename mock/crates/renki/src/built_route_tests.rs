@@ -486,13 +486,11 @@ fn the_lines_are_the_designs() {
 
 /// The engine the query would show for `at`, whatever is kept.
 fn kept(f: &Fixture, at: &PinAt) -> Option<PathBuf> {
-    let toolchain = crate::cache::rustc_fingerprint(Some(&f.root));
     let run = Run {
         tool:       &T,
         pin:        &at.pin,
         cache_root: &f.cache,
         root:       &f.root,
-        toolchain:  &toolchain,
         built:      &at.built,
         say:        &f.said,
     };

@@ -170,13 +170,11 @@ pub(crate) fn shown(
         state_root,
         root,
     } = *places;
-    let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
         pin: &at.pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };
@@ -206,13 +204,11 @@ pub(crate) fn checked(
         state_root,
         root,
     } = *places;
-    let toolchain = cache::rustc_fingerprint(Some(root));
     let run = Run {
         tool,
         pin: &at.pin,
         cache_root,
         root,
-        toolchain: &toolchain,
         built: &at.built,
         say,
     };
