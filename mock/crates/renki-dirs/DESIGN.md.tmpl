@@ -12,8 +12,10 @@ a cleanup may take it at any moment. `State` is what the tool wrote for itself
 and would behave differently without. `Config` is what the person wrote.
 `Data` is what the tool made for the person and cannot make again. Each kind
 carries the XDG variable that names its directory, the default under the home
-directory when that variable is unset, the macOS directory, and the tail a
-kind takes under a macOS directory it shares with another. On macOS the
+directory when that variable is unset, the macOS directory, and as a `Tail`
+whether the kind goes one level down under a macOS directory it shares with
+another: `Tail::Name` is a directory of the kind's own name in lower case,
+`Tail::Isnt` none. On macOS the
 config, state and data roots all sit under `Application Support/<ns>`, state
 and data one level down, and clearing the config root takes the other two
 with it, which is the platform's layout and is documented on the kind.
@@ -59,6 +61,9 @@ formats it into a `PathBuf`.
 Everything here borrows `&'a str` from the caller's environment text, and the
 constants are `&'static str`. The stack's answer is `hilavitkutin_str::Str`
 and arvo's types, and that is the long-term shape; for now the table keeps the
-borrowed form, marks every site with a `lint:allow` carrying the reason and a
-`FIXME:` naming the port, and leaves the port to a later unit. `DirsSealed` is the
-private trait that closes `DirKind` and `Platform`.
+borrowed form and leaves the port to a later unit, which one `FIXME` at the
+crate's root names for all of it. A constant of the table carries a `lint:allow`
+with its reason, since a lint reports it. Borrowed text carries none: the lints
+that ask for the stack's types read a crate that takes the crate they are in,
+and this one takes neither. `DirsSealed` is the private trait that closes
+`DirKind` and `Platform`.

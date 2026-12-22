@@ -17,7 +17,10 @@ borrowed text and the number crate's for integers and sizes, in every
 signature, with no lint marker anywhere in the crate. That needs both crates
 on the registry at a version this crate can publish against, so it waits on
 their publishing; until then the contract stays as it is and is not ported to
-a stand-in.
+a stand-in. A marker stands today only where a lint reports: on the static text
+of a constant, on a private reader's `Result`, and on a signature that is
+core's or serde's. That the rest waits for the port is said once, at the
+crate's root.
 
 ## Kinds, as types
 
