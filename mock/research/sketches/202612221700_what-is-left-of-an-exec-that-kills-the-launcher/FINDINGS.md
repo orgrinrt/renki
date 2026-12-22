@@ -26,7 +26,7 @@ control: comes back: exit Some(99) signal None, mark left, said "exec returned: 
 
 The engine that ran and said nothing leaves what the two deaths leave. How the process ended does tell them apart, and that is told to its parent, which the launcher is not. The engine that says so is the one case the mark tells.
 
-Linux kills the launcher for a file whose segments it cannot map, past the point a call can come back from, as an apple kernel was read to do for load commands that do not hold together. So this is no apple case alone.
+Linux kills the launcher for a file whose segments it cannot map, past the point a call can come back from, as an apple kernel was read to do for load commands that do not hold together. A library is another death: its `execve` succeeds, and the program it became faults at once. So this is no apple case alone.
 
 ## Not shown
 

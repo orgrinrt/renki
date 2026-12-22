@@ -30,6 +30,7 @@ fn the_queries_a_rustc_counts_its_calls_in() {
     // the fixture's own call makes the key the engine is kept under
     let before = count();
     let said = f.show(&at).unwrap();
+    assert_eq!(field(&said, "from"), "before-lock");
     assert_eq!(field(&said, "engine"), bin);
     assert_eq!(count(), before + 1, "an engine from before a lock");
     f.lock(
@@ -38,6 +39,7 @@ fn the_queries_a_rustc_counts_its_calls_in() {
         &"c".repeat(40),
         Some("v1"),
     );
-    f.show(&at).unwrap();
+    let said = f.show(&at).unwrap();
+    assert_eq!(field(&said, "from"), "lock");
     assert_eq!(count(), before + 2, "a pin its lock holds");
 }
