@@ -41,3 +41,20 @@ fn a_key_holding_a_multi_line_string_has_its_whole_value_replaced() {
         "theme = \"light\"\n# after\n"
     );
 }
+
+// Fails when a refusal of the text `config set` is about to write names any
+// file but the one it would write.
+#[test]
+fn a_set_over_a_file_with_an_unknown_key_names_that_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("t.toml");
+    std::fs::write(&file, "nope = 1\n").unwrap();
+    assert_eq!(
+        query::set(&T, &file, "theme", "light"),
+        Err(format!(
+            "your file {} names \"nope\", which t has no setting called; `t config schema` lists \
+             them",
+            file.display()
+        ))
+    );
+}

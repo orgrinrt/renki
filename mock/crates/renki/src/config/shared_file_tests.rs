@@ -224,7 +224,7 @@ const NESTED: Tool = Tool {
 
 // Fails when a person's setting written as a table in the engine's file is
 // taken for a key of the engine's, or is refused by the key under it and not
-// the setting's.
+// the setting's, or as an unknown key where the file is the launcher's alone.
 #[test]
 fn a_persons_setting_written_as_a_table_is_refused_by_the_settings_key() {
     for repo in [
@@ -233,11 +233,17 @@ fn a_persons_setting_written_as_a_table_is_refused_by_the_settings_key() {
         "[[spawn.repos]]\nhome = \"/src\"\n",
         "spawn.repos = \"/src\"\n",
     ] {
-        let refused = resolved(&NESTED, None, Some(repo)).expect_err(repo);
-        assert!(
-            refused.contains(" sets \"spawn.repos\", which is a user setting"),
-            "{repo}: {refused}"
-        );
+        for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+            let tool = Tool {
+                repo_file,
+                ..NESTED
+            };
+            let refused = resolved(&tool, None, Some(repo)).expect_err(repo);
+            assert!(
+                refused.contains(" sets \"spawn.repos\", which is a user setting"),
+                "{repo} of {repo_file:?}: {refused}"
+            );
+        }
     }
 }
 

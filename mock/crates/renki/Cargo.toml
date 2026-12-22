@@ -42,6 +42,7 @@ include = [
     "tests/a_manifest_is_read_as_the_launcher_reads_it.rs",
     "tests/the_readme_tells_the_truth_about_the_package.rs",
     "tests/what_must_not_compile.rs",
+    "tests/refusals/a_commit_is_not_written_as_a_literal.rs",
     "tests/refusals/a_field_of_a_lock_is_not_set.rs",
     "tests/refusals/a_lock_is_not_written_as_a_literal.rs",
     "tests/refusals/a_revision_is_not_made_from_text.rs",

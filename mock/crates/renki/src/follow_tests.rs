@@ -443,3 +443,24 @@ fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
 // The record of a lock: its path made canonical, the pin and the locked commit.
 #[path = "follow_tests/per_lock.rs"]
 mod per_lock;
+
+// Fails if a record whose newer head is no full commit is read as one that found nothing newer, or
+// is kept with the text it holds.
+#[test]
+fn a_record_of_a_newer_head_that_is_no_commit_is_no_record() {
+    let mut held = Record {
+        of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
+        asked:         NOW,
+        answered:      true,
+        newer_inside:  String::new(),
+        newer_outside: String::new(),
+        newer_head:    Some(crate::test_fixtures::full(&"a".repeat(40))),
+    };
+    let text = held.render();
+    assert_eq!(Record::parse(&text), Some(held.clone()));
+    let cut = text.replace(&"a".repeat(40), "aaaaaaa");
+    assert_eq!(Record::parse(&cut), None);
+    // The control: an empty one is nothing newer.
+    held.newer_head = None;
+    assert_eq!(Record::parse(&held.render()), Some(held));
+}

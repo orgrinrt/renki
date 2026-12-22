@@ -12,7 +12,7 @@ The crates `renki-config` and `renki` change. No version and no lock line of a p
 
 ## A person's setting written as a table, `renki-config`
 
-- `mock/crates/renki-config/src/resolve.rs`: `misplaced_keys` answers a `MisplacedKeys`, a `Walk` over the keys at or under a setting the repository's file is not read for, each step the setting's key and the layer.
+- `mock/crates/renki-config/src/resolve.rs`: `misplaced_keys` answers a `MisplacedKeys`, a `Walk` over the keys at or under a setting the repository's file is not read for, each step the setting's key and the layer, the setting being the nearest declared one.
 
 ## A revision, and a lock nobody can set, `renki`
 
@@ -25,11 +25,11 @@ The crates `renki-config` and `renki` change. No version and no lock line of a p
 ## The look and the errors, `renki`
 
 - `mock/crates/renki/src/look.rs`: five magics; `e_type` and `filetype` compared; `Unrunnable::Kind` with its reason.
-- `mock/crates/renki/src/start.rs`: the apple family's bad formats are `EBADEXEC`, `EBADARCH`, `ESHLIBVERS` and `EBADMACHO`.
+- `mock/crates/renki/src/start.rs`: the apple family's bad formats are `EBADEXEC`, `EBADARCH` and `EBADMACHO`.
 
 ## The file a refused key is in, `renki`
 
-- `mock/crates/renki/src/config/mod.rs`: `resolve_stacks` and `resolve_all` take the person's file, and the three refusals name the file as the design's block has them. `resolve_all` labels its two texts by the files' own names. `run_files.rs` and `config/query.rs` hand the path over.
+- `mock/crates/renki/src/config/mod.rs`: `resolve_stacks` and `resolve_all` take the person's file, and the three refusals name the file as the design's block has them, the one of a person's setting before the one of an unknown key. `resolve_all` labels its two texts by the files' own names. `run_files.rs` and `config/query.rs` hand the path over.
 
 ## Tests
 
@@ -38,10 +38,11 @@ Committed before the code they hold, each seen failing:
 - `mock/crates/renki/tests/what_must_not_compile.rs` over `mock/crates/renki/tests/refusals/`, by `trybuild`: a field of a `Locked` that was read assigned to, one case a field; a `Locked` written as a literal; a `Revision` made from text; a commit of a type of its own and no text where a `Commit` is wanted, and a `Commit` written as a literal.
 - `remote_tests.rs`: a lost commit is found under another locale, the test binary started again with the locale's variables set and a git that words its refusal by them.
 - `look_tests.rs`: a fixture for each header of the topic's table, and for each kind of ELF file; the look at a real object file made by the compiler on this machine.
-- `start_tests.rs`: the four apple errors.
-- `lock_tests.rs`: a line for each field that repeats the pin and for a version that is none.
-- `config/config_tests.rs`, `config/files_tests.rs` and `config/shared_file_tests.rs`: the whole of each of the three refusals, over files with a layer beside each base; a person's setting written as a table; a key above one and a misspelt one passed on.
-- `renki-config/tests/rows_and_stacks_resolved.rs` and `renki-config/tests/the_kinds_a_pin_is_written_in.rs`: the misplaced walk, and a `Commit` that outlives the text it was read from.
+- `start_tests.rs`: the three apple errors, and `ESHLIBVERS` none of them.
+- `follow_tests.rs` and `pin_tests.rs`: a record and a resolution holding no commit where one belongs.
+- `lock_tests.rs`: a line for each field that repeats the pin and for a range's version that is none, and a version pin of a text that is no full version locked and read back.
+- `config/config_tests.rs`, `config/files_tests.rs` and `config/shared_file_tests.rs`: the whole of each of the three refusals, over files with a layer beside each base; a person's setting written as a table, in a file of either kind; the file `config set` would write; a key above one and a misspelt one passed on.
+- `renki-config/tests/rows_and_stacks_resolved.rs` and `renki-config/tests/the_kinds_a_pin_is_written_in.rs`: the misplaced walk and the nearest setting, and a `Commit` that outlives the text it was read from.
 - `mock/crates/renki/Cargo.toml`: the compile-fail test and its cases ship with the package, being about the crate.
 
 ## Not run

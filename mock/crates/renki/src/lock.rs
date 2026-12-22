@@ -48,7 +48,7 @@ pub enum BadLock {
     Field(&'static str, &'static str),
     /// A commit the form's grammar refuses: the form and the refusal's line.
     Commit(&'static str, String),
-    /// A version that is none, in a lock of the form: the form and the refusal's line.
+    /// A version that is none, where the pin does not say it: the form and the refusal's line.
     Version(&'static str, String),
     /// A key that repeats the pin and is not the pin's: the key, the form, the
     /// text it holds and the pin's.
@@ -222,8 +222,10 @@ impl Locked {
                 Outcome::Err(bad) => return Err(BadLock::Commit(form, bad.to_string())),
             }
         };
+        // An exact pin's version is the pin's own text, held to it above.
         let version = get("version");
-        if let Some(text) = &version
+        if form == "range"
+            && let Some(text) = &version
             && let Outcome::Err(bad) = Version::parse(text)
         {
             return Err(BadLock::Version(form, bad.to_string()));

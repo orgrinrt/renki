@@ -188,6 +188,20 @@ fn a_version_that_is_none_is_refused_by_the_kinds_line() {
 }
 
 #[test]
+fn a_version_pin_that_is_no_full_version_is_locked_and_read_back() {
+    // Mutation: reading an exact pin's version against `Version` refuses the lock the launcher
+    // wrote for a version a tool's older keys spelled short, on the run after the one that wrote it.
+    let locked = crate::test_fixtures::locked_at(
+        Reference::Version("0.4".into()),
+        "u",
+        C,
+        Some("0.4".into()),
+        Some("0.4".into()),
+    );
+    assert_eq!(Locked::parse(&locked.render("widget")), Ok(locked));
+}
+
+#[test]
 fn a_lock_is_of_a_pin_only_where_its_form_value_and_url_are_the_pins() {
     // Mutation: a lock taken for a pin on another url, or of another form, fails this.
     let tag = crate::test_fixtures::locked_at(

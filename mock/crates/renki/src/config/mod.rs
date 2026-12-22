@@ -324,6 +324,17 @@ pub(crate) fn resolve_stacks<'a>(
             tool.short
         ));
     }
+    // A person's setting is refused as itself before its keys are asked for as
+    // unknown ones, so it reads the same whoever else reads the file.
+    if let Maybe::Is((key, layer)) =
+        renki_config::misplaced_keys(tool.settings, repo.layers()).step()
+    {
+        return Err(format!(
+            "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
+             repository file",
+            layer.label()
+        ));
+    }
     // The repository's files hold settings and the keys the launcher reads
     // itself, which the check names and passes over. Where the engine reads
     // them too, every other key is the engine's, and none is asked of them.
@@ -340,15 +351,6 @@ pub(crate) fn resolve_stacks<'a>(
                 tool.short
             ));
         }
-    }
-    if let Maybe::Is((key, layer)) =
-        renki_config::misplaced_keys(tool.settings, repo.layers()).step()
-    {
-        return Err(format!(
-            "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
-             repository file",
-            layer.label()
-        ));
     }
     let mut out = Vec::with_capacity(tool.settings.len());
     // The key is taken from the static row, so the answer outlives the stacks.

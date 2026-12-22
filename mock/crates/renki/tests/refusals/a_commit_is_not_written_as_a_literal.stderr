@@ -1,0 +1,9 @@
+error[E0451]: fields `digits` and `len` of struct `renki_config::Commit` are private
+  --> tests/refusals/a_commit_is_not_written_as_a_literal.rs:12:9
+   |
+11 |     let _ = Commit {
+   |             ------ in this type
+12 |         digits: [b'g'; 64],
+   |         ^^^^^^ private field
+13 |         len:    64,
+   |         ^^^ private field

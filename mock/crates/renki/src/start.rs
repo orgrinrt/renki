@@ -154,7 +154,7 @@ pub(crate) enum Family {
     Linux,
     /// Solaris and illumos: `ELIBBAD` is there, with its own number.
     Solaris,
-    /// The apple targets: no `ELIBBAD`, and four errors of their own say the
+    /// The apple targets: no `ELIBBAD`, and three errors of their own say the
     /// file is one this machine does not run.
     Apple,
     /// Every other target: only the errors every unix has.
@@ -203,8 +203,8 @@ impl Family {
     /// one this machine runs.
     const fn bad_format(self) -> &'static [i32] {
         match self {
-            // `EBADEXEC`, `EBADARCH`, `ESHLIBVERS` and `EBADMACHO`.
-            Family::Apple => &[85, 86, 87, 88],
+            // `EBADEXEC`, `EBADARCH` and `EBADMACHO`.
+            Family::Apple => &[85, 86, 88],
             Family::Linux | Family::Solaris | Family::Other => &[],
         }
     }

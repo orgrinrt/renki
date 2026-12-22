@@ -411,7 +411,8 @@ pub fn unknown_keys<'d, St: Store>(
 /// The person's settings the repository's stack holds, each step the setting's
 /// key and the layer that holds it, one for each key held at the setting or
 /// under it, so a clone cannot set somebody's theme and a table written where
-/// the setting stands is refused as the setting is.
+/// the setting stands is refused as the setting is. A key is of the nearest
+/// setting declared at or above it, so one declared under a person's is itself.
 pub fn misplaced_keys<'d, St: Store>(
     rows: &'d [Declared<'_, St>],
     repo: &'d [Maybe<Layer<'d, St>>],
@@ -423,12 +424,13 @@ pub fn misplaced_keys<'d, St: Store>(
             keep:   |_: &str| true,
         },
         setting: move |k: &str| {
-            match rows
+            let nearest = rows
                 .iter()
-                .find(|r| !r.reads_repo() && dotted::under(k, r.key()).is())
-            {
-                Some(row) => Maybe::Is(row.key()),
-                None => Maybe::Isnt,
+                .filter(|r| dotted::under(k, r.key()).is())
+                .max_by_key(|r| r.key().len());
+            match nearest {
+                Some(row) if !row.reads_repo() => Maybe::Is(row.key()),
+                _ => Maybe::Isnt,
             }
         },
     }

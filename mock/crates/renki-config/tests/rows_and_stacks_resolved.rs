@@ -256,6 +256,29 @@ fn a_key_under_a_persons_setting_is_that_setting_misplaced() {
 }
 
 #[test]
+fn a_key_is_the_nearest_setting_declared_at_or_above_it() {
+    // Mutation: taking the first row a key is under refuses `spawn.loud` as `spawn` in one order
+    // of the rows; taking the shortest refuses it in both.
+    let mut rows = [
+        Setting::<Text, User>::new("spawn", "", "").row::<Toy>(),
+        Setting::<Text, Either>::new("spawn.loud", "", "").row(),
+        Setting::<Text, User>::new("spawn.loud.at", "", "").row(),
+    ];
+    for _ in 0 .. 2 {
+        let b = doc("spawn.loud = \"a\"\nspawn.loud.by = 1\n");
+        let repo = [layer("app.toy", &b)];
+        assert!(labelled(misplaced_keys(&rows, &repo)).is_empty());
+        let b = doc("spawn.x = 1\nspawn.loud.at.x = 1\n");
+        let repo = [layer("app.toy", &b)];
+        assert_eq!(labelled(misplaced_keys(&rows, &repo)), [
+            ("spawn", "app.toy"),
+            ("spawn.loud.at", "app.toy")
+        ]);
+        rows.reverse();
+    }
+}
+
+#[test]
 fn a_repo_only_setting_is_not_read_from_the_persons_stack() {
     let rows = [Setting::<Int, Repo>::new("strict", "0", "").row::<Toy>()];
     let u = doc("strict = 1\n");
