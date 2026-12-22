@@ -278,7 +278,7 @@ pub trait Backend {
     /// backend that only copies bytes returns the empty string, and should:
     /// keying on something that does not affect the result splits the cache for
     /// no reason.
-    // lint:allow(no-vec-in-trait-sig, trait-first-signatures) reason: a backend's fingerprint is text it owns, at the launcher's std boundary. FIXME: a sink-shaped fingerprint once the stack's string type is taken.
+    // lint:allow(no-vec-in-trait-sig) reason: a backend's fingerprint is text it owns, at the launcher's std boundary. FIXME: a sink-shaped fingerprint once the stack's string type is taken.
     fn fingerprint() -> String;
 
     /// Put the tool's material at `into`, which does not exist yet and whose
@@ -286,7 +286,7 @@ pub trait Backend {
     ///
     /// Called at most once per cache key. It may take as long as it needs; the
     /// caller has already told the operator that something is being fetched.
-    // lint:allow(no-vec-in-trait-sig, trait-first-signatures) reason: the error is a message the operator reads, at the launcher's std boundary. FIXME: a typed refusal once the stack's string type is taken.
+    // lint:allow(no-vec-in-trait-sig) reason: the error is a message the operator reads, at the launcher's std boundary. FIXME: a typed refusal once the stack's string type is taken.
     fn materialise(plan: &Self::Plan, into: &Path) -> Result<(), String>;
 
     /// Whether a materialised copy is wanted at all.

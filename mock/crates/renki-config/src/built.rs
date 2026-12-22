@@ -4,10 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 //! The row of a built file, and the table of rows a pin carries.
-//!
-//! Every `&str` and `usize` here is marked for the port to arvo's types and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -70,7 +66,6 @@ impl<'a> Built<'a> {
     /// a path on one machine, so it may sit only in a layer git is not to
     /// track: the base, `defaults` and every layer the words do not name
     /// refuse it. Any other row may sit anywhere.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: the answer of a test. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub fn may_sit_in<St: Store>(
         &self,
         layer: Part<'_>,
@@ -87,27 +82,21 @@ pub enum BadBuilt<'a> {
     /// The `<prefix>_built` key holds something that is no table of rows.
     Table(Got<'a>),
     /// The target holds something that is no table.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Shape(&'a str, Got<'a>),
     /// The row has no such field.
-    // lint:allow(no-bare-string, no-bare-static-str) reason: the caller's text and a static field name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Missing(&'a str, &'static str),
     /// The row has a field that is none of the three.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Unknown(&'a str, &'a str),
     /// A field, or the key naming the target, is the wrong kind: the target,
     /// the field, which is empty for the key, and the line of the kind.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Field(&'a str, &'a str, BadPin<'a>),
     /// A `file:` row in a layer that git is to track: the target and the
     /// layer's word, or `base` or `defaults`.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     Tracked(&'a str, &'a str),
 }
 
 impl<'a> BadBuilt<'a> {
     /// The refusal of a `file:` row of `target` held by `layer`.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn tracked(target: Target<'a>, layer: Part<'a>) -> Self {
         let word = match layer {
             Part::Base => "base",
@@ -153,17 +142,13 @@ impl fmt::Display for BadBuilt<'_> {
 /// order `rev`, `url`, `sha256`.
 pub struct BuiltTable<'d, St: Store> {
     doc:   St::Document<'d>,
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:   &'d str,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the document's keys. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     next:  usize,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     ended: bool,
 }
 
 impl<'d, St: Store> BuiltTable<'d, St> {
     /// The table under the dotted key `key`, `<prefix>_built`, of `doc`.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn new(doc: St::Document<'d>, key: &'d str) -> Self {
         BuiltTable {
             doc,
@@ -175,7 +160,6 @@ impl<'d, St: Store> BuiltTable<'d, St> {
 
     /// The key of the target `key` sits under: the table's key and the one
     /// segment after it, whole, a quoted segment with its dots and quotes.
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and the length of its head. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn target_key(&self, key: &'d str) -> Maybe<&'d str> {
         let Maybe::Is(rest) = dotted::below(key, self.key) else {
             return Maybe::Isnt;
@@ -186,7 +170,6 @@ impl<'d, St: Store> BuiltTable<'d, St> {
     }
 
     /// What the document holds at `key`, as a refusal names it.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn held(&self, key: &str) -> Got<'d> {
         match St::get(&self.doc, key) {
             Maybe::Is(lit) => lit.got(),
@@ -194,7 +177,6 @@ impl<'d, St: Store> BuiltTable<'d, St> {
         }
     }
 
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a count of keys. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn first_met(&self, target_key: &str, before: usize) -> bool {
         let mut keys = St::keys(&self.doc);
         let mut at = 0;
@@ -210,7 +192,6 @@ impl<'d, St: Store> BuiltTable<'d, St> {
         true
     }
 
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn row(&self, target_key: &'d str) -> Outcome<(Target<'d>, Built<'d>), BadBuilt<'d>> {
         let segment = dotted::under(target_key, self.key).unwrap_or(target_key);
         // A name that holds an escape is decoded into bytes that are not the
@@ -293,7 +274,6 @@ impl<'d, St: Store> BuiltTable<'d, St> {
 }
 
 /// The word a refusal names a literal that is no text by.
-// lint:allow(no-bare-string, no-bare-static-str) reason: a static word of a refusal. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 const fn word_of(got: Got<'_>) -> &'static str {
     match got {
         Got::Bool => "a boolean",
@@ -351,21 +331,17 @@ impl<'d, St: Store> Walk for BuiltTable<'d, St> {
 /// reader's. The row the launcher runs is the one it takes.
 pub struct StackedBuilt<'a, St: Store> {
     stack:     Stack<'a, St>,
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:       &'a str,
     untracked: Maybe<Literal<'a, St>>,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a position in the stack's slots. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     next:      usize,
     /// The layer being walked, and its table.
     rows:      Maybe<(Part<'a>, BuiltTable<'a, St>)>,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     ended:     bool,
 }
 
 impl<'a, St: Store> StackedBuilt<'a, St> {
     /// The walk of the tables under the dotted key `key`, `<prefix>_built`, of
     /// every layer of `stack`.
-    // lint:allow(no-bare-string) reason: a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn new(stack: Stack<'a, St>, key: &'a str) -> Self {
         StackedBuilt {
             stack,

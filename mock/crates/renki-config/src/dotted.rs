@@ -46,7 +46,6 @@ const fn segment_end(b: &[u8], from: usize) -> usize {
 /// which every key sits under, the rest being the whole key. A head ends where
 /// a segment of `key` ends, so one that stops inside a quoted segment is not a
 /// prefix.
-// lint:allow(no-bare-string) reason: dotted keys. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub const fn under<'k>(key: &'k str, head: &str) -> Maybe<&'k str> {
     let k = key.as_bytes();
     let h = head.as_bytes();
@@ -78,7 +77,6 @@ pub const fn under<'k>(key: &'k str, head: &str) -> Maybe<&'k str> {
 
 /// The rest of `key` under `head` where it is not empty, so `key` sits
 /// strictly under `head`; `Isnt` where `key` is `head` or is not under it.
-// lint:allow(no-bare-string) reason: dotted keys. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub const fn below<'k>(key: &'k str, head: &str) -> Maybe<&'k str> {
     match under(key, head) {
         Maybe::Is(rest) if !rest.is_empty() => Maybe::Is(rest),
@@ -100,7 +98,6 @@ pub const fn split(key: &str) -> (&str, &str) {
 
 /// The prefix of `key` that is its first `segments` segments: empty for none,
 /// the whole key where it has no more than `segments`.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a dotted key and a count of its segments. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 pub const fn first(key: &str, segments: usize) -> &str {
     if segments == 0 {
         return key.split_at(0).0;
@@ -122,7 +119,6 @@ pub const fn first(key: &str, segments: usize) -> &str {
 }
 
 /// The name of one segment of a dotted key, as the file wrote it.
-// lint:allow(no-bare-string) reason: the name of a segment of a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Name<'s, 'b> {
     /// The segment's own text: it was bare, or quoted with no escape in it.
@@ -134,7 +130,6 @@ pub enum Name<'s, 'b> {
 
 impl<'s, 'b> Name<'s, 'b> {
     /// The name's text.
-    // lint:allow(no-bare-string) reason: the name of a segment of a dotted key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn text<'a>(self) -> &'a str
     where
         's: 'a,

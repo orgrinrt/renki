@@ -42,6 +42,9 @@
 // for.
 #![cfg_attr(doctest, doc = include_str!("../README.md"))]
 
+// FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): every `&str` of
+// the crate ports to the stack's string type, borrowed text and constants alike.
+
 use core::fmt;
 use core::marker::PhantomData;
 
@@ -65,9 +68,19 @@ pub trait DirKind: sealed::DirsSealed + Copy + Default + 'static {
     const XDG_DEFAULT: &'static str; // lint:allow(no-bare-static-str) reason: a directory's static name; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
     /// The macOS directory under the home directory, before the namespace.
     const MACOS_DIR: &'static str; // lint:allow(no-bare-static-str) reason: a directory's static name; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
-    /// What follows the namespace on macOS, when the platform's directory is
-    /// shared between kinds and this one takes a subdirectory of it.
-    const MACOS_TAIL: Maybe<&'static str>;
+    /// What follows the namespace on macOS, where the platform's directory is
+    /// shared between kinds.
+    const MACOS_TAIL: Tail;
+}
+
+/// What follows the namespace in a root under the home directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tail {
+    /// Nothing: the root is the namespace's own directory.
+    Isnt,
+    /// A directory of the kind's own [`DirKind::NAME`] in lower case, since the
+    /// platform gives the directory above to more than one kind.
+    Name,
 }
 
 macro_rules! kind {
@@ -81,14 +94,14 @@ macro_rules! kind {
             const XDG_VAR: &'static str = $var;
             const XDG_DEFAULT: &'static str = $default;
             const MACOS_DIR: &'static str = $mac;
-            const MACOS_TAIL: Maybe<&'static str> = $tail;
+            const MACOS_TAIL: Tail = $tail;
         }
     };
 }
 
 kind!(
     /// Rebuilt on loss. Built engines, materialised tools, resolved pins.
-    Cache, "CACHE", "XDG_CACHE_HOME", ".cache", "Library/Caches", Maybe::Isnt
+    Cache, "CACHE", "XDG_CACHE_HOME", ".cache", "Library/Caches", Tail::Isnt
 );
 kind!(
     /// Written by the tool for itself; behaviour changes on loss. A registry,
@@ -96,20 +109,20 @@ kind!(
     /// `Application Support/<ns>` the configuration sits in, so a listing of
     /// that directory shows the person's files at the top and the tool's one
     /// level down.
-    State, "STATE", "XDG_STATE_HOME", ".local/state", "Library/Application Support", Maybe::Is("state")
+    State, "STATE", "XDG_STATE_HOME", ".local/state", "Library/Application Support", Tail::Name
 );
 kind!(
     /// Written by the person, or by a surface the tool gave them. Never
     /// rebuilt, never written unasked. On macOS this is the directory the
     /// state and the data roots sit under, so clearing it takes both, which
     /// is the platform's layout and worth knowing before a `remove_dir_all`.
-    Config, "CONFIG", "XDG_CONFIG_HOME", ".config", "Library/Application Support", Maybe::Isnt
+    Config, "CONFIG", "XDG_CONFIG_HOME", ".config", "Library/Application Support", Tail::Isnt
 );
 kind!(
     /// Produced for the person and not rebuildable. On macOS the same
     /// directory as the configuration, which is what the platform does with
     /// it too.
-    Data, "DATA", "XDG_DATA_HOME", ".local/share", "Library/Application Support", Maybe::Is("data")
+    Data, "DATA", "XDG_DATA_HOME", ".local/share", "Library/Application Support", Tail::Name
 );
 
 /// Which platform's directory layout applies.
@@ -119,7 +132,7 @@ kind!(
 pub trait Platform: sealed::DirsSealed + Copy + Default + 'static {
     /// The directory under the home directory for `K`, and what follows the
     /// namespace there.
-    fn under_home<K: DirKind>() -> (&'static str, Maybe<&'static str>);
+    fn under_home<K: DirKind>() -> (&'static str, Tail);
 }
 
 /// The XDG base directory specification: linux, the BSDs, illumos.
@@ -127,8 +140,8 @@ pub trait Platform: sealed::DirsSealed + Copy + Default + 'static {
 pub struct Xdg;
 impl sealed::DirsSealed for Xdg {}
 impl Platform for Xdg {
-    fn under_home<K: DirKind>() -> (&'static str, Maybe<&'static str>) {
-        (K::XDG_DEFAULT, Maybe::Isnt)
+    fn under_home<K: DirKind>() -> (&'static str, Tail) {
+        (K::XDG_DEFAULT, Tail::Isnt)
     }
 }
 
@@ -137,7 +150,7 @@ impl Platform for Xdg {
 pub struct MacOs;
 impl sealed::DirsSealed for MacOs {}
 impl Platform for MacOs {
-    fn under_home<K: DirKind>() -> (&'static str, Maybe<&'static str>) {
+    fn under_home<K: DirKind>() -> (&'static str, Tail) {
         (K::MACOS_DIR, K::MACOS_TAIL)
     }
 }
@@ -166,7 +179,7 @@ pub type Host = Xdg;
 /// One path segment. Not empty, no separator, and neither of the two names
 /// that walk rather than name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Namespace<'a>(&'a str); // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+pub struct Namespace<'a>(&'a str);
 
 /// Why a string is not a [`Namespace`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +195,6 @@ pub enum BadNamespace {
 impl<'a> Namespace<'a> {
     /// Check a segment.
     pub const fn new(s: &'a str) -> Outcome<Self, BadNamespace> {
-        // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
         if s.is_empty() {
             return Outcome::Err(BadNamespace::Empty);
         }
@@ -202,7 +214,6 @@ impl<'a> Namespace<'a> {
 
     /// The segment.
     pub const fn as_str(&self) -> &'a str {
-        // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
         self.0
     }
 }
@@ -214,7 +225,7 @@ impl<'a> Namespace<'a> {
 /// name `A-B_CACHE`, which no shell exports and every caller would read as
 /// unset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Short<'a>(&'a str); // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+pub struct Short<'a>(&'a str);
 
 /// Why a string is not a [`Short`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,7 +241,6 @@ pub enum BadShort {
 impl<'a> Short<'a> {
     /// Check a short name.
     pub const fn new(s: &'a str) -> Outcome<Self, BadShort> {
-        // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
         let b = s.as_bytes();
         if b.is_empty() {
             return Outcome::Err(BadShort::Empty);
@@ -250,7 +260,6 @@ impl<'a> Short<'a> {
 
     /// The name as given, lowercase or not.
     pub const fn as_str(&self) -> &'a str {
-        // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
         self.0
     }
 }
@@ -293,11 +302,11 @@ impl<K: DirKind> fmt::Display for EnvName<'_, K> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Sources<'a> {
     /// `<SHORT>_<KIND>`, the whole path.
-    pub own:  Maybe<&'a str>, // lint:allow(no-bare-string) reason: borrowed from the caller's environment text; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+    pub own:  Maybe<&'a str>,
     /// The XDG base directory for the kind.
-    pub xdg:  Maybe<&'a str>, // lint:allow(no-bare-string) reason: borrowed from the caller's environment text; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+    pub xdg:  Maybe<&'a str>,
     /// `HOME`.
-    pub home: Maybe<&'a str>, // lint:allow(no-bare-string) reason: borrowed from the caller's environment text; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+    pub home: Maybe<&'a str>,
 }
 
 impl<'a> Sources<'a> {
@@ -346,7 +355,7 @@ impl LowerDisplay for str {
         Lower(self)
     }
 }
-struct Lower<'a>(&'a str); // lint:allow(no-bare-string) reason: borrowed from the tool's descriptor; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+struct Lower<'a>(&'a str);
 impl fmt::Display for Lower<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use fmt::Write;
@@ -367,10 +376,10 @@ impl fmt::Display for Lower<'_> {
 /// and the kind's tail where the platform has one.
 #[derive(Debug, Clone, Copy)]
 pub struct Root<'a, K: DirKind, P: Platform> {
-    base:   &'a str, // lint:allow(no-bare-string) reason: borrowed from the caller's environment text; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
+    base:   &'a str,
     under:  Maybe<&'static str>,
     ns:     Maybe<Namespace<'a>>,
-    tail:   Maybe<&'static str>,
+    tail:   Tail,
     source: PathSource,
     _kind:  PhantomData<K>,
     _plat:  PhantomData<P>,
@@ -386,7 +395,7 @@ impl<'a, K: DirKind, P: Platform> Root<'a, K, P> {
                 base:   o,
                 under:  Maybe::Isnt,
                 ns:     Maybe::Isnt,
-                tail:   Maybe::Isnt,
+                tail:   Tail::Isnt,
                 source: PathSource::Own,
                 _kind:  PhantomData,
                 _plat:  PhantomData,
@@ -399,7 +408,7 @@ impl<'a, K: DirKind, P: Platform> Root<'a, K, P> {
                 base:   x,
                 under:  Maybe::Isnt,
                 ns:     Maybe::Is(ns),
-                tail:   Maybe::Isnt,
+                tail:   Tail::Isnt,
                 source: PathSource::Xdg,
                 _kind:  PhantomData,
                 _plat:  PhantomData,
@@ -431,7 +440,6 @@ impl<'a, K: DirKind, P: Platform> Root<'a, K, P> {
     /// The first segment: the override value, the XDG directory, or the home
     /// directory.
     pub const fn base(&self) -> &'a str {
-        // lint:allow(no-bare-string) reason: borrowed from the caller's environment text; the port to `hilavitkutin_str::Str` is a later unit. FIXME(renki_dirs_s_strings_port_to_the_string_crate_s_str): port to Str.
         self.base
     }
 }
@@ -447,10 +455,9 @@ impl<K: DirKind, P: Platform> fmt::Display for Root<'_, K, P> {
             f.write_str("/")?;
             f.write_str(ns.as_str())?;
         }
-        if let Maybe::Is(t) = self.tail {
-            f.write_str("/")?;
-            f.write_str(t)?;
+        match self.tail {
+            Tail::Isnt => Ok(()),
+            Tail::Name => write!(f, "/{}", K::NAME.to_ascii_lowercase_display()),
         }
-        Ok(())
     }
 }

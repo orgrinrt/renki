@@ -5,10 +5,6 @@
 
 //! The list kind: its value, walked item by item from text, from one
 //! document's list, or from a list appended across a stack of layers.
-//!
-//! Every `bool` and `&str` here is marked for the port to arvo's `Bool` and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -75,10 +71,8 @@ impl<K: Kind> Kind for List<K> {
 
     // lint:allow(no-bare-static-str) reason: a kind's static name; the element kind is named beside it by the row. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     const NAME: &'static str = "list";
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     const QUOTED: bool = false;
 
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn from_text<'a, S: Store>(text: &'a str) -> Outcome<Self::Value<'a, S>, BadValue<'a>> {
         let items = match TextItems::over(text) {
             Outcome::Ok(items) => items,
@@ -115,7 +109,6 @@ impl<K: Kind> Kind for List<K> {
                 f.write_str(", ")?;
             }
             let Outcome::Ok(item) = item else {
-                // lint:allow(no-bare-result) reason: `fmt::Result` is core's signature.
                 return Err(fmt::Error);
             };
             if K::QUOTED {
@@ -136,28 +129,21 @@ impl<K: Kind> Kind for List<K> {
 /// has already eaten one layer of quoting.
 #[derive(Debug, Clone, Copy)]
 pub struct TextItems<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     rest: &'a str,
-    // lint:allow(no-bare-numeric, arvo-types-only, no-public-raw-field) reason: an iterator's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     done: bool,
 }
 
 impl<'a> TextItems<'a> {
     /// Over `text`, or a refusal where a quote is left open.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn over(text: &'a str) -> Outcome<Self, ()> {
         let inner = text.trim();
         let inner = match inner.strip_prefix('[') {
-            // lint:allow(no-bare-option) reason: `str::strip_prefix` is core's and answers in `Option`; matched here.
             Some(s) => {
                 match s.strip_suffix(']') {
-                    // lint:allow(no-bare-option) reason: `str::strip_suffix` is core's and answers in `Option`; matched here.
                     Some(s) => s,
-                    // lint:allow(no-bare-option) reason: `str::strip_suffix` is core's and answers in `Option`; matched here.
                     None => return Outcome::Err(()),
                 }
             },
-            // lint:allow(no-bare-option) reason: `str::strip_prefix` is core's and answers in `Option`; matched here.
             None => inner,
         };
         if inner.bytes().filter(|b| *b == b'"').count() % 2 != 0 {
@@ -171,15 +157,13 @@ impl<'a> TextItems<'a> {
 }
 
 impl<'a> Iterator for TextItems<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     type Item = &'a str;
 
-    // lint:allow(no-bare-option, no-bare-string) reason: `Iterator::next` is core's signature over a borrowed item.
+    // lint:allow(no-bare-option) reason: `Iterator::next` is core's signature over a borrowed item.
     fn next(&mut self) -> Option<&'a str> {
         if self.done {
             return None;
         }
-        // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
         let mut quoted = false;
         let mut end = self.rest.len();
         for (i, b) in self.rest.bytes().enumerate() {
@@ -200,9 +184,7 @@ impl<'a> Iterator for TextItems<'a> {
         }
         let item = item.trim();
         let item = match item.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-            // lint:allow(no-bare-option) reason: `str::strip_prefix` is core's and answers in `Option`; matched here.
             Some(s) => s,
-            // lint:allow(no-bare-option) reason: `str::strip_prefix` is core's and answers in `Option`; matched here.
             None => item,
         };
         Some(item)

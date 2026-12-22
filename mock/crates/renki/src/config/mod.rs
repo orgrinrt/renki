@@ -184,23 +184,19 @@ impl Lookup for Cli {
 /// `renki_config::TextItems` walks it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedSetting {
-    // lint:allow(no-bare-static-str) reason: the row's static key. FIXME: port to Str.
     key:    &'static str,
-    // lint:allow(no-bare-string) reason: the canonical text, owned once per run at the launcher's std boundary. FIXME: port to Str.
     text:   String,
     source: Origin,
 }
 
 impl ResolvedSetting {
     /// The dotted key.
-    // lint:allow(no-bare-static-str) reason: the row's static key. FIXME: port to Str.
     #[must_use]
     pub const fn key(&self) -> &'static str {
         self.key
     }
 
     /// The value in the kind's canonical text form.
-    // lint:allow(no-bare-string) reason: the canonical text, borrowed from the row. FIXME: port to Str.
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text

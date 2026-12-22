@@ -4,10 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 //! The address of a built file: an https one or a local one, and nothing else.
-//!
-//! Every `&str` here is marked for the port to `hilavitkutin_str::Str`, which
-//! is a later unit; the markers sit above the item they cover, which is where
-//! rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -44,15 +40,12 @@ const NOT_ABSOLUTE: &str = "a file: address is not file:/// and an absolute path
 /// and all, and sent to the host they name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Address<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     text:  &'a str,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a flag of the shape. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     local: bool,
 }
 
 impl<'a> Address<'a> {
     /// The address `text` spells, or the refusal with its reason.
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn parse(text: &'a str) -> Outcome<Self, BadPin<'a>> {
         match shape(text) {
             Ok(local) => {
@@ -61,19 +54,16 @@ impl<'a> Address<'a> {
                     local,
                 })
             },
-            // lint:allow(no-bare-result) reason: the private reader answers its reason as a plain `Result`; folded into an `Outcome` here.
             Err(why) => Outcome::Err(BadPin::Address(text, why)),
         }
     }
 
     /// The address as written.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn as_str(&self) -> &'a str {
         self.text
     }
 
     /// Whether it is the local shape, `file:///`, and not an https one.
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a flag of the shape. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     pub const fn is_local(&self) -> bool {
         self.local
     }
@@ -81,7 +71,6 @@ impl<'a> Address<'a> {
     /// The path: for an https address the text from the first `/` to the `?`
     /// or the end, and `/` where there is none; for a local one the absolute
     /// path.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub fn path(&self) -> &'a str {
         if self.local {
             return &self.text["file://".len() ..];
@@ -105,7 +94,7 @@ impl fmt::Display for Address<'_> {
 
 text_kind!(Address, "address");
 
-// lint:allow(no-bare-result, no-bare-string, no-bare-static-str, no-bare-numeric, arvo-types-only) reason: the private reader answers whether it is local or why not as a plain `Result` over text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-result) reason: the private reader answers whether it is local or why not as a plain `Result` over text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn shape(text: &str) -> Result<bool, &'static str> {
     if text.chars().any(|c| c == ' ' || c.is_control()) {
         return Err(CONTROL);
@@ -128,7 +117,7 @@ fn shape(text: &str) -> Result<bool, &'static str> {
     .map(|()| local)
 }
 
-// lint:allow(no-bare-result, no-bare-string, no-bare-static-str) reason: the private reader of the part after `file:`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-result) reason: the private reader of the part after `file:`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn file(rest: &str) -> Result<(), &'static str> {
     if rest.starts_with("///") {
         if rest.contains('%') {
@@ -142,7 +131,7 @@ fn file(rest: &str) -> Result<(), &'static str> {
     }
 }
 
-// lint:allow(no-bare-result, no-bare-string, no-bare-static-str) reason: the private reader of the part after `https://`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+// lint:allow(no-bare-result) reason: the private reader of the part after `https://`. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn https(rest: &str) -> Result<(), &'static str> {
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
     let authority = &rest[.. end];
@@ -186,7 +175,6 @@ fn https(rest: &str) -> Result<(), &'static str> {
     }
 }
 
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the private test of a port's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 fn is_port(text: &str) -> bool {
     text.len() <= 5
         && text.bytes().all(|b| b.is_ascii_digit())

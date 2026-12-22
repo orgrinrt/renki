@@ -5,10 +5,6 @@
 
 //! A walk of a stack's keys that answers each name a caller gives them once,
 //! where the layers first hold it.
-//!
-//! Every `&str` and `usize` here is marked for the port to
-//! `hilavitkutin_str::Str` and arvo's numeric types; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 
@@ -22,13 +18,10 @@ use crate::{Layer, Store, Walk};
 /// and by a reader on a type of its own where it keeps the walk in a field.
 pub trait Naming<'d> {
     /// The name of `key`, borrowed from it.
-    // lint:allow(no-bare-string) reason: a dotted key and the name it stands for. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn name(&self, key: &'d str) -> Maybe<&'d str>;
 }
 
-// lint:allow(no-bare-string) reason: a dotted key and the name it stands for. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 impl<'d, F: Fn(&'d str) -> Maybe<&'d str>> Naming<'d> for F {
-    // lint:allow(no-bare-string) reason: a dotted key and the name it stands for. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn name(&self, key: &'d str) -> Maybe<&'d str> {
         self(key)
     }
@@ -42,10 +35,8 @@ impl<'d, F: Fn(&'d str) -> Maybe<&'d str>> Naming<'d> for F {
 pub struct FirstHeld<'d, St: Store, N> {
     layers: &'d [Maybe<Layer<'d, St>>],
     naming: N,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a place in the walk. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     layer:  usize,
     keys:   Maybe<St::Keys<'d>>,
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a place in the walk. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
     index:  usize,
 }
 
@@ -72,14 +63,12 @@ impl<'d, St: Store, N: Naming<'d>> FirstHeld<'d, St, N> {
     }
 
     /// The name `key` stands for, where it is no key under `meta`.
-    // lint:allow(no-bare-string) reason: a dotted key and the name it stands for. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     fn name(&self, key: &'d str) -> Maybe<&'d str> {
         if is_meta(key) { Maybe::Isnt } else { self.naming.name(key) }
     }
 
     /// Whether a key before the key at `index` of the current layer, in it or
     /// in a layer below, has the name `name`.
-    // lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: a name, a place in the walk and a predicate over them. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     fn met(&self, name: &str, index: usize) -> bool {
         for (at, slot) in self.layers.iter().enumerate().take(self.layer + 1) {
             let Maybe::Is(layer) = slot else {
@@ -102,7 +91,6 @@ impl<'d, St: Store, N: Naming<'d>> FirstHeld<'d, St, N> {
 }
 
 impl<'d, St: Store, N: Naming<'d>> Walk for FirstHeld<'d, St, N> {
-    // lint:allow(no-bare-string) reason: a name and the dotted key it is first held at. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     type Item = (&'d str, &'d str, &'d Layer<'d, St>);
 
     fn step(&mut self) -> Maybe<Self::Item> {

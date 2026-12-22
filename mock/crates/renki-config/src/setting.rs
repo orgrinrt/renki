@@ -4,10 +4,6 @@
 //--------------------------------------------------------------------------------------------------
 
 //! One setting, typed, and the erased row a tool's table carries.
-//!
-//! Every `bool` and `&str` here is marked for the port to arvo's `Bool` and
-//! `hilavitkutin_str::Str`, which is a later unit; the markers sit above the
-//! item they cover, which is where rustfmt leaves them alone.
 
 use core::fmt;
 use core::marker::PhantomData;
@@ -23,11 +19,8 @@ use crate::{BadValue, Declared, Kind, ListRun, Literal, Scope, Store};
 /// borrowed value has none.
 #[derive(Debug, Clone, Copy)]
 pub struct Setting<K: Kind, S: Scope> {
-    // lint:allow(no-bare-static-str) reason: a setting's static key. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     key:     &'static str,
-    // lint:allow(no-bare-static-str) reason: a setting's static default. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     default: &'static str,
-    // lint:allow(no-bare-static-str) reason: a setting's static doc. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     doc:     &'static str,
     _kind:   PhantomData<K>,
     _scope:  PhantomData<S>,
@@ -38,7 +31,6 @@ impl<K: Kind, S: Scope> Setting<K, S> {
     /// sections in the file and underscores in the environment. `default` is
     /// in the kind's text form. `doc` is one sentence, printed by
     /// `config schema`.
-    // lint:allow(no-bare-static-str) reason: the setting's static key, default and doc. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
     pub const fn new(key: &'static str, default: &'static str, doc: &'static str) -> Self {
         Setting {
             key,
@@ -58,7 +50,6 @@ impl<K: Kind, S: Scope> Setting<K, S> {
     }
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) fn check_text<'a, K: Kind, S: Store>(text: &'a str) -> Outcome<(), BadValue<'a>> {
     K::from_text::<S>(text).map(|_| ())
 }
@@ -73,14 +64,12 @@ pub(crate) fn check_run<'a, K: Kind, S: Store>(run: ListRun<'a, S>) -> Outcome<(
     K::from_run::<S>(run).map(|_| ())
 }
 
-// lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
 pub(crate) fn render_text<K: Kind, S: Store>(
     text: &str,
     f: &mut fmt::Formatter<'_>,
 ) -> fmt::Result {
     match K::from_text::<S>(text) {
         Outcome::Ok(v) => K::write::<S>(v, f),
-        // lint:allow(no-bare-result) reason: `fmt::Result` is core's signature.
         Outcome::Err(_) => Err(fmt::Error),
     }
 }
@@ -91,7 +80,6 @@ pub(crate) fn render_literal<K: Kind, S: Store>(
 ) -> fmt::Result {
     match K::from_literal::<S>(lit) {
         Outcome::Ok(v) => K::write::<S>(v, f),
-        // lint:allow(no-bare-result) reason: `fmt::Result` is core's signature.
         Outcome::Err(_) => Err(fmt::Error),
     }
 }
@@ -102,21 +90,18 @@ pub(crate) fn render_run<K: Kind, S: Store>(
 ) -> fmt::Result {
     match K::from_run::<S>(run) {
         Outcome::Ok(v) => K::write::<S>(v, f),
-        // lint:allow(no-bare-result) reason: `fmt::Result` is core's signature.
         Outcome::Err(_) => Err(fmt::Error),
     }
 }
 
 /// `a`, `a_b`, `a.b_c`: identifiers joined by single dots, each starting with
 /// a letter or an underscore. Becomes `A_B_C` in the environment.
-// lint:allow(no-bare-string, no-bare-numeric, arvo-types-only) reason: the caller's text and a predicate over it. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
 pub const fn key_is_wellformed(key: &str) -> bool {
     let b = key.as_bytes();
     if b.is_empty() {
         return false;
     }
     let mut i = 0;
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a scanner's own flag. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
     let mut at_start = true;
     while i < b.len() {
         let c = b[i];

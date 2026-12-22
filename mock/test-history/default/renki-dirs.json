@@ -2,13 +2,15 @@
   "version": 2,
   "flavour": "",
   "member": "renki-dirs",
-  "green": {
-    "full": "866230e7e5005a7797f77f5b285992317ef05318515834490c408b9413713a8d",
-    "own": {
-      "renki-dirs": "4731a31f400974e7aebe7dbe209c53748146d77a29047b2b215424ed4196a49e"
-    }
-  },
+  "green": null,
   "tests": {
+    "renki-dirs::a_platform_without_a_column_is_refused": {
+      "a_target_with_no_column_is_refused_by_name": {
+        "secs": 5.4,
+        "passed": true,
+        "passed_at": "8259ad869144effa06f8e027bcd6f76993736c4978abfaa68aa4352d7255920d"
+      }
+    },
     "renki-dirs::refusals": {
       "a_root_of_the_wrong_kind_or_platform_is_refused_at_compile_time": {
         "secs": 33.6,
@@ -18,10 +20,10 @@
     }
   },
   "bins": {
-    "renki-dirs": "f88057a985fdd5d0d7cfea7c0260b5ce732cba7211ad9d7fac4e16b0bd4b67f5",
-    "renki-dirs::a_platform_without_a_column_is_refused": "47a665ef14092c9e15948f5d16eb8e68554cebeb4d41a9d9c382526094a152da",
-    "renki-dirs::every_root_on_every_platform": "3395a5a33028254c03bd31dfb983c2c1e791e5e18e2dd0b7274a87d608d534d0",
+    "renki-dirs": "9adf13d7e0f5418667d72ee30cdc3a94dd6febdbb0e097b907c0c038f9a971b6",
+    "renki-dirs::a_platform_without_a_column_is_refused": "8259ad869144effa06f8e027bcd6f76993736c4978abfaa68aa4352d7255920d",
+    "renki-dirs::every_root_on_every_platform": "5190fe7494fbb798671a061b2f9ac791f15269343b0190fbcfd855e0ce98d0cd",
     "renki-dirs::refusals": "5ddca0ae2a3a69cbabb9e7af571478eb37d43a8f788fb328f7163762363269e6",
-    "renki-dirs::the_readme_tells_the_truth_about_the_package": "5ae24d65fc56eaf9611b86da8ccc9509ad56d706fb8aa4ca6e90aa971cd8c54d"
+    "renki-dirs::the_readme_tells_the_truth_about_the_package": "cf83f7baa846dfc28a7a013a1705c5e6dde8307b6b27aed582097c39ba8513e2"
   }
 }
