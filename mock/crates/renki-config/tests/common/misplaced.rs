@@ -6,25 +6,20 @@
 //! The walk of misplaced keys, taken whole.
 
 use notko::Maybe;
-use renki_config::{Declared, Layer, Walk, dotted, misplaced_keys};
+use renki_config::{Declared, Layer, Walk, misplaced_keys};
 
 use crate::common::Toy;
 
-/// Each person's setting the walk of misplaced keys hands out, with the label
-/// of the layer that holds it, each step's key checked to stand at or under
-/// its setting.
+/// Each step of the walk of misplaced keys: the person's setting, the key held
+/// and the label of the layer that holds it.
 pub fn misplaced<'d>(
     rows: &'d [Declared<'_, Toy>],
     repo: &'d [Maybe<Layer<'d, Toy>>],
-) -> Vec<(&'d str, &'d str)> {
+) -> Vec<(&'d str, &'d str, &'d str)> {
     let mut walk = misplaced_keys(rows, repo);
     let mut out = Vec::new();
     while let Maybe::Is((setting, held, layer)) = walk.step() {
-        assert!(
-            dotted::under(held, setting).is(),
-            "{held} is not under {setting}"
-        );
-        out.push((setting, layer.label()));
+        out.push((setting, held, layer.label()));
     }
     out
 }

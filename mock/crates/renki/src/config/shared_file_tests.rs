@@ -279,6 +279,35 @@ fn a_pin_key_under_a_persons_setting_is_the_launchers() {
     }
 }
 
+// Fails when a person's setting that is named under a key of the launcher's
+// own, or is one, is taken for the launcher's, written whole or as a table.
+#[test]
+fn a_persons_setting_under_a_key_of_the_launchers_is_still_the_persons() {
+    const UNDER: &[Declared<'static, Toml>] = &[
+        Setting::<Text, User>::new("t_built.theme", "", "Which look.").row(),
+        Setting::<Text, User>::new("t_rev", "", "Which review.").row(),
+    ];
+    for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+        let tool = Tool {
+            settings: UNDER,
+            repo_file,
+            ..SHARED
+        };
+        for (repo, setting) in [
+            ("[t_built]\ntheme = \"x\"\n", "t_built.theme"),
+            ("[t_built.theme]\nx = \"x\"\n", "t_built.theme"),
+            ("t_rev = \"x\"\n", "t_rev"),
+            ("[t_rev]\nx = \"x\"\n", "t_rev"),
+        ] {
+            let refused = resolved(&tool, None, Some(repo)).expect_err(repo);
+            assert!(
+                refused.contains(&format!(" sets \"{setting}\"")),
+                "{repo}: {refused}"
+            );
+        }
+    }
+}
+
 // Fails when a key that names no setting of the person's is refused for being
 // near one: a key above it, one beside it, or one that only begins with its
 // name.

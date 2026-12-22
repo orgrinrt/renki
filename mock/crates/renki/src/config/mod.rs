@@ -278,19 +278,26 @@ pub(crate) fn resolve_files(
     })
 }
 
-/// Whether the schema check passes over `key`: it is one the launcher reads
-/// apart from the settings, a pin key or something under the table of built
-/// files, the working directory's key where the tool has one, which `meta` the
-/// manifest's own is never shown to it.
-fn passed_over(tool: &Tool, key: &str) -> bool {
+/// The keys the launcher reads apart from the settings: the pin keys, the
+/// table of built files and the working directory's key where the tool has one.
+/// `meta`, the manifest's own, is never shown to a check.
+fn own_keys(tool: &Tool) -> impl Iterator<Item = &'static str> {
     let k = &tool.pin_keys;
     [k.version, k.rev, k.tag, k.branch, k.git, k.built]
-        .iter()
-        .any(|own| dotted::under(key, own).is())
-        || tool
-            .workdir
-            .as_ref()
-            .is_some_and(|w| dotted::under(key, w.key).is())
+        .into_iter()
+        .chain(tool.workdir.as_ref().map(|w| w.key))
+}
+
+/// Whether the schema check passes over `key`: it is one of the launcher's own
+/// or stands under one.
+fn passed_over(tool: &Tool, key: &str) -> bool {
+    own_keys(tool).any(|own| dotted::under(key, own).is())
+}
+
+/// Whether `key`, held at or under the person's setting `setting`, is no part
+/// of it: it is of a key of the launcher's own that is named under the setting.
+fn is_the_launchers_under(tool: &Tool, setting: &str, key: &str) -> bool {
+    own_keys(tool).any(|own| dotted::below(own, setting).is() && dotted::under(key, own).is())
 }
 
 /// The two checked stacks' keys against the schema, and the settings resolved
@@ -328,8 +335,7 @@ pub(crate) fn resolve_stacks<'a>(
     // unknown ones, so it reads the same whoever else reads the file.
     let mut misplaced = renki_config::misplaced_keys(tool.settings, repo.layers());
     while let Maybe::Is((setting, key, layer)) = misplaced.step() {
-        // A key of the launcher's own that stands under the setting is no part of it.
-        if key != setting && passed_over(tool, key) {
+        if is_the_launchers_under(tool, setting, key) {
             continue;
         }
         return Err(format!(

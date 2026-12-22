@@ -355,7 +355,9 @@ fn a_repo_file_cannot_set_a_persons_setting_and_a_user_file_cannot_set_the_repos
     let got = all(&rows, &cli, &stack(Maybe::Is(&repo)), &[]);
     assert_eq!(got[0], ("theme", "dark".to_string(), Origin::Default));
     let repo_stack = stack(Maybe::Is(&repo));
-    assert_eq!(misplaced(&rows, &repo_stack), [("theme", "app.toy")]);
+    assert_eq!(misplaced(&rows, &repo_stack), [(
+        "theme", "theme", "app.toy"
+    )]);
     // and the other way: `strict` is the repo's, and a user file naming it is
     // not read for it
     let user = doc("strict = true\n");

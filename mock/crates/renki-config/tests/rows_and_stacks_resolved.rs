@@ -224,7 +224,11 @@ fn unknown_and_misplaced_keys_skip_meta_and_name_their_layer() {
     let repo = [layer("app.toy", &b), layer("app.local.toy", &l)];
     let unknown = labelled(unknown_keys(&rows, &repo));
     assert_eq!(unknown, [("prot", "app.local.toy")]);
-    assert_eq!(misplaced(&rows, &repo), [("theme", "app.local.toy")]);
+    assert_eq!(misplaced(&rows, &repo), [(
+        "theme",
+        "theme",
+        "app.local.toy"
+    )]);
     // the control: a stack of declared keys and meta alone has neither
     let repo = [layer("app.toy", &b)];
     assert!(labelled(unknown_keys(&rows, &repo)).is_empty());
@@ -245,9 +249,9 @@ fn a_key_under_a_persons_setting_is_that_setting_misplaced() {
     );
     let repo = [layer("app.toy", &b), layer("app.local.toy", &l)];
     assert_eq!(misplaced(&rows, &repo), [
-        ("spawn.repos", "app.toy"),
-        ("spawn.repos", "app.local.toy"),
-        ("spawn.repos", "app.local.toy"),
+        ("spawn.repos", "spawn.repos.home", "app.toy"),
+        ("spawn.repos", "spawn.repos.deep.home", "app.local.toy"),
+        ("spawn.repos", "spawn.repos", "app.local.toy"),
     ]);
     // the control: a key above the setting, one beside it, one that begins with its name, and one
     // under a setting the repository's file is read for
@@ -272,8 +276,8 @@ fn a_key_is_the_nearest_setting_declared_at_or_above_it() {
         let b = doc("spawn.x = 1\nspawn.loud.at.x = 1\n");
         let repo = [layer("app.toy", &b)];
         assert_eq!(misplaced(&rows, &repo), [
-            ("spawn", "app.toy"),
-            ("spawn.loud.at", "app.toy")
+            ("spawn", "spawn.x", "app.toy"),
+            ("spawn.loud.at", "spawn.loud.at.x", "app.toy")
         ]);
         rows.reverse();
     }

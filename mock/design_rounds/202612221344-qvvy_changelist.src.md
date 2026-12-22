@@ -29,11 +29,11 @@ The crates `renki-config` and `renki` change. No version and no lock line of a p
 
 ## The file a refused key is in, `renki`
 
-- `mock/crates/renki/src/config/mod.rs`: `resolve_stacks` and `resolve_all` take the person's file, and the three refusals name the file as the design's block has them, the one of a person's setting before the one of an unknown key and passing over a key of the launcher's own. `resolve_all` labels its two texts by the files' own names. `run_files.rs` and `config/query.rs` hand the path over.
+- `mock/crates/renki/src/config/mod.rs`: `resolve_stacks` and `resolve_all` take the person's file, and the three refusals name the file as the design's block has them, the one of a person's setting before the one of an unknown key and passing over a key of the launcher's own that is named under the setting. `resolve_all` labels its two texts by the files' own names. `run_files.rs` and `config/query.rs` hand the path over.
 
 ## Tests
 
-Committed before the code they hold, each seen failing:
+The first of these were committed before the code they hold and seen failing there. The rest came with it: the `Commit` that outlives its text and the cases of `Revision`, which do not compile without it; and what the corrections of the design brought, a version pin of a short text locked and read back, the nearest setting, a pin key under a person's setting and a setting under a key of the launcher's, the file `config set` would write, and the two records.
 
 - `mock/crates/renki/tests/what_must_not_compile.rs` over `mock/crates/renki/tests/refusals/`, by `trybuild`: a field of a `Locked` that was read assigned to, one case a field; a `Locked` written as a literal; a `Revision` made from text; a commit of a type of its own and no text where a `Commit` is wanted, and a `Commit` written as a literal.
 - `remote_tests.rs`: a lost commit is found under another locale, the test binary started again with the locale's variables set and a git that words its refusal by them.
@@ -41,7 +41,7 @@ Committed before the code they hold, each seen failing:
 - `start_tests.rs`: the three apple errors, and `ESHLIBVERS` none of them.
 - `follow_tests.rs` and `pin_tests.rs`: a record and a resolution holding no commit where one belongs.
 - `lock_tests.rs`: a line for each field that repeats the pin and for a range's version that is none, and a version pin of a text that is no full version locked and read back.
-- `config/config_tests.rs`, `config/files_tests.rs` and `config/shared_file_tests.rs`: the whole of each of the three refusals, over files with a layer beside each base; a person's setting written as a table, in a file of either kind; a pin key under one; the file `config set` would write; a key above one and a misspelt one passed on.
+- `config/config_tests.rs`, `config/files_tests.rs` and `config/shared_file_tests.rs`: the whole of each of the three refusals, over files with a layer beside each base; a person's setting written as a table, in a file of either kind; a pin key under one, and one under a key of the launcher's; the file `config set` would write; a key above one and a misspelt one passed on.
 - `renki-config/tests/rows_and_stacks_resolved.rs` and `renki-config/tests/the_kinds_a_pin_is_written_in.rs`: the misplaced walk and the nearest setting, and a `Commit` that outlives the text it was read from.
 - `mock/crates/renki/Cargo.toml`: the compile-fail test and its cases ship with the package, being about the crate.
 
