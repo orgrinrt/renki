@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use renki_config::{Bool, Choice, Declared, Either, Repo, Setting, User, choices};
+use renki_config::{Bool, Choice, Declared, Either, Repo, Setting, Text, User, choices};
 
 use super::*;
 use crate::tool::{RepoFile, Tool};
@@ -73,7 +73,7 @@ fn resolved(
     user: Option<&str>,
     repo: Option<&str>,
 ) -> Result<Vec<(String, String)>, String> {
-    resolve_all(tool, &none(), &texts(user, repo)).map(|all| {
+    resolve_all(tool, &none(), &texts(user, repo), Path::new("user.toml")).map(|all| {
         all.into_iter()
             .map(|s| (s.key().to_owned(), s.text().to_owned()))
             .collect()
@@ -210,6 +210,129 @@ fn a_misspelt_setting_is_the_engines_key_where_the_engine_reads_the_file_and_ref
     assert!(has(&all, "strict", "true"), "{all:?}");
     let refused = resolved(&OWN, None, Some("strcit = true\n")).expect_err("a misspelt setting");
     assert!(refused.contains("\"strcit\""), "{refused}");
+}
+
+/// A tool with a person's setting under a table, whose engine reads the
+/// repository's file.
+const NESTED: Tool = Tool {
+    settings: &[
+        Setting::<Text, User>::new("spawn.repos", "", "Where the repositories are.").row(),
+        Setting::<Bool, Either>::new("loud", "false", "Whether it talks.").row(),
+    ],
+    ..SHARED
+};
+
+// Fails when a person's setting written as a table in the engine's file is
+// taken for a key of the engine's, or is refused by the key under it and not
+// the setting's, or as an unknown key where the file is the launcher's alone.
+#[test]
+fn a_persons_setting_written_as_a_table_is_refused_by_the_settings_key() {
+    for repo in [
+        "[spawn.repos]\nhome = \"/src\"\n",
+        "[spawn.repos.deep]\nhome = 1\n",
+        "[[spawn.repos]]\nhome = \"/src\"\n",
+        "spawn.repos = \"/src\"\n",
+    ] {
+        for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+            let tool = Tool {
+                repo_file,
+                ..NESTED
+            };
+            let refused = resolved(&tool, None, Some(repo)).expect_err(repo);
+            assert!(
+                refused.contains(" sets \"spawn.repos\", which is a user setting"),
+                "{repo} of {repo_file:?}: {refused}"
+            );
+        }
+    }
+}
+
+/// A person's setting named as the table a tool keeps its pin keys under.
+const ENGINE: &[Declared<'static, Toml>] =
+    &[Setting::<Text, User>::new("engine", "", "Which engine.").row()];
+
+// Fails when a key the launcher reads apart from the settings is refused for
+// standing under a person's setting, in a file of either kind, or lets another
+// key under it through.
+#[test]
+fn a_pin_key_under_a_persons_setting_is_the_launchers() {
+    for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+        let tool = Tool {
+            settings: ENGINE,
+            pin_keys: crate::PinKeys {
+                version: "engine.version",
+                ..crate::pin_keys!("t")
+            },
+            repo_file,
+            ..SHARED
+        };
+        let all = resolved(&tool, None, Some("[engine]\nversion = \"1.2.3\"\n"))
+            .expect("the pin's own key");
+        assert!(has(&all, "engine", ""), "{all:?}");
+        let refused = resolved(
+            &tool,
+            None,
+            Some("[engine]\nversion = \"1.2.3\"\nname = \"x\"\n"),
+        )
+        .expect_err("a key under the setting that is no pin key");
+        assert!(refused.contains(" sets \"engine\""), "{refused}");
+    }
+}
+
+// Fails when a person's setting that is named under a key of the launcher's
+// own, or is one, is taken for the launcher's, written whole or as a table.
+#[test]
+fn a_persons_setting_under_a_key_of_the_launchers_is_still_the_persons() {
+    const UNDER: &[Declared<'static, Toml>] = &[
+        Setting::<Text, User>::new("t_built.theme", "", "Which look.").row(),
+        Setting::<Text, User>::new("t_rev", "", "Which review.").row(),
+    ];
+    for repo_file in [RepoFile::EngineReadsToo, RepoFile::LauncherOnly] {
+        let tool = Tool {
+            settings: UNDER,
+            repo_file,
+            ..SHARED
+        };
+        for (repo, setting) in [
+            ("[t_built]\ntheme = \"x\"\n", "t_built.theme"),
+            ("[t_built.theme]\nx = \"x\"\n", "t_built.theme"),
+            ("t_rev = \"x\"\n", "t_rev"),
+            ("[t_rev]\nx = \"x\"\n", "t_rev"),
+        ] {
+            let refused = resolved(&tool, None, Some(repo)).expect_err(repo);
+            assert!(
+                refused.contains(&format!(" sets \"{setting}\"")),
+                "{repo}: {refused}"
+            );
+        }
+    }
+}
+
+// Fails when a key that names no setting of the person's is refused for being
+// near one: a key above it, one beside it, or one that only begins with its
+// name.
+#[test]
+fn a_key_above_or_beside_a_persons_setting_is_the_engines() {
+    for repo in [
+        "spawn = \"x\"\n",
+        "[spawn]\nrepoz = \"/src\"\n",
+        "[spawn]\nrepos-dir = \"/src\"\n",
+        "[spawning]\nrepos = 1\n",
+    ] {
+        let all = resolved(&NESTED, None, Some(repo)).expect(repo);
+        assert!(has(&all, "spawn.repos", ""), "{repo}: {all:?}");
+    }
+    // the control: a launcher that owns the file refuses the first as an
+    // unknown key
+    let own = Tool {
+        repo_file: RepoFile::LauncherOnly,
+        ..NESTED
+    };
+    let refused = resolved(&own, None, Some("spawn = \"x\"\n")).expect_err("an unknown key");
+    assert!(
+        refused.contains("\"spawn\"") && refused.contains("has no setting called"),
+        "{refused}"
+    );
 }
 
 // Fails when a tool with no settings refuses a key of either file, whatever it

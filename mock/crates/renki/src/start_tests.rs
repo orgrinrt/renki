@@ -307,15 +307,17 @@ fn elibbad_is_named_only_on_the_families_that_have_it() {
 
 #[test]
 fn the_apple_errors_of_a_bad_format_evict_as_enoexec_does_and_nowhere_else() {
-    // Mutation: not naming them on apple fails the first two; naming them elsewhere fails the
-    // rest. They are the file's whether or not it is in place, as ENOEXEC is.
-    for errno in [86, 88] {
+    // Mutation: not naming one of `EBADEXEC`, `EBADARCH` and `EBADMACHO` on apple
+    // fails the first two for it; naming them elsewhere fails the rest. They are the file's whether or not it is in place, as ENOEXEC is.
+    for errno in [85, 86, 88] {
         assert!(is_the_files(errno, true, Family::Apple), "{errno}");
         assert!(is_the_files(errno, false, Family::Apple), "{errno}");
         for family in [Family::Linux, Family::Solaris, Family::Other] {
             assert!(!is_the_files(errno, true, family), "{errno} on {family:?}");
         }
     }
+    // `ESHLIBVERS`, which no `execve` is read to answer, is no reason to remove a file.
+    assert!(!is_the_files(87, true, Family::Apple));
 }
 
 #[cfg(all(

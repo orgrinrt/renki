@@ -22,6 +22,7 @@ use crate::lock::Locked;
 use crate::manifest::{Pin, Reference};
 use crate::remote;
 use crate::resolution::PinAt;
+use crate::revision::Revision;
 use crate::tool::Tool;
 
 /// The seconds in a day, the time between two asks of one pin.
@@ -36,23 +37,24 @@ pub(crate) fn follows(reference: &Reference) -> bool {
     )
 }
 
-/// The pin and the locked commit an ask was made for.
+/// The pin and the locked commit an ask was made for, no commit for the engine
+/// an earlier launcher kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
     form:   String,
     value:  String,
     url:    String,
-    commit: String,
+    commit: Option<Revision>,
 }
 
 impl Asked {
     /// What an ask of `pin` against the lock holding `commit` is made for.
-    pub(crate) fn new(pin: &Pin, commit: &str) -> Asked {
+    pub(crate) fn new(pin: &Pin, commit: Option<&Revision>) -> Asked {
         Asked {
             form:   pin.reference.form().to_string(),
             value:  pin.reference.value().to_string(),
             url:    pin.url.clone(),
-            commit: commit.to_string(),
+            commit: commit.cloned(),
         }
     }
 }
@@ -70,8 +72,8 @@ pub(crate) struct Record {
     pub(crate) newer_inside:  String,
     /// The highest newer version it does not match, or empty.
     pub(crate) newer_outside: String,
-    /// A branch's head where it is past the lock, or empty.
-    pub(crate) newer_head:    String,
+    /// A branch's head where it is past the lock.
+    pub(crate) newer_head:    Option<Commit>,
 }
 
 impl Record {
@@ -83,12 +85,12 @@ impl Record {
             self.of.form,
             self.of.value,
             self.of.url,
-            self.of.commit,
+            self.of.commit.as_ref().map_or("", Revision::as_str),
             self.asked,
             if self.answered { "yes" } else { "no" },
             self.newer_inside,
             self.newer_outside,
-            self.newer_head
+            self.newer_head.as_ref().map_or("", Commit::as_str)
         )
     }
 
@@ -100,7 +102,10 @@ impl Record {
             form:   value("form")?.to_string(),
             value:  value("value")?.to_string(),
             url:    value("url")?.to_string(),
-            commit: value("commit")?.to_string(),
+            commit: match value("commit")? {
+                "" => None,
+                text => Some(Revision::as_written(text)),
+            },
         };
         let asked = value("asked")?.parse().ok()?;
         let answered = match value("answered")? {
@@ -110,7 +115,15 @@ impl Record {
         };
         let newer_inside = value("newer_inside")?.to_string();
         let newer_outside = value("newer_outside")?.to_string();
-        let newer_head = value("newer_head")?.to_string();
+        let newer_head = match value("newer_head")? {
+            "" => None,
+            text => {
+                match Commit::parse(text) {
+                    Outcome::Ok(head) => Some(head),
+                    Outcome::Err(_) => return None,
+                }
+            },
+        };
         Some(Record {
             of,
             asked,
@@ -149,7 +162,12 @@ pub(crate) fn record_path(state_root: &Path, lock: &Path) -> Option<PathBuf> {
 
 /// The record of the lock at `lock` where it was made for `pin` and the locked `commit`, `None`
 /// where there is none, it does not read, or it is of another pin or another locked commit.
-pub(crate) fn held(state_root: &Path, lock: &Path, pin: &Pin, commit: &str) -> Option<Record> {
+pub(crate) fn held(
+    state_root: &Path,
+    lock: &Path,
+    pin: &Pin,
+    commit: Option<&Revision>,
+) -> Option<Record> {
     let record = Record::parse(&std::fs::read_to_string(record_path(state_root, lock)?).ok()?)?;
     (record.of == Asked::new(pin, commit)).then_some(record)
 }
@@ -168,7 +186,7 @@ pub(crate) fn write(path: &Path, record: &Record) -> Result<(), String> {
 
 /// What a pin stands at: the commit it resolved to, and its version where it has one.
 pub(crate) struct Standing<'a> {
-    pub(crate) commit:  &'a str,
+    pub(crate) commit:  Option<&'a Revision>,
     pub(crate) version: Option<&'a str>,
 }
 
@@ -190,18 +208,21 @@ pub(crate) fn ask(
         answered:      false,
         newer_inside:  String::new(),
         newer_outside: String::new(),
-        newer_head:    String::new(),
+        newer_head:    None,
     };
     let (url, short) = (pin.url.as_str(), tool.short);
     match &pin.reference {
         Reference::Branch(b) => {
             if let Ok(answer) = remote::branch(sources, url, b, short, deadline) {
-                if let Outcome::Err(bad) = Commit::parse(&answer.commit) {
-                    return Err(crate::pin::no_commit(tool, pin, &answer.commit, &bad));
-                }
+                let head = match Commit::parse(&answer.commit) {
+                    Outcome::Ok(head) => head,
+                    Outcome::Err(bad) => {
+                        return Err(crate::pin::no_commit(tool, pin, &answer.commit, &bad));
+                    },
+                };
                 record.answered = true;
-                if answer.commit != standing.commit {
-                    record.newer_head = answer.commit;
+                if standing.commit.and_then(Revision::commit) != Some(&head) {
+                    record.newer_head = Some(head);
                 }
             }
         },
@@ -247,11 +268,11 @@ pub(crate) fn notice(tool: &Tool, pin: &Pin, lock: &Path, record: &Record) -> Op
             record.newer_outside
         ));
     }
-    if !record.newer_head.is_empty() {
+    if let Some(head) = &record.newer_head {
         return Some(format!(
-            "{short}: {value} on {} is at {}, past what {lock} holds; `{short} pin update` moves \
+            "{short}: {value} on {} is at {head}, past what {lock} holds; `{short} pin update` moves \
              {lock} to it",
-            pin.url, record.newer_head
+            pin.url
         ));
     }
     None
@@ -280,14 +301,14 @@ pub(crate) fn daily(
         .filter(|l| l.is_of(&pin.reference, &pin.url))?;
     let path = record_path(state_root, &at.lock)?;
     if !Record::due(
-        held(state_root, &at.lock, pin, &locked.commit).as_ref(),
+        held(state_root, &at.lock, pin, Some(locked.commit())).as_ref(),
         now,
     ) {
         return None;
     }
     let standing = Standing {
-        commit:  &locked.commit,
-        version: locked.version.as_deref(),
+        commit:  Some(locked.commit()),
+        version: locked.version(),
     };
     // An answer that is no commit is said and leaves no record.
     let record = match ask(tool, pin, &standing, sources, now, deadline) {

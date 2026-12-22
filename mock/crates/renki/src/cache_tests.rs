@@ -280,7 +280,7 @@ fn a_package_whose_binary_is_named_differently_is_still_found() {
         },
         key_rev:  "r".into(),
         attempts: vec![],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };
@@ -316,7 +316,7 @@ fn a_binary_under_another_tools_name_is_not_this_tools_build() {
         },
         key_rev:  "r".into(),
         attempts: vec![],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };
@@ -532,7 +532,7 @@ fn a_waiter_finds_the_binary_the_holder_built() {
         },
         key_rev:  "r".into(),
         attempts: vec![],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };
@@ -581,7 +581,7 @@ fn a_relative_cache_root_names_one_place_for_the_build_and_the_lookup() {
         },
         key_rev:  "r".into(),
         attempts: vec![],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };
@@ -621,7 +621,7 @@ fn a_build_compiles_into_a_target_directory_inside_its_own_key() {
         },
         key_rev:  "r".into(),
         attempts: vec![vec!["--path".into(), "x".into()]],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };

@@ -88,6 +88,7 @@ pub use resolve::{
     EnvKey,
     KeysHeld,
     Lookup,
+    MisplacedKeys,
     ResolvedView,
     Value,
     misplaced_keys,

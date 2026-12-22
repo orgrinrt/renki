@@ -114,53 +114,110 @@ macro_rules! text_kind {
 }
 pub(crate) use text_kind;
 
+/// Make a kind of a pin that is a value a [`Kind`]: the value it reads borrows
+/// nothing of the text it was read from.
+macro_rules! value_kind {
+    ($ty:ident, $name:literal) => {
+        impl Kind for $ty {
+            type Value<'a, S: Store> = $ty;
+
+            // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+            const NAME: &'static str = $name;
+            // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
+            const QUOTED: bool = true;
+
+            // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+            fn from_text<'a, S: Store>(text: &'a str) -> Outcome<$ty, BadValue<'a>> {
+                match $ty::parse(text) {
+                    Outcome::Ok(v) => Outcome::Ok(v),
+                    Outcome::Err(_) => Outcome::Err(BadValue::new($name, Got::Text(text))),
+                }
+            }
+
+            // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+            fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<$ty, BadValue<'a>> {
+                match lit {
+                    Literal::Str(s) => Self::from_text::<S>(s),
+                    other => Outcome::Err(BadValue::new($name, other.got())),
+                }
+            }
+
+            fn write<S: Store>(value: $ty, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                fmt::Display::fmt(&value, f)
+            }
+        }
+    };
+}
+
 // lint:allow(no-bare-numeric, arvo-types-only) reason: a byte of text. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
 const fn is_lower_hex(b: u8) -> bool {
     b.is_ascii_digit() || (b'a' <= b && b <= b'f')
 }
 
+/// The digits of the longest commit, that of a SHA-256 repository.
+// lint:allow(no-bare-numeric, arvo-types-only) reason: a count of digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
+const LONGEST: usize = 64;
+
 /// A full commit: 40 lowercase hex digits for a SHA-1 repository or 64 for a
-/// SHA-256 one. Fewer digits is no `Commit`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Commit<'a> {
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    text: &'a str,
+/// SHA-256 one. Fewer digits is no `Commit`. It holds its digits by value, as
+/// written, so a commit read once goes wherever its reader takes it and is not
+/// parsed again.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Commit {
+    /// The digits, and zeros after the 40 of a SHA-1 commit.
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: the commit's own digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
+    digits: [u8; LONGEST],
+    // lint:allow(no-bare-numeric, arvo-types-only) reason: a count of digits. FIXME(renki_config_s_numbers_port_to_arvo_s_numeric_types): port to arvo.
+    len:    usize,
 }
 
-impl<'a> Commit<'a> {
+impl Commit {
     /// The commit `text` spells, or the refusal.
     // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    pub const fn parse(text: &'a str) -> Outcome<Self, BadPin<'a>> {
+    pub const fn parse(text: &str) -> Outcome<Self, BadPin<'_>> {
         let bytes = text.as_bytes();
-        if bytes.len() != 40 && bytes.len() != 64 {
+        if bytes.len() != 40 && bytes.len() != LONGEST {
             return Outcome::Err(BadPin::Commit(text));
         }
+        let mut digits = [0; LONGEST];
         let mut i = 0;
         while i < bytes.len() {
             if !is_lower_hex(bytes[i]) {
                 return Outcome::Err(BadPin::Commit(text));
             }
+            digits[i] = bytes[i];
             i += 1;
         }
         Outcome::Ok(Commit {
-            text,
+            digits,
+            len: bytes.len(),
         })
     }
 
-    /// The commit as written.
-    // lint:allow(no-bare-string) reason: borrowed from the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    pub const fn as_str(&self) -> &'a str {
-        self.text
+    /// The commit as written, lent by the commit.
+    // lint:allow(no-bare-string) reason: the commit's own digits as text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
+    pub const fn as_str(&self) -> &str {
+        // Every digit was read as lowercase hex, which is text.
+        match core::str::from_utf8(self.digits.split_at(self.len).0) {
+            Ok(text) => text,
+            Err(_) => "",
+        }
     }
 }
 
-impl fmt::Display for Commit<'_> {
+impl fmt::Debug for Commit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.text)
+        f.debug_tuple("Commit").field(&self.as_str()).finish()
     }
 }
 
-text_kind!(Commit, "commit");
+impl fmt::Display for Commit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+value_kind!(Commit, "commit");
 
 /// A target triple: two to four segments joined by `-`, each non-empty and
 /// made of `a-z`, `0-9`, `_` and `.`. The grammar is checked and not a list,
@@ -279,31 +336,4 @@ impl fmt::Display for Sha256 {
     }
 }
 
-impl Kind for Sha256 {
-    type Value<'a, S: Store> = Sha256;
-
-    // lint:allow(no-bare-static-str) reason: a kind's static name. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    const NAME: &'static str = "sha256";
-    // lint:allow(no-bare-numeric, arvo-types-only) reason: a compile-time table entry. FIXME(renki_config_s_booleans_port_to_arvo_s_bool): port to arvo's Bool.
-    const QUOTED: bool = true;
-
-    // lint:allow(no-bare-string) reason: the caller's text. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    fn from_text<'a, S: Store>(text: &'a str) -> Outcome<Sha256, BadValue<'a>> {
-        match Sha256::parse(text) {
-            Outcome::Ok(v) => Outcome::Ok(v),
-            Outcome::Err(_) => Outcome::Err(BadValue::new(Self::NAME, Got::Text(text))),
-        }
-    }
-
-    // lint:allow(no-bare-string) reason: borrowed from the document. FIXME(renki_config_s_strings_port_to_the_string_crate_s_str): port to Str.
-    fn from_literal<'a, S: Store>(lit: Literal<'a, S>) -> Outcome<Sha256, BadValue<'a>> {
-        match lit {
-            Literal::Str(s) => Self::from_text::<S>(s),
-            other => Outcome::Err(BadValue::new(Self::NAME, other.got())),
-        }
-    }
-
-    fn write<S: Store>(value: Sha256, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&value, f)
-    }
-}
+value_kind!(Sha256, "sha256");

@@ -20,7 +20,7 @@ use crate::tool::Tool;
 
 /// The label a lock names its engine by: its tag where it has one, else its commit.
 fn label(lock: &Locked) -> &str {
-    lock.tag.as_deref().unwrap_or(&lock.commit)
+    lock.tag().unwrap_or(lock.commit().as_str())
 }
 
 /// Resolve the pin of `at` again and move its lock to the answer, the line to say on success.
@@ -68,12 +68,12 @@ pub(crate) fn updated(
     let resolved = pin::of_answer(tool, pin, &answer);
     let same = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url));
     if let Some(l) = same
-        && l.commit == answer.commit
+        && *l.commit() == answer.commit
     {
         return Ok(format!(
             "{short}: {lock} already holds the newest of {form} {value}, {} at {}",
             label(l),
-            l.commit
+            l.commit()
         ));
     }
     let toolchain = crate::cache::rustc_fingerprint(Some(root));
@@ -89,7 +89,7 @@ pub(crate) fn updated(
     let new_label = resolved.label().to_string();
     let built = run.have(resolved, &mut build).map_err(|e| {
         let still = match &held {
-            Some(l) => format!("{lock} still holds {} at {}", label(l), l.commit),
+            Some(l) => format!("{lock} still holds {} at {}", label(l), l.commit()),
             None => "no lock was written".to_string(),
         };
         format!(
@@ -102,9 +102,9 @@ pub(crate) fn updated(
     let locked = Locked::new(
         pin.reference.clone(),
         &pin.url,
-        &answer.commit,
-        answer.tag.clone(),
-        answer.version.clone(),
+        answer.commit.clone(),
+        answer.tag,
+        answer.version,
     );
     let written = locked.write(&at.lock, short);
     if written.is_ok()
@@ -113,7 +113,7 @@ pub(crate) fn updated(
         return Ok(format!(
             "{short}: {lock} moved from {} at {} to {new_label} at {}",
             label(l),
-            l.commit,
+            l.commit(),
             answer.commit
         ));
     }

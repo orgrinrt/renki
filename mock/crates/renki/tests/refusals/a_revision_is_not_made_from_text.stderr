@@ -1,0 +1,24 @@
+error[E0624]: associated function `as_written` is private
+  --> tests/refusals/a_revision_is_not_made_from_text.rs:11:23
+   |
+11 |     let _ = Revision::as_written("0123456789abcdef0123456789abcdef01234567");
+   |                       ^^^^^^^^^^ private associated function
+   |
+  ::: src/revision.rs
+   |
+   |     pub(crate) fn as_written(rev: &str) -> Revision {
+   |     ----------------------------------------------- private associated function defined here
+
+error[E0277]: the trait bound `Revision: From<&str>` is not satisfied
+  --> tests/refusals/a_revision_is_not_made_from_text.rs:12:13
+   |
+12 |     let _ = Revision::from("0123456789abcdef0123456789abcdef01234567");
+   |             ^^^^^^^^ the trait `From<&str>` is not implemented for `Revision`
+   |
+help: the trait `From<&str>` is not implemented for `Revision`
+      but trait `From<renki_config::pin::Commit>` is implemented for it
+  --> src/revision.rs
+   |
+   | impl From<Commit> for Revision {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `renki_config::pin::Commit`, found `&str`

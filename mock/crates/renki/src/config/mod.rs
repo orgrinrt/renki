@@ -214,12 +214,14 @@ impl ResolvedSetting {
 }
 
 /// Every setting the tool declares, resolved from the two texts and the
-/// command line, or the first refusal, by name and place.
+/// command line, or the first refusal, by name and place. `user_file` is where
+/// the person's text is, or is about to be written.
 // lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
 pub(crate) fn resolve_all(
     tool: &Tool,
     cli: &Cli,
     texts: &Texts,
+    user_file: &Path,
 ) -> Result<Vec<ResolvedSetting>, String> {
     let shelved = |t: &Maybe<String>| {
         match t {
@@ -237,15 +239,19 @@ pub(crate) fn resolve_all(
         (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the repository configuration", t, s)?),
         _ => Maybe::Isnt,
     };
-    // A text is one layer, the base: the layers a file has are found only by
-    // reading it from where it is, which `resolve_files` does.
+    // A text is one layer, the base, named by its file: the layers a file has
+    // are found only by reading it from where it is, which `resolve_files` does.
+    let user_name = user_file
+        .file_name()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_default();
     let user: Vec<Maybe<Layer<'_, Toml>>> = match &user {
-        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, "the user configuration", *doc))],
+        Maybe::Is(doc) => vec![Maybe::Is(Layer::new(Part::Base, &user_name, *doc))],
         Maybe::Isnt => Vec::new(),
     };
     let repo: Vec<Maybe<Layer<'_, Toml>>> = match &repo {
         Maybe::Is(doc) => {
-            vec![Maybe::Is(Layer::new(Part::Base, "the repository configuration", *doc))]
+            vec![Maybe::Is(Layer::new(Part::Base, tool.config_file, *doc))]
         },
         Maybe::Isnt => Vec::new(),
     };
@@ -253,7 +259,7 @@ pub(crate) fn resolve_all(
         checked("the repository's file:", &repo)?,
         checked("your file:", &user)?,
     );
-    resolve_stacks(tool, cli, repo, user)
+    resolve_stacks(tool, cli, repo, user, user_file)
 }
 
 /// Every setting the tool declares, resolved from the two files read from
@@ -267,34 +273,46 @@ pub(crate) fn resolve_files(
     user: &Path,
     repo: Option<&Path>,
 ) -> Result<Vec<ResolvedSetting>, String> {
-    crate::read::with_manifests(cli, Some(user), repo, |cli, user, repo| {
-        resolve_stacks(tool, cli, repo, user)
+    crate::read::with_manifests(cli, Some(user), repo, |cli, user_stack, repo_stack| {
+        resolve_stacks(tool, cli, repo_stack, user_stack, user)
     })
 }
 
-/// Whether the schema check passes over `key`: it is one the launcher reads
-/// apart from the settings, a pin key or something under the table of built
-/// files, the working directory's key where the tool has one, which `meta` the
-/// manifest's own is never shown to it.
-fn passed_over(tool: &Tool, key: &str) -> bool {
+/// The keys the launcher reads apart from the settings: the pin keys, the
+/// table of built files and the working directory's key where the tool has one.
+/// `meta`, the manifest's own, is never shown to a check.
+fn own_keys(tool: &Tool) -> impl Iterator<Item = &'static str> {
     let k = &tool.pin_keys;
     [k.version, k.rev, k.tag, k.branch, k.git, k.built]
-        .iter()
-        .any(|own| dotted::under(key, own).is())
-        || tool
-            .workdir
-            .as_ref()
-            .is_some_and(|w| dotted::under(key, w.key).is())
+        .into_iter()
+        .chain(tool.workdir.as_ref().map(|w| w.key))
+}
+
+/// Whether the schema check passes over `key`: it is one of the launcher's own
+/// or stands under one.
+fn passed_over(tool: &Tool, key: &str) -> bool {
+    own_keys(tool).any(|own| dotted::under(key, own).is())
+}
+
+/// Whether `key`, held at or under the person's setting `setting`, is no part
+/// of it: it is of a key of the launcher's own that is named under the setting.
+fn is_the_launchers_under(tool: &Tool, setting: &str, key: &str) -> bool {
+    own_keys(tool).any(|own| dotted::below(own, setting).is() && dotted::under(key, own).is())
 }
 
 /// The two checked stacks' keys against the schema, and the settings resolved
 /// over them.
+///
+/// The two files have one name, so a refused key is said with the one it is in:
+/// the person's by the path of the layer holding it, beside `user_file`, and
+/// the repository's as the repository's.
 // lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
 pub(crate) fn resolve_stacks<'a>(
     tool: &Tool,
     cli: &'a Cli,
     repo: Stack<'a, Toml>,
     user: Stack<'a, Toml>,
+    user_file: &Path,
 ) -> Result<Vec<ResolvedSetting>, String> {
     // A tool with no settings resolves none and refuses no key: every key of
     // its files is the engine's to read.
@@ -306,10 +324,24 @@ pub(crate) fn resolve_stacks<'a>(
     if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user.layers()).step()
     {
         return Err(format!(
-            "{} names {key:?}, which {} has no setting called; `{} config schema` lists them",
-            layer.label(),
+            "your file {} names {key:?}, which {} has no setting called; `{} config schema` lists \
+             them",
+            user_file.with_file_name(layer.label()).display(),
             tool.short,
             tool.short
+        ));
+    }
+    // A person's setting is refused as itself before its keys are asked for as
+    // unknown ones, so it reads the same whoever else reads the file.
+    let mut misplaced = renki_config::misplaced_keys(tool.settings, repo.layers());
+    while let Maybe::Is((setting, key, layer)) = misplaced.step() {
+        if is_the_launchers_under(tool, setting, key) {
+            continue;
+        }
+        return Err(format!(
+            "the repository's {} sets {setting:?}, which is a user setting and does not belong in a \
+             repository file",
+            layer.label()
         ));
     }
     // The repository's files hold settings and the keys the launcher reads
@@ -321,20 +353,13 @@ pub(crate) fn resolve_stacks<'a>(
     {
         if !passed_over(tool, key) {
             return Err(format!(
-                "{} names {key:?}, which {} has no setting called and reads for no pin; `{} config \
-                 schema` lists the settings",
+                "the repository's {} names {key:?}, which {} has no setting called and reads for no \
+                 pin; `{} config schema` lists the settings",
                 layer.label(),
                 tool.short,
                 tool.short
             ));
         }
-    }
-    if let Maybe::Is((key, _)) = renki_config::misplaced_keys(tool.settings, repo.layers()).step() {
-        return Err(format!(
-            "the repository's {} sets {key:?}, which is a user setting and does not belong in a \
-             repository file",
-            tool.config_file
-        ));
     }
     let mut out = Vec::with_capacity(tool.settings.len());
     // The key is taken from the static row, so the answer outlives the stacks.

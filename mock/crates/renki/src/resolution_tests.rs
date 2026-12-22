@@ -170,10 +170,10 @@ fn a_first_run_writes_the_lock_after_its_engine_and_a_refused_build_writes_none(
     assert_eq!(built.resolved.key_rev, format!("tag:v1@{commit}"));
     let locked = f.locked().unwrap();
     assert_eq!(
-        (locked.commit.as_str(), locked.tag.as_deref()),
+        (locked.commit().as_str(), locked.tag()),
         (commit.as_str(), Some("v1"))
     );
-    assert_eq!(locked.reference, Reference::Tag("v1".into()));
+    assert_eq!(locked.reference(), &Reference::Tag("v1".into()));
     assert_eq!(seen.labels(), ["v1", "v1"]);
 }
 
@@ -192,11 +192,11 @@ fn a_locked_run_runs_its_commit_with_no_remote_and_a_moved_tag_changes_nothing()
     f.remote.tag("v1");
     let again = f.run(&T, &at, seen.build(Ok(()))).unwrap();
     assert_eq!(again.key, first.key, "a moved tag moved a locked run");
-    assert_eq!(f.locked().unwrap().commit, commit);
+    assert_eq!(f.locked().unwrap().commit().as_str(), commit);
 
     // The remote gone: the lock alone answers, under the same url.
     let gone = f.unreachable();
-    let lock = Locked::new(
+    let lock = crate::test_fixtures::locked_at(
         Reference::Tag("v1".into()),
         &gone,
         &commit,
@@ -226,7 +226,7 @@ fn a_locked_branch_stays_when_its_branch_moves() {
     f.remote.commit("two");
     let again = f.run(&T, &at, seen.build(Ok(()))).unwrap();
     assert_eq!(again.resolved.key_rev, first);
-    assert_eq!(f.locked().unwrap().commit, first);
+    assert_eq!(f.locked().unwrap().commit().as_str(), first);
 }
 
 #[test]
@@ -246,8 +246,8 @@ fn an_edited_pin_moves_the_lock() {
     assert_eq!(moved.resolved.label(), "v2");
     let locked = f.locked().unwrap();
     assert_eq!(
-        (locked.reference, locked.commit),
-        (Reference::Tag("v2".into()), two)
+        (locked.reference(), locked.commit().as_str()),
+        (&Reference::Tag("v2".into()), two.as_str())
     );
 }
 
@@ -256,14 +256,14 @@ fn a_written_lock_says_what_it_locked_what_it_held_or_why_it_could_not_be_writte
     // Mutation: one line for a first lock and a moved one fails the second assertion; a run
     // that stops where the lock could not be written fails the run below.
     let c = "a".repeat(40);
-    let now = Locked::new(
+    let now = crate::test_fixtures::locked_at(
         Reference::Tag("v2".into()),
         "u",
         &c,
         Some("v2".into()),
         None,
     );
-    let before = Locked::new(
+    let before = crate::test_fixtures::locked_at(
         Reference::Tag("v1".into()),
         "u",
         &c,
@@ -322,7 +322,7 @@ fn a_range_and_a_version_lock_their_tag_and_their_version() {
     .unwrap();
     let l = f.locked().unwrap();
     assert_eq!(
-        (l.commit.as_str(), l.version.as_deref()),
+        (l.commit().as_str(), l.version()),
         (high.as_str(), Some("0.4.2"))
     );
     f.run(
@@ -331,7 +331,7 @@ fn a_range_and_a_version_lock_their_tag_and_their_version() {
         seen.build(Ok(())),
     )
     .unwrap();
-    assert_eq!(f.locked().unwrap().version.as_deref(), Some("0.4.1"));
+    assert_eq!(f.locked().unwrap().version(), Some("0.4.1"));
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn with_no_remote_an_unlocked_pin_is_refused_naming_the_url_and_the_lock() {
         "{none}"
     );
     assert!(none.ends_with("and there is no lock to run from"), "{none}");
-    let other = Locked::new(
+    let other = crate::test_fixtures::locked_at(
         Reference::Range("^0".into()),
         &gone,
         &"a".repeat(40),
@@ -472,7 +472,7 @@ fn a_kept_version_key_runs_only_where_cargo_records_a_registry_source() {
             );
             assert_eq!(seen.labels(), ["1.2.3"], "{source:?}");
         }
-        assert_eq!(f.locked().unwrap().commit, commit, "{source:?}");
+        assert_eq!(f.locked().unwrap().commit().as_str(), commit, "{source:?}");
     }
 }
 
@@ -514,7 +514,7 @@ fn a_lost_commit_is_said_only_where_the_remote_never_had_it() {
     let refused = || Err(BuildError::Refused("broke".into()));
     let never = "1".repeat(40);
 
-    Locked::new(at.pin.reference.clone(), &at.pin.url, &never, None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, &never, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let seen = Seen::new();
@@ -538,13 +538,13 @@ fn a_lost_commit_is_said_only_where_the_remote_never_had_it() {
         "a deadline passed in the ask was taken for a lost commit"
     );
 
-    Locked::new(at.pin.reference.clone(), &at.pin.url, &have, None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, &have, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let own = f.run(&T, &at, seen.build(refused())).err().unwrap();
     assert_eq!(own, "broke");
     assert_eq!(
-        f.locked().unwrap().commit,
+        f.locked().unwrap().commit().as_str(),
         have,
         "a refused build moved the lock"
     );
@@ -557,7 +557,7 @@ fn a_build_that_could_not_start_asks_nothing_of_the_remote() {
     f.remote.commit("one");
     let at = f.at(Reference::Branch("dev".into()));
     let never = "1".repeat(40);
-    Locked::new(at.pin.reference.clone(), &at.pin.url, &never, None, None)
+    crate::test_fixtures::locked_at(at.pin.reference.clone(), &at.pin.url, &never, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let seen = Seen::new();

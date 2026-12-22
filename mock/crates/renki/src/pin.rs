@@ -20,6 +20,7 @@ use crate::hash::Fnv;
 use crate::lock::Locked;
 pub(crate) use crate::manifest::{Pin, Reference};
 use crate::remote::{self, Answer, Unanswered};
+use crate::revision::Revision;
 use crate::tool::{Tool, VersionSource};
 
 /// A pin resolved to one commit and the build of it.
@@ -46,10 +47,10 @@ pub struct Resolved {
     /// leaving it reachable would mean a caller could rewrite the plan out from
     /// under the rest of the struct.
     pub(crate) attempts: Vec<Vec<String>>,
-    /// The commit the pin resolved to, or a short rev as written, and empty
+    /// The commit the pin resolved to, or a short rev as written, and none
     /// for the engine an earlier launcher kept. A hook reads it through
     /// [`Resolved::git_ref`].
-    pub(crate) commit:   String,
+    pub(crate) commit:   Option<Revision>,
     /// What the engine is told it is. Read it through [`Resolved::label`].
     pub(crate) label:    String,
     /// The version a registry build is tried for first, under
@@ -72,7 +73,13 @@ impl Resolved {
     /// engine an earlier launcher kept, which no commit names, has none, so no
     /// caller is handed an empty rev to build at.
     pub fn git_ref(&self) -> Option<(&'static str, &str)> {
-        (!self.commit.is_empty()).then_some(("rev", self.commit.as_str()))
+        self.commit.as_ref().map(|c| ("rev", c.as_str()))
+    }
+
+    /// The commit or the short rev as a line writes it, empty where there is
+    /// none.
+    pub(crate) fn commit_text(&self) -> &str {
+        self.commit.as_ref().map_or("", Revision::as_str)
     }
 
     /// Resolve a pin without touching the network, so a tool can build one of
@@ -90,7 +97,7 @@ impl Resolved {
     pub fn without_network(tool: &Tool, pin: &Pin, lock: Option<&Locked>) -> Result<Self, String> {
         if let Reference::Rev(r) = &pin.reference {
             return Ok(of_answer(tool, pin, &Answer {
-                commit:  r.clone(),
+                commit:  Revision::as_written(r),
                 tag:     None,
                 version: None,
             }));
@@ -135,12 +142,12 @@ pub(crate) fn of_answer(tool: &Tool, pin: &Pin, answer: &Answer) -> Resolved {
         "--git".to_string(),
         pin.url.clone(),
         "--rev".to_string(),
-        commit.clone(),
+        commit.to_string(),
         tool.engine_crate.to_string(),
     ]];
     let (key_rev, label) = match &answer.tag {
         Some(t) => (format!("tag:{t}@{commit}"), t.clone()),
-        None => (commit.clone(), commit.clone()),
+        None => (commit.to_string(), commit.to_string()),
     };
     // The registry is tried first only where the tool has said its engine
     // crate name is one it owns. `cargo install` resolves by name, and nothing
@@ -154,7 +161,7 @@ pub(crate) fn of_answer(tool: &Tool, pin: &Pin, answer: &Answer) -> Resolved {
         pin: pin.clone(),
         key_rev,
         attempts,
-        commit,
+        commit: Some(commit),
         label,
         registry,
     }
@@ -163,9 +170,9 @@ pub(crate) fn of_answer(tool: &Tool, pin: &Pin, answer: &Answer) -> Resolved {
 /// The resolution `lock` holds for `pin`.
 pub(crate) fn of_lock(tool: &Tool, pin: &Pin, lock: &Locked) -> Resolved {
     of_answer(tool, pin, &Answer {
-        commit:  lock.commit.clone(),
-        tag:     lock.tag.clone(),
-        version: lock.version.clone(),
+        commit:  lock.commit().clone(),
+        tag:     lock.tag().map(str::to_string),
+        version: lock.version().map(str::to_string),
     })
 }
 
@@ -182,7 +189,7 @@ pub(crate) fn kept_from_before(pin: &Pin) -> Option<Resolved> {
         pin: pin.clone(),
         key_rev,
         attempts: Vec::new(),
-        commit: String::new(),
+        commit: None,
         label,
         registry: None,
     })
@@ -198,17 +205,59 @@ pub(crate) fn ask(
     sources: &impl crate::ask::SshSources,
     deadline: Duration,
 ) -> Result<Answer, Unanswered> {
-    let answer = answer_of(tool, pin, sources, deadline)?;
-    if let Reference::Rev(_) = &pin.reference {
-        return Ok(answer);
-    }
-    match Commit::parse(&answer.commit) {
-        Outcome::Ok(_) => Ok(answer),
+    let (url, short) = (pin.url.as_str(), tool.short);
+    let said = match &pin.reference {
+        Reference::Rev(r) => {
+            return Ok(Answer {
+                commit:  Revision::as_written(r),
+                tag:     None,
+                version: None,
+            });
+        },
+        Reference::Tag(t) => remote::tag(sources, url, t, short, deadline)?,
+        Reference::Branch(b) => remote::branch(sources, url, b, short, deadline)?,
+        Reference::Version(v) => {
+            remote::version_pin(v, short).map_err(Unanswered::NotThere)?;
+            let mut tags = Vec::new();
+            remote::tags_of(tool.hooks.version_tags, v, &mut tags);
+            // A hook naming no tag leaves nothing to ask for, and the remote's
+            // answer would then blame the pin. Refuse here, where the hook can
+            // be named.
+            if tags.is_empty() {
+                return Err(Unanswered::NotThere(format!(
+                    "the {short} version pin {v} has no tag to build from: this tool's \
+                     `version_tags` hook returned an empty list. A version pin resolves \
+                     through the tags on {url}, so the hook has to name at least one.",
+                )));
+            }
+            remote::version(sources, url, v, &tags, short, deadline)?
+        },
+        Reference::Range(text) => {
+            match remote::version_pin(text, short).map_err(Unanswered::NotThere)? {
+                renki_config::VersionPin::Within(req) => {
+                    remote::range(sources, url, &req, tool.hooks.version_tags, short, deadline)?
+                },
+                renki_config::VersionPin::Exact(_) => {
+                    let mut tags = Vec::new();
+                    remote::tags_of(tool.hooks.version_tags, text, &mut tags);
+                    remote::version(sources, url, text, &tags, short, deadline)?
+                },
+            }
+        },
+    };
+    match Commit::parse(&said.commit) {
+        Outcome::Ok(commit) => {
+            Ok(Answer {
+                commit:  commit.into(),
+                tag:     said.tag,
+                version: said.version,
+            })
+        },
         Outcome::Err(bad) => {
             Err(Unanswered::NotThere(no_commit(
                 tool,
                 pin,
-                &answer.commit,
+                &said.commit,
                 &bad,
             )))
         },
@@ -232,67 +281,19 @@ pub(crate) fn no_commit(
     )
 }
 
-/// What the remote of `pin` answers, as it said it.
-fn answer_of(
-    tool: &Tool,
-    pin: &Pin,
-    sources: &impl crate::ask::SshSources,
-    deadline: Duration,
-) -> Result<Answer, Unanswered> {
-    let (url, short) = (pin.url.as_str(), tool.short);
-    match &pin.reference {
-        Reference::Rev(r) => {
-            Ok(Answer {
-                commit:  r.clone(),
-                tag:     None,
-                version: None,
-            })
-        },
-        Reference::Tag(t) => remote::tag(sources, url, t, short, deadline),
-        Reference::Branch(b) => remote::branch(sources, url, b, short, deadline),
-        Reference::Version(v) => {
-            remote::version_pin(v, short).map_err(Unanswered::NotThere)?;
-            let mut tags = Vec::new();
-            remote::tags_of(tool.hooks.version_tags, v, &mut tags);
-            // A hook naming no tag leaves nothing to ask for, and the remote's
-            // answer would then blame the pin. Refuse here, where the hook can
-            // be named.
-            if tags.is_empty() {
-                return Err(Unanswered::NotThere(format!(
-                    "the {short} version pin {v} has no tag to build from: this tool's \
-                     `version_tags` hook returned an empty list. A version pin resolves \
-                     through the tags on {url}, so the hook has to name at least one.",
-                )));
-            }
-            remote::version(sources, url, v, &tags, short, deadline)
-        },
-        Reference::Range(text) => {
-            match remote::version_pin(text, short).map_err(Unanswered::NotThere)? {
-                renki_config::VersionPin::Within(req) => {
-                    remote::range(sources, url, &req, tool.hooks.version_tags, short, deadline)
-                },
-                renki_config::VersionPin::Exact(_) => {
-                    let mut tags = Vec::new();
-                    remote::tags_of(tool.hooks.version_tags, text, &mut tags);
-                    remote::version(sources, url, text, &tags, short, deadline)
-                },
-            }
-        },
-    }
-}
-
-/// Record `sha` as the last resolution of `branch` on `url`, the offline
+/// Record `head` as the last resolution of `branch` on `url`, the offline
 /// fallback of a branch that is resolved again on every run.
-pub(crate) fn record_resolution(cache_root: &Path, url: &str, branch: &str, sha: &str) {
+pub(crate) fn record_resolution(cache_root: &Path, url: &str, branch: &str, head: &Commit) {
     let cache = branch_resolution_path(cache_root, url, branch);
     if let Some(parent) = cache.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::write(&cache, format!("{}\n{sha}\n", unix_now()));
+    let _ = std::fs::write(&cache, format!("{}\n{head}\n", unix_now()));
 }
 
-/// The last resolution of `branch` on `url`, whatever its age.
-pub(crate) fn last_resolution(cache_root: &Path, url: &str, branch: &str) -> Option<String> {
+/// The last resolution of `branch` on `url`, whatever its age. A record that
+/// holds no full commit is none.
+pub(crate) fn last_resolution(cache_root: &Path, url: &str, branch: &str) -> Option<Commit> {
     any_resolution(&branch_resolution_path(cache_root, url, branch))
 }
 
@@ -319,7 +320,7 @@ fn unix_now() -> u64 {
 pub(crate) fn forget_resolution(pin: &Pin, cache_root: &Path, refused: &str) {
     if let Reference::Branch(b) = &pin.reference {
         let path = branch_resolution_path(cache_root, &pin.url, b);
-        if any_resolution(&path).is_some_and(|sha| sha == refused) {
+        if any_resolution(&path).is_some_and(|head| head.as_str() == refused) {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -327,19 +328,18 @@ pub(crate) fn forget_resolution(pin: &Pin, cache_root: &Path, refused: &str) {
 
 /// The recorded resolution whatever its age, for the case where asking the
 /// remote is not possible.
-fn any_resolution(path: &Path) -> Option<String> {
-    read_resolution(path).map(|(_, sha)| sha)
+fn any_resolution(path: &Path) -> Option<Commit> {
+    read_resolution(path).map(|(_, head)| head)
 }
 
-fn read_resolution(path: &Path) -> Option<(u64, String)> {
+fn read_resolution(path: &Path) -> Option<(u64, Commit)> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut lines = text.lines();
     let ts: u64 = lines.next()?.trim().parse().ok()?;
-    let sha = lines.next()?.trim().to_string();
-    if sha.is_empty() {
-        return None;
+    match Commit::parse(lines.next()?.trim()) {
+        Outcome::Ok(head) => Some((ts, head)),
+        Outcome::Err(_) => None,
     }
-    Some((ts, sha))
 }
 
 pub(crate) fn ls_remote_head(url: &str, branch: &str) -> Result<String, String> {

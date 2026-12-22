@@ -14,12 +14,17 @@ use notko::Outcome;
 use renki_config::{Commit, Requirement, Version, VersionPin};
 
 use crate::ask::{SshSources, quiet_git, run_within};
+use crate::revision::Revision;
 
 /// What a remote answered a pin with: the commit, and the tag and version it
 /// was found by where the pin names them.
+///
+/// `C` says how far the commit was read. Every function here answers the text
+/// the remote said; [`crate::pin::ask`] reads it, and an answer of a
+/// [`Revision`] is what everything after it takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Answer {
-    pub(crate) commit:  String,
+pub(crate) struct Answer<C = Revision> {
+    pub(crate) commit:  C,
     pub(crate) tag:     Option<String>,
     pub(crate) version: Option<String>,
 }
@@ -169,7 +174,7 @@ pub(crate) fn tag(
     tag: &str,
     short: &str,
     deadline: Duration,
-) -> Result<Answer, Unanswered> {
+) -> Result<Answer<String>, Unanswered> {
     let (plain, peeled) = (format!("refs/tags/{tag}"), format!("refs/tags/{tag}^{{}}"));
     let listing =
         ls_remote(sources, url, &[&plain, &peeled], deadline).map_err(Unanswered::Unasked)?;
@@ -198,7 +203,7 @@ pub(crate) fn version(
     tags: &[String],
     short: &str,
     deadline: Duration,
-) -> Result<Answer, Unanswered> {
+) -> Result<Answer<String>, Unanswered> {
     let mut refs = Vec::new();
     for t in tags {
         refs.push(format!("refs/tags/{t}"));
@@ -235,7 +240,7 @@ pub(crate) fn range(
     hook: Option<fn(&str) -> Vec<String>>,
     short: &str,
     deadline: Duration,
-) -> Result<Answer, Unanswered> {
+) -> Result<Answer<String>, Unanswered> {
     let listing = ls_remote(sources, url, &["--tags"], deadline).map_err(Unanswered::Unasked)?;
     let best = highest(listing.versions(hook), |v| requirement.matches(v));
     let none = || {
@@ -308,7 +313,7 @@ pub(crate) fn branch(
     branch: &str,
     short: &str,
     deadline: Duration,
-) -> Result<Answer, Unanswered> {
+) -> Result<Answer<String>, Unanswered> {
     let refspec = format!("refs/heads/{branch}");
     let listing = ls_remote(sources, url, &[&refspec], deadline).map_err(Unanswered::Unasked)?;
     match listing.head(branch) {
@@ -338,6 +343,11 @@ pub(crate) fn version_pin<'a>(text: &'a str, short: &str) -> Result<VersionPin<'
 /// Whether `url` answered a fetch of `commit` alone, under protocol version 2,
 /// with `not our ref`: the one answer that says the remote never had it.
 ///
+/// git words its messages for the locale it is started in, and this is the one
+/// call whose words are matched, so it is started with `LC_ALL` set to `C`,
+/// which outranks every other variable of the locale. Its words are shown to
+/// nobody.
+///
 /// The fetch goes into an empty scratch repository under `scratch_in`, inside
 /// `deadline`, and the repository is removed after. Only a full [`Commit`] is
 /// asked for, and `--end-of-options` stands before it, so nothing a file wrote
@@ -347,7 +357,7 @@ pub(crate) fn version_pin<'a>(text: &'a str, short: &str) -> Result<VersionPin<'
 pub(crate) fn lacks_commit(
     sources: &impl SshSources,
     url: &str,
-    commit: &Commit<'_>,
+    commit: &Commit,
     scratch_in: &Path,
     deadline: Duration,
 ) -> bool {
@@ -372,7 +382,7 @@ pub(crate) fn lacks_commit(
         }
         let what = format!("git fetch {url} {commit}");
         let mut git = quiet_git(sources, deadline.saturating_sub(started.elapsed()));
-        git.current_dir(&scratch).args([
+        git.env("LC_ALL", "C").current_dir(&scratch).args([
             "-c",
             "protocol.version=2",
             "fetch",

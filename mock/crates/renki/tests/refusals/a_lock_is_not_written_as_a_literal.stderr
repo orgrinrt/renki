@@ -1,0 +1,15 @@
+error[E0451]: fields `reference`, `url`, `commit`, `tag` and `version` of struct `Locked` are private
+  --> tests/refusals/a_lock_is_not_written_as_a_literal.rs:11:9
+   |
+10 |     Locked {
+   |     ------ in this type
+11 |         reference,
+   |         ^^^^^^^^^ private field
+12 |         url: String::new(),
+   |         ^^^ private field
+13 |         commit,
+   |         ^^^^^^ private field
+14 |         tag: None,
+   |         ^^^ private field
+15 |         version: None,
+   |         ^^^^^^^ private field

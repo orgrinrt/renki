@@ -20,7 +20,7 @@ use common::{Toy, ToyDoc};
 use layer::layer;
 use notko::{Maybe, Outcome};
 use part::part;
-use renki_config::{BadBuilt, Part, Stack, StackedBuilt, Walk};
+use renki_config::{BadBuilt, Commit, Part, Stack, StackedBuilt, Walk};
 
 const SHA: &str = "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567";
 const X86: &str = "x86_64-unknown-linux-gnu";
@@ -44,14 +44,14 @@ fn row(target: &str, digit: char, url: &str) -> String {
 
 /// One step of the walk, as a test compares it: the layer, the target and the
 /// row's commit, or the refusal.
-type Step<'a> = Result<(Part<'a>, &'a str, &'a str), BadBuilt<'a>>;
+type Step<'a> = Result<(Part<'a>, &'a str, Commit), BadBuilt<'a>>;
 
 fn walked<'a>(stack: Stack<'a, Toy>) -> Vec<Step<'a>> {
     let mut walk = StackedBuilt::new(stack, "tool_built");
     let mut steps = Vec::new();
     while let Maybe::Is(step) = walk.step() {
         steps.push(match step {
-            Outcome::Ok((part, target, row)) => Ok((part, target.as_str(), row.rev().as_str())),
+            Outcome::Ok((part, target, row)) => Ok((part, target.as_str(), row.rev())),
             Outcome::Err(bad) => Err(bad),
         });
     }
@@ -60,12 +60,17 @@ fn walked<'a>(stack: Stack<'a, Toy>) -> Vec<Step<'a>> {
     steps
 }
 
-fn zeros() -> &'static str {
-    "0000000000000000000000000000000000000000"
+/// The full commit of `digit` repeated.
+fn commit(digit: char) -> Commit {
+    Commit::parse(&digit.to_string().repeat(40)).expect("a full commit")
 }
 
-fn ones() -> &'static str {
-    "1111111111111111111111111111111111111111"
+fn zeros() -> Commit {
+    commit('0')
+}
+
+fn ones() -> Commit {
+    commit('1')
 }
 
 // Fails when the walk takes the layers in any order but the stack's, lowest
@@ -94,15 +99,11 @@ fn every_layer_is_walked_lowest_first_and_each_row_names_its_layer() {
     assert_eq!(steps, vec![
         Ok((part("app.defaults.toy"), X86, zeros())),
         Ok((part("app.toy"), ARM, ones())),
-        Ok((
-            part("app.local.toy"),
-            X86,
-            "2222222222222222222222222222222222222222"
-        )),
+        Ok((part("app.local.toy"), X86, commit('2'))),
         Ok((
             part("app.local.toy"),
             "riscv64gc-unknown-linux-gnu",
-            "3333333333333333333333333333333333333333"
+            commit('3')
         )),
     ]);
     // each row is handed whole, its address the one its own layer wrote: the

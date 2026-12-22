@@ -34,14 +34,14 @@ use crate::{
 /// [`Address`]; and `sha256`, a [`Sha256`]; exactly those three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Built<'a> {
-    rev:    Commit<'a>,
+    rev:    Commit,
     url:    Address<'a>,
     sha256: Sha256,
 }
 
 impl<'a> Built<'a> {
     /// The row of these three fields.
-    pub const fn new(rev: Commit<'a>, url: Address<'a>, sha256: Sha256) -> Self {
+    pub const fn new(rev: Commit, url: Address<'a>, sha256: Sha256) -> Self {
         Built {
             rev,
             url,
@@ -50,7 +50,7 @@ impl<'a> Built<'a> {
     }
 
     /// The full commit the file was built from.
-    pub const fn rev(&self) -> Commit<'a> {
+    pub const fn rev(&self) -> Commit {
         self.rev
     }
 

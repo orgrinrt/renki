@@ -38,7 +38,7 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
         pin:      pin.clone(),
         key_rev:  rev.into(),
         attempts: vec![],
-        commit:   String::new(),
+        commit:   None,
         label:    String::new(),
         registry: None,
     };

@@ -163,7 +163,7 @@ fn a_lock_that_cannot_be_written_says_so_and_the_run_goes_on() {
         .scratch("no-such")
         .join("missing")
         .join("widget.lock");
-    let why = Locked::new(
+    let why = crate::test_fixtures::locked_at(
         at.pin.reference.clone(),
         &at.pin.url,
         &commit,
@@ -275,7 +275,7 @@ fn a_run_that_cannot_ask_and_has_no_lock_says_there_is_none_to_run_from() {
 fn a_run_that_cannot_ask_names_the_pin_a_lock_of_another_pin_holds() {
     let f = Fixture::new();
     let at = f.at(Reference::Range("^1".into()), &f.gone());
-    Locked::new(
+    crate::test_fixtures::locked_at(
         Reference::Range("^0".into()),
         &at.pin.url,
         &"a".repeat(40),

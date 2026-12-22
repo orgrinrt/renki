@@ -1,0 +1,29 @@
+error[E0616]: field `commit` of struct `Locked` is private
+  --> tests/refusals/a_field_of_a_lock_is_not_set.rs:12:10
+   |
+12 |     lock.commit = commit;
+   |          ^^^^^^ private field
+
+error[E0616]: field `tag` of struct `Locked` is private
+  --> tests/refusals/a_field_of_a_lock_is_not_set.rs:13:10
+   |
+13 |     lock.tag = None;
+   |          ^^^ private field
+
+error[E0616]: field `version` of struct `Locked` is private
+  --> tests/refusals/a_field_of_a_lock_is_not_set.rs:14:10
+   |
+14 |     lock.version = None;
+   |          ^^^^^^^ private field
+
+error[E0616]: field `url` of struct `Locked` is private
+  --> tests/refusals/a_field_of_a_lock_is_not_set.rs:15:10
+   |
+15 |     lock.url = String::new();
+   |          ^^^ private field
+
+error[E0616]: field `reference` of struct `Locked` is private
+  --> tests/refusals/a_field_of_a_lock_is_not_set.rs:16:10
+   |
+16 |     lock.reference = reference;
+   |          ^^^^^^^^^ private field

@@ -45,34 +45,41 @@ macro_rules! borrowed_text {
     };
 }
 
-borrowed_text!(Commit, "a full commit");
 borrowed_text!(Target, "a target triple");
 borrowed_text!(Address, "an https or file:/// address");
 borrowed_text!(Version, "a version");
 borrowed_text!(Requirement, "a version requirement");
 
-impl<'de> Deserialize<'de> for Sha256 {
-    // lint:allow(no-bare-result) reason: `Deserialize::deserialize` is serde's signature.
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Read;
-        impl Visitor<'_> for Read {
-            type Value = Sha256;
+/// A kind that is a value: `deserialize_str` and any string.
+macro_rules! text_of_a_value {
+    ($ty:ident, $expecting:literal) => {
+        impl<'de> Deserialize<'de> for $ty {
+            // lint:allow(no-bare-result) reason: `Deserialize::deserialize` is serde's signature.
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct Read;
+                impl Visitor<'_> for Read {
+                    type Value = $ty;
 
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a sha256 as 64 lowercase hex digits")
-            }
+                    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                        f.write_str($expecting)
+                    }
 
-            // lint:allow(no-bare-result, no-bare-string) reason: `Visitor::visit_str` is serde's signature.
-            fn visit_str<E: Error>(self, text: &str) -> Result<Sha256, E> {
-                match Sha256::parse(text) {
-                    Outcome::Ok(v) => Ok(v),
-                    Outcome::Err(bad) => Err(E::custom(bad)),
+                    // lint:allow(no-bare-result, no-bare-string) reason: `Visitor::visit_str` is serde's signature.
+                    fn visit_str<E: Error>(self, text: &str) -> Result<$ty, E> {
+                        match $ty::parse(text) {
+                            Outcome::Ok(v) => Ok(v),
+                            Outcome::Err(bad) => Err(E::custom(bad)),
+                        }
+                    }
                 }
+                deserializer.deserialize_str(Read)
             }
         }
-        deserializer.deserialize_str(Read)
-    }
+    };
 }
+
+text_of_a_value!(Commit, "a full commit");
+text_of_a_value!(Sha256, "a sha256 as 64 lowercase hex digits");
 
 impl<'de: 'a, 'a> Deserialize<'de> for Built<'a> {
     // lint:allow(no-bare-result) reason: `Deserialize::deserialize` is serde's signature.
@@ -91,7 +98,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for Built<'a> {
                 // lint:allow(no-bare-option, no-bare-string, no-bare-result) reason: `MapAccess::next_key` is serde's signature, and a key is borrowed text.
                 while let Some(key) = map.next_key::<&'de str>()? {
                     match key {
-                        "rev" => rev = Maybe::Is(map.next_value::<Commit<'de>>()?),
+                        "rev" => rev = Maybe::Is(map.next_value::<Commit>()?),
                         "url" => url = Maybe::Is(map.next_value::<Address<'de>>()?),
                         "sha256" => sha256 = Maybe::Is(map.next_value::<Sha256>()?),
                         other => {

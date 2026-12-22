@@ -131,7 +131,7 @@ fn every_setting_resolves_with_its_source_over_the_two_files() {
         Some("theme = \"light\"\n[server]\nport = 1\n"),
         Some("[server]\nport = 2\n"),
     );
-    let all = resolve_all(&T, &c, &t).unwrap();
+    let all = resolve_all(&T, &c, &t, Path::new("user.toml")).unwrap();
     let got: Vec<(&str, &str, Origin)> = all
         .iter()
         .map(|s| (s.key, s.text.as_str(), s.source))
@@ -144,7 +144,7 @@ fn every_setting_resolves_with_its_source_over_the_two_files() {
     ]);
     // the control: nothing anywhere is every default
     let (c, _) = cli(&[], &[]);
-    let all = resolve_all(&T, &c, &texts(None, None)).unwrap();
+    let all = resolve_all(&T, &c, &texts(None, None), Path::new("user.toml")).unwrap();
     assert!(all.iter().all(|s| s.source == Origin::Default));
     assert_eq!(
         query::lines(&all),
@@ -155,27 +155,59 @@ fn every_setting_resolves_with_its_source_over_the_two_files() {
 #[test]
 fn a_key_nobody_declared_and_a_misplaced_one_are_refused_by_name() {
     let (c, _) = cli(&[], &[]);
-    let e = resolve_all(&T, &c, &texts(Some("thme = \"dark\"\n"), None)).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(Some("thme = \"dark\"\n"), None),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(e.contains("\"thme\"") && e.contains("config schema"), "{e}");
-    let e = resolve_all(&T, &c, &texts(None, Some("theme = \"dark\"\n"))).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(None, Some("theme = \"dark\"\n")),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(e.contains("\"theme\"") && e.contains("user setting"), "{e}");
     // a repository file may carry a key it is allowed to
-    assert!(resolve_all(&T, &c, &texts(None, Some("strict = true\n"))).is_ok());
+    assert!(
+        resolve_all(
+            &T,
+            &c,
+            &texts(None, Some("strict = true\n")),
+            Path::new("user.toml")
+        )
+        .is_ok()
+    );
 }
 
 #[test]
 fn a_wrong_value_names_its_place_and_a_file_that_is_not_toml_names_itself() {
     let (c, _) = cli(&[], &[]);
-    let e = resolve_all(&T, &c, &texts(Some("theme = \"blue\"\n"), None)).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(Some("theme = \"blue\"\n"), None),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(
         e.contains("theme from user") && e.contains("one of dark, light"),
         "{e}"
     );
     let (c, _) = cli(&[("T_CFG_SERVER_PORT", "eighty")], &[]);
-    let e = resolve_all(&T, &c, &texts(None, None)).unwrap_err();
+    let e = resolve_all(&T, &c, &texts(None, None), Path::new("user.toml")).unwrap_err();
     assert!(e.contains("server.port from env"), "{e}");
     let (c, _) = cli(&[], &[]);
-    let e = resolve_all(&T, &c, &texts(Some("theme = \n"), None)).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(Some("theme = \n"), None),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(
         e.contains("user configuration") && e.contains("line 1"),
         "{e}"
@@ -185,7 +217,7 @@ fn a_wrong_value_names_its_place_and_a_file_that_is_not_toml_names_itself() {
 #[test]
 fn the_engine_receives_one_variable_per_setting_and_the_file() {
     let (c, _) = cli(&[], &[]);
-    let all = resolve_all(&T, &c, &texts(None, None)).unwrap();
+    let all = resolve_all(&T, &c, &texts(None, None), Path::new("user.toml")).unwrap();
     let envs = engine_env(&T, std::path::Path::new("/home/u/.config/tns/t.toml"), &all);
     let names: Vec<&str> = envs.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(names, [
@@ -281,15 +313,35 @@ fn the_users_file_sits_under_the_config_root_by_the_tools_own_name() {
 #[test]
 fn a_file_whose_stack_does_not_merge_is_refused_naming_the_file() {
     let (c, _) = cli(&[], &[]);
-    let e = resolve_all(&T, &c, &texts(Some("meta.unset = [\"skip\"]\n"), None)).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(Some("meta.unset = [\"skip\"]\n"), None),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(
         e.contains("your file") && e.contains("meta.unset names skip"),
         "{e}"
     );
-    let e = resolve_all(&T, &c, &texts(None, Some("meta.unset = [\"strict\"]\n"))).unwrap_err();
+    let e = resolve_all(
+        &T,
+        &c,
+        &texts(None, Some("meta.unset = [\"strict\"]\n")),
+        Path::new("user.toml"),
+    )
+    .unwrap_err();
     assert!(e.contains("the repository's file"), "{e}");
     // the control: the same files with nothing unset resolve
-    assert!(resolve_all(&T, &c, &texts(Some("skip = []\n"), Some("strict = true\n"))).is_ok());
+    assert!(
+        resolve_all(
+            &T,
+            &c,
+            &texts(Some("skip = []\n"), Some("strict = true\n")),
+            Path::new("user.toml")
+        )
+        .is_ok()
+    );
 }
 
 // `config set` where the key is not on a plain line of its own.

@@ -15,6 +15,8 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
+use renki_config::Commit;
+
 use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::follow::{self, Record, Standing};
 use crate::lock::Locked;
@@ -34,7 +36,6 @@ pub(crate) fn is_the_pin_query(tool: &Tool, args: &[OsString]) -> bool {
 /// What a pin stands at, and where that came from.
 struct Stand {
     resolved: Resolved,
-    commit:   String,
     tag:      Option<String>,
     version:  Option<String>,
     from:     &'static str,
@@ -60,9 +61,8 @@ fn stand(
     if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
         return Ok(Stand {
             resolved: pin::of_lock(tool, pin, l),
-            commit:   l.commit.clone(),
-            tag:      l.tag.clone(),
-            version:  l.version.clone(),
+            tag:      l.tag().map(str::to_string),
+            version:  l.version().map(str::to_string),
             from:     "lock",
         });
     }
@@ -73,7 +73,6 @@ fn stand(
         Ok(answer) => {
             Ok(Stand {
                 resolved: pin::of_answer(tool, pin, &answer),
-                commit:   answer.commit,
                 tag:      answer.tag,
                 version:  answer.version,
                 from:     override_or("remote"),
@@ -86,26 +85,24 @@ fn stand(
             {
                 return Ok(Stand {
                     resolved,
-                    commit: String::new(),
                     tag: None,
                     version: None,
                     from: "before-lock",
                 });
             }
             if let Reference::Branch(b) = &pin.reference
-                && let Some(commit) = pin::last_resolution(run.cache_root, &pin.url, b)
+                && let Some(head) = pin::last_resolution(run.cache_root, &pin.url, b)
             {
                 let answer = crate::remote::Answer {
-                    commit:  commit.clone(),
+                    commit:  head.into(),
                     tag:     None,
                     version: None,
                 };
                 return Ok(Stand {
                     resolved: pin::of_answer(tool, pin, &answer),
-                    commit,
-                    tag: None,
-                    version: None,
-                    from: override_or("before-lock"),
+                    tag:      None,
+                    version:  None,
+                    from:     override_or("before-lock"),
                 });
             }
             Err(unasked(tool, pin, &lock, held.as_ref(), &why))
@@ -129,7 +126,7 @@ fn lines(at: &PinAt, run: &Run<'_, impl Say>, stand: &Stand, record: Option<&Rec
                 if r.answered { "yes" } else { "no" },
                 r.newer_inside.as_str(),
                 r.newer_outside.as_str(),
-                r.newer_head.as_str(),
+                r.newer_head.as_ref().map_or("", Commit::as_str),
             )
         },
         None => ("never".to_string(), "", "", "", ""),
@@ -141,12 +138,12 @@ fn lines(at: &PinAt, run: &Run<'_, impl Say>, stand: &Stand, record: Option<&Rec
         pin.reference.form(),
         pin.reference.value(),
         pin.url,
-        stand.commit,
+        stand.resolved.commit_text(),
         stand.tag.as_deref().unwrap_or(""),
         stand.version.as_deref().unwrap_or(""),
         stand.from,
         crate::target::TARGET,
-        crate::built_route::standing(&at.built, &stand.commit).word(),
+        crate::built_route::standing(&at.built, stand.resolved.commit.as_ref()).word(),
         if follows { "yes" } else { "no" },
     )
 }
@@ -184,7 +181,12 @@ pub(crate) fn shown(
         say,
     };
     let stand = stand(tool, at, &run, deadline)?;
-    let record = follow::held(state_root, &at.lock, &at.pin, &stand.commit);
+    let record = follow::held(
+        state_root,
+        &at.lock,
+        &at.pin,
+        stand.resolved.commit.as_ref(),
+    );
     Ok(lines(at, &run, &stand, record.as_ref()))
 }
 
@@ -216,7 +218,7 @@ pub(crate) fn checked(
     };
     let stand = stand(tool, at, &run, deadline)?;
     let standing = Standing {
-        commit:  &stand.commit,
+        commit:  stand.resolved.commit.as_ref(),
         version: stand.version.as_deref(),
     };
     // An answer that is no commit is said and leaves no record.

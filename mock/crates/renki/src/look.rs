@@ -16,20 +16,23 @@ use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
-/// How many bytes of a file the look reads: through `e_machine` of an ELF header.
+/// How many bytes of a file the look reads: through `e_machine` of an ELF header, and past
+/// `filetype` of a Mach-O one.
 pub(crate) const HEADER: usize = 20;
 
 const SCRIPT: &[u8] = b"#!";
 const ELF: &[u8] = b"\x7fELF";
-/// The four thin and the two fat Mach-O magics.
-const MACH_O: [&[u8]; 6] = [
-    b"\xfe\xed\xfa\xce",
-    b"\xce\xfa\xed\xfe",
-    b"\xfe\xed\xfa\xcf",
-    b"\xcf\xfa\xed\xfe",
-    b"\xca\xfe\xba\xbe",
-    b"\xca\xfe\xba\xbf",
-];
+/// The kinds of ELF file the kernel loads: `ET_EXEC` and `ET_DYN`.
+const ELF_PROGRAM: [u16; 2] = [2, 3];
+/// The thin Mach-O magics whose words are big-endian.
+const THIN_BIG: [&[u8]; 2] = [b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf"];
+/// The thin Mach-O magics whose words are little-endian.
+const THIN_LITTLE: [&[u8]; 2] = [b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"];
+/// The fat Mach-O magic, of the header of 32 bits. The one of 64 bits, `ca fe ba bf`, is claimed by
+/// no part of the kernel, which answers it with `ENOEXEC`.
+const FAT: &[u8] = b"\xca\xfe\xba\xbe";
+/// The one kind of Mach-O file the kernel loads as a program: `MH_EXECUTE`.
+const MACH_O_PROGRAM: u32 = 2;
 
 /// Why a file is no executable this target runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +45,8 @@ pub(crate) enum Unrunnable {
     WordSize,
     /// An ELF file of another `e_machine` than the launcher's.
     Machine,
+    /// A file of the launcher's format whose header says it is no program.
+    Kind,
 }
 
 impl Unrunnable {
@@ -52,6 +57,7 @@ impl Unrunnable {
             Unrunnable::Format => "it is neither a script nor of the launcher's executable format",
             Unrunnable::WordSize => "it is for another word size or byte order",
             Unrunnable::Machine => "it is for another machine",
+            Unrunnable::Kind => "it is a library, an object file or a core dump and no program",
         }
     }
 }
@@ -61,9 +67,11 @@ impl Unrunnable {
 ///
 /// A file beginning `#!` is a script and is taken. Where the launcher is an
 /// ELF file the file is taken where it is one with the same class, byte order
-/// and machine; where the launcher is a Mach-O file, where it begins any of the
-/// six magics, nothing more being compared. A launcher of neither format, or
-/// one whose bytes are too few to compare, takes every file.
+/// and machine, of a kind the kernel loads. Where the launcher is a Mach-O file
+/// it is taken where it is a fat file or a thin program, whatever its
+/// architecture: the kernel refuses another one with an error that comes back.
+/// A launcher of neither format, or one whose bytes are too few to compare,
+/// takes every file.
 pub(crate) fn look(file: &[u8], launcher: &[u8]) -> Result<(), Unrunnable> {
     if file.starts_with(SCRIPT) {
         return Ok(());
@@ -81,17 +89,61 @@ pub(crate) fn look(file: &[u8], launcher: &[u8]) -> Result<(), Unrunnable> {
         if file.get(18 .. 20) != launcher.get(18 .. 20) {
             return Err(Unrunnable::Machine);
         }
-        return Ok(());
+        return if elf_kind(file).is_some_and(|kind| ELF_PROGRAM.contains(&kind)) {
+            Ok(())
+        } else {
+            Err(Unrunnable::Kind)
+        };
     }
-    if MACH_O.iter().any(|magic| launcher.starts_with(magic)) {
+    if mach_o(launcher).is_some() {
         if file.is_empty() {
             return Err(Unrunnable::Empty);
         }
-        if !MACH_O.iter().any(|magic| file.starts_with(magic)) {
-            return Err(Unrunnable::Format);
-        }
+        return match mach_o(file) {
+            None => Err(Unrunnable::Format),
+            Some(MachO::Fat | MachO::Thin(Some(MACH_O_PROGRAM))) => Ok(()),
+            Some(MachO::Thin(_)) => Err(Unrunnable::Kind),
+        };
     }
     Ok(())
+}
+
+/// The word of `N` bytes at `at` of `file`, none where the file ends before it.
+fn word<const N: usize>(file: &[u8], at: usize) -> Option<[u8; N]> {
+    file.get(at .. at + N)?.try_into().ok()
+}
+
+/// The `e_type` of an ELF file, in the byte order its byte 5 says.
+fn elf_kind(file: &[u8]) -> Option<u16> {
+    let bytes = word(file, 16)?;
+    match file.get(5)? {
+        1 => Some(u16::from_le_bytes(bytes)),
+        2 => Some(u16::from_be_bytes(bytes)),
+        _ => None,
+    }
+}
+
+/// A Mach-O file by its magic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MachO {
+    /// A fat file, whose entries the look does not walk.
+    Fat,
+    /// A thin file, and its `filetype` where the file goes as far.
+    Thin(Option<u32>),
+}
+
+/// Which Mach-O file `file` begins as, none where it begins none of the magics.
+fn mach_o(file: &[u8]) -> Option<MachO> {
+    let of = |magics: [&[u8]; 2]| magics.iter().any(|magic| file.starts_with(magic));
+    if of(THIN_BIG) {
+        Some(MachO::Thin(word(file, 12).map(u32::from_be_bytes)))
+    } else if of(THIN_LITTLE) {
+        Some(MachO::Thin(word(file, 12).map(u32::from_le_bytes)))
+    } else if file.starts_with(FAT) {
+        Some(MachO::Fat)
+    } else {
+        None
+    }
 }
 
 /// The first bytes of a file, at most [`HEADER`] of them.

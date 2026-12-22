@@ -3,29 +3,22 @@
   "flavour": "",
   "member": "renki",
   "green": {
-    "full": "d299ad5ddb3a7eb239b34a3aff60d072e8b9eca224e6a5ee41a47885bf1883e7",
+    "full": "0eb0b4b18d44f490229895e20b240bf480cdfd6b6ad80d9ab0c3ed46175f7482",
     "own": {
-      "renki": "0cbd4e3a3e6bb48eff1a2930d48d5ff0429118688b957fbdfb1ba5f7acb832fc",
-      "renki-config": "3c26e907d39a81e93d6631780c78c5580d28d54ef2cf56ac1bbd60f413367b44",
+      "renki": "cffd2e694f5ce374a517eb26c9e911504b54463581d4e05d896895fe34f1c970",
+      "renki-config": "0d286fcf36dd243f4560f04f0e1fe803a00aceb4144b3e117301834faa6cb824",
       "renki-dirs": "636a19e3d2228fc5a17935da401e3c79719095f27b5c1eb10e4956404e176202",
       "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
       "renki-manifest-serde": "982f48aedce28b927e334063596654357d5745cc199bb3ef35fade252704fd21"
     }
   },
-  "tests": {
-    "renki": {
-      "fetch::tests::the_output::no_file_of_the_childs_output_is_in_the_temporary_directory": {
-        "secs": 8.9,
-        "passed": true,
-        "passed_at": "9b7c4be93ed1f7aa7684bc161d78528b34b6d9df7a55e2860d1601e59db1294e"
-      }
-    }
-  },
+  "tests": {},
   "bins": {
-    "renki": "9b7c4be93ed1f7aa7684bc161d78528b34b6d9df7a55e2860d1601e59db1294e",
-    "renki::a_manifest_is_read_as_the_launcher_reads_it": "15fb83a153032d0274f4f2dbb2cf94feb7151390cf53f3314c6f04b59400b621",
-    "renki::every_rust_file_is_under_the_header_tool": "d5d2b49320219a46176d2bcacd15b1c16ef37f8517bd625447507d1ff8dba6cf",
-    "renki::the_readme_tells_the_truth_about_the_package": "c832bb44a3addfea4e2fbd39147281754e24d4092fc1ac0573e60fcae1fc21e5",
-    "renki::the_unix_assumption_is_stated": "bce7ed7cf11906baa08b33f5e906780754f267d42734ad985c9d345aec80a8a5"
+    "renki": "4f8c48ef87a9074f97985db777c55ac8e68e98954bba08ba282bec3a308c3959",
+    "renki::a_manifest_is_read_as_the_launcher_reads_it": "cf294ae5bbb7b174e0cdb3ad622f73cf13c4e1b395f1caa96ad33b9fb8e943dc",
+    "renki::every_rust_file_is_under_the_header_tool": "1614b3baef8e9a915c270d71e44f72e7812a6cc794d89da1d12eb826ff71cfc9",
+    "renki::the_readme_tells_the_truth_about_the_package": "5a6456de40758bf279bb501963d9a55541ff328631931c894f9b217d6cedcab9",
+    "renki::the_unix_assumption_is_stated": "13dfa6ffb3b6b671e8d82814f3ad6b861912648089e36985fb92c749f34dcae8",
+    "renki::what_must_not_compile": "34973096d6c7d6b500857a4e93b1929afb1326955cf06b109e2ca47f90a60850"
   }
 }

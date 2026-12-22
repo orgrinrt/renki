@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 
 use notko::Outcome;
-use renki_config::{Address, Commit};
+use renki_config::Address;
 
 use crate::built_table::{Row, Table};
 use crate::cache::BuildLock;
@@ -24,6 +24,7 @@ use crate::extension::{BuiltPlan, Refusal, place_built};
 use crate::pin::Resolved;
 use crate::resolution::{Build, Built, Run};
 use crate::retry::BuildError;
+use crate::revision::Revision;
 use crate::say::Say;
 use crate::start::EngineFrom;
 use crate::target::TARGET;
@@ -45,8 +46,9 @@ pub(crate) enum Standing<'t> {
     Taken(&'t Row),
 }
 
-/// Where the pin, resolved to `commit`, stands against `table`.
-pub(crate) fn standing<'t>(table: &'t Table, commit: &str) -> Standing<'t> {
+/// Where the pin, resolved to `revision`, stands against `table`. An engine
+/// kept from before a lock has none, and no row is of it.
+pub(crate) fn standing<'t>(table: &'t Table, revision: Option<&Revision>) -> Standing<'t> {
     if table.off {
         return Standing::Off;
     }
@@ -56,13 +58,10 @@ pub(crate) fn standing<'t>(table: &'t Table, commit: &str) -> Standing<'t> {
     let Some(row) = &table.row else {
         return Standing::NoRow;
     };
-    if matches!(Commit::parse(commit), Outcome::Err(_)) {
-        return Standing::NotFull;
-    }
-    if row.rev == commit {
-        Standing::Taken(row)
-    } else {
-        Standing::OtherCommit(row)
+    match revision.and_then(Revision::commit) {
+        None => Standing::NotFull,
+        Some(commit) if *commit == row.rev => Standing::Taken(row),
+        Some(_) => Standing::OtherCommit(row),
     }
 }
 
@@ -138,7 +137,7 @@ impl<S: Say> Run<'_, S> {
     /// The engine kept for `resolved`: the built file's where the pin takes a
     /// row and its file is kept, else the source build's.
     pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {
-        if let Standing::Taken(row) = standing(self.built, &resolved.commit) {
+        if let Standing::Taken(row) = standing(self.built, resolved.commit.as_ref()) {
             let (_, _, bin) = self.built_at(row);
             if bin.is_file() {
                 return Some(bin);
@@ -155,8 +154,8 @@ impl<S: Say> Run<'_, S> {
         resolved: Resolved,
         build: &mut impl Build,
     ) -> Result<Built, BuildError> {
-        let (short, commit) = (self.tool.short, resolved.commit.clone());
-        let standing = standing(self.built, &commit);
+        let (short, commit) = (self.tool.short, resolved.commit_text().to_string());
+        let standing = standing(self.built, resolved.commit.as_ref());
         if let Standing::Taken(row) = standing {
             let (key, _, bin) = self.built_at(row);
             if bin.is_file() {

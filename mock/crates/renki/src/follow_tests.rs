@@ -61,7 +61,7 @@ impl Fixture {
     /// The lock holding `reference` on `url` at `commit`, found by `tag` and `version`.
     fn lock(&self, reference: Reference, url: &str, commit: &str, tag: &str, version: &str) {
         let (tag, version) = (Some(tag.to_string()), Some(version.to_string()));
-        Locked::new(reference, url, commit, tag, version)
+        crate::test_fixtures::locked_at(reference, url, commit, tag, version)
             .write(&self.lock, "widget")
             .unwrap();
     }
@@ -99,7 +99,11 @@ impl Fixture {
 
     /// The commit the lock of `at` holds.
     fn locked_commit(&self, at: &PinAt) -> String {
-        Locked::read(&at.lock).unwrap().unwrap().commit
+        Locked::read(&at.lock)
+            .unwrap()
+            .unwrap()
+            .commit()
+            .to_string()
     }
 
     /// How many records the state root holds.
@@ -178,7 +182,7 @@ fn nothing_newer_says_nothing_and_a_prerelease_is_not_newer() {
     assert!(held.answered, "an ask that found nothing is an answer");
     assert_eq!(
         (&held.newer_inside, &held.newer_outside, &held.newer_head),
-        (&String::new(), &String::new(), &String::new())
+        (&String::new(), &String::new(), &None)
     );
 }
 
@@ -211,7 +215,7 @@ fn a_branch_moved_past_its_lock_says_so_and_one_at_it_does_not() {
     let f = Fixture::new();
     let first = f.remote.commit("one");
     let reference = Reference::Branch("dev".into());
-    Locked::new(reference.clone(), &f.remote.url(), &first, None, None)
+    crate::test_fixtures::locked_at(reference.clone(), &f.remote.url(), &first, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let at = f.at(reference);
@@ -237,7 +241,7 @@ fn a_branch_head_that_is_no_commit_is_said_and_writes_no_record() {
     let f = Fixture::new();
     let first = f.remote.commit("one");
     let reference = Reference::Branch("dev".into());
-    Locked::new(reference.clone(), &f.remote.url(), &first, None, None)
+    crate::test_fixtures::locked_at(reference.clone(), &f.remote.url(), &first, None, None)
         .write(&f.lock, "widget")
         .unwrap();
     let at = f.at(reference);
@@ -286,12 +290,12 @@ fn a_record_from_the_future_does_not_hold_the_ask_back() {
     f.release("0.4.2");
     let path = record_path(&f.state, &at.lock).unwrap();
     write(&path, &Record {
-        of:            Asked::new(&at.pin, &f.locked_commit(&at)),
+        of:            Asked::new(&at.pin, Some(&Revision::as_written(&f.locked_commit(&at)))),
         asked:         NOW + 10 * DAY,
         answered:      true,
         newer_inside:  String::new(),
         newer_outside: String::new(),
-        newer_head:    String::new(),
+        newer_head:    None,
     })
     .unwrap();
     assert!(f.daily(&at, NOW).is_some());
@@ -347,7 +351,7 @@ fn a_pin_that_follows_nothing_or_has_no_tracked_lock_is_not_asked() {
     let url = f.remote.url();
     for reference in [Reference::Tag("0.4.1".into()), Reference::Rev(commit.clone())] {
         let (form, value) = (reference.form(), reference.value().to_string());
-        Locked::new(reference.clone(), &url, &commit, None, None)
+        crate::test_fixtures::locked_at(reference.clone(), &url, &commit, None, None)
             .write(&f.lock, "widget")
             .unwrap();
         let at = f.at(reference);
@@ -390,12 +394,12 @@ fn a_lock_of_another_pin_is_not_compared_to() {
 #[test]
 fn a_record_reads_back_and_garbage_is_no_record() {
     let held = Record {
-        of:            Asked::new(&pin(), "c0ffee"),
+        of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
         asked:         42,
         answered:      true,
         newer_inside:  "0.4.2".into(),
         newer_outside: String::new(),
-        newer_head:    String::new(),
+        newer_head:    None,
     };
     assert_eq!(Record::parse(&held.render()), Some(held.clone()));
     let text = held.render();
@@ -423,12 +427,12 @@ fn pin() -> Pin {
 #[test]
 fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
     let held = Record {
-        of:            Asked::new(&pin(), "c0ffee"),
+        of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
         asked:         NOW,
         answered:      false,
         newer_inside:  String::new(),
         newer_outside: String::new(),
-        newer_head:    String::new(),
+        newer_head:    None,
     };
     assert!(Record::due(None, NOW));
     assert!(!Record::due(Some(&held), NOW));
@@ -439,3 +443,24 @@ fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
 // The record of a lock: its path made canonical, the pin and the locked commit.
 #[path = "follow_tests/per_lock.rs"]
 mod per_lock;
+
+// Fails if a record whose newer head is no full commit is read as one that found nothing newer, or
+// is kept with the text it holds.
+#[test]
+fn a_record_of_a_newer_head_that_is_no_commit_is_no_record() {
+    let mut held = Record {
+        of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
+        asked:         NOW,
+        answered:      true,
+        newer_inside:  String::new(),
+        newer_outside: String::new(),
+        newer_head:    Some(crate::test_fixtures::full(&"a".repeat(40))),
+    };
+    let text = held.render();
+    assert_eq!(Record::parse(&text), Some(held.clone()));
+    let cut = text.replace(&"a".repeat(40), "aaaaaaa");
+    assert_eq!(Record::parse(&cut), None);
+    // The control: an empty one is nothing newer.
+    held.newer_head = None;
+    assert_eq!(Record::parse(&held.render()), Some(held));
+}

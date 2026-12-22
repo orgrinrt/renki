@@ -71,7 +71,7 @@ impl Fixture {
     /// The row of the commit `rev`, read from the fixture's file, of the digest `sha`.
     fn row(&self, rev: &str, sha: Sha256) -> Row {
         Row {
-            rev:    rev.into(),
+            rev:    crate::test_fixtures::full(rev),
             url:    format!("file://{}", self.source.display()),
             sha256: sha,
         }
@@ -173,7 +173,7 @@ fn a_built_engine_is_told_the_pins_url_and_not_the_rows_address() {
     let built = f.run(&at, never).unwrap();
     assert_eq!(built.from, EngineFrom::Built);
     let told = crate::start::Told::of(built.from, &built.resolved);
-    assert_eq!(told.commit.as_deref(), Some(COMMIT));
+    assert_eq!(told.commit.as_ref().map(Revision::as_str), Some(COMMIT));
     assert_eq!(told.url.as_deref(), Some("ssh://pin.example/engine"));
     assert_ne!(
         told.url.as_deref(),
@@ -404,7 +404,8 @@ fn the_query_has_a_word_for_each_standing() {
     let f = Fixture::new();
     let sha = digest_of(BODY);
     let row = f.row(COMMIT, sha);
-    let word = |table: &Table, commit: &str| standing(table, commit).word();
+    let word =
+        |table: &Table, commit: &str| standing(table, Some(&Revision::as_written(commit))).word();
     assert_eq!(word(&f.table(Some(row.clone())), COMMIT), "taken");
     assert_eq!(word(&Table::default(), COMMIT), "no-table");
     assert_eq!(word(&f.table(None), COMMIT), "none");
@@ -425,7 +426,11 @@ fn the_lines_are_the_designs() {
     let f = Fixture::new();
     let sha = digest_of(BODY);
     let say = |table: &Table, commit: &str| {
-        standing(table, commit).why_not("widget", "widget.toml", commit)
+        standing(table, Some(&Revision::as_written(commit))).why_not(
+            "widget",
+            "widget.toml",
+            commit,
+        )
     };
     assert_eq!(
         say(&f.table(None), COMMIT).as_deref(),

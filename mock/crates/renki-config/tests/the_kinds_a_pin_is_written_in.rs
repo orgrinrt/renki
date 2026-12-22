@@ -51,6 +51,22 @@ fn matches(req: &str, ver: &str) -> bool {
     requirement(req).matches(&version(ver))
 }
 
+// Fails to compile when a commit borrows the text it was read from, and when one of
+// 40 digits says it holds more, or is taken for one of 64 it begins.
+#[test]
+fn a_commit_outlives_the_text_it_was_read_from() {
+    let read = |text: String| Commit::parse(&text).expect("a commit");
+    let (short, long) = (read(SHA1.to_owned()), read(SHA2.to_owned()));
+    assert_eq!((short.as_str(), long.as_str()), (SHA1, SHA2));
+    assert_eq!(
+        (short.to_string(), long.to_string()),
+        (SHA1.to_owned(), SHA2.to_owned())
+    );
+    let padded = read(format!("{SHA1}{}", "0".repeat(24)));
+    assert_ne!(short, padded);
+    assert_eq!(short, read(SHA1.to_owned()));
+}
+
 // Fails when the length test takes any run of lowercase hex, or when uppercase
 // is let through, or when 41 digits pass.
 #[test]
@@ -461,14 +477,14 @@ fn each_kind_is_read_from_text_and_from_a_literal() {
             notko::Outcome::Ok(_) => panic!("{text:?} was taken"),
         }
     }
-    assert!(Commit::<'static>::from_text::<Toy>(SHA1).is_ok());
+    assert!(Commit::from_text::<Toy>(SHA1).is_ok());
     assert!(Target::<'static>::from_text::<Toy>("wasm32-unknown-unknown").is_ok());
     assert!(Address::<'static>::from_text::<Toy>("https://example.com/x").is_ok());
     assert!(Sha256::from_text::<Toy>(SHA2).is_ok());
     assert!(Version::<'static>::from_text::<Toy>("1.2.3").is_ok());
     assert!(Requirement::<'static>::from_text::<Toy>("^1.2").is_ok());
     assert_eq!(
-        bad::<Commit<'static>>("abc"),
+        bad::<Commit>("abc"),
         BadValue::new("commit", Got::Text("abc"))
     );
     assert_eq!(
@@ -491,14 +507,14 @@ fn each_kind_is_read_from_text_and_from_a_literal() {
         bad::<Requirement<'static>>("^"),
         BadValue::new("requirement", Got::Text("^"))
     );
-    assert!(Commit::<'static>::from_literal::<Toy>(Literal::Str(SHA1)).is_ok());
+    assert!(Commit::from_literal::<Toy>(Literal::Str(SHA1)).is_ok());
     assert_eq!(
-        Commit::<'static>::from_literal::<Toy>(Literal::Int(1)).unwrap_err(),
+        Commit::from_literal::<Toy>(Literal::Int(1)).unwrap_err(),
         BadValue::new("commit", Got::Int)
     );
     assert_eq!(
         Sha256::from_literal::<Toy>(Literal::Bool(true)).unwrap_err(),
         BadValue::new("sha256", Got::Bool)
     );
-    const { assert!(Commit::<'static>::QUOTED) };
+    const { assert!(Commit::QUOTED) };
 }

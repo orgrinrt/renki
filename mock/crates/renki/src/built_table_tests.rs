@@ -249,7 +249,10 @@ fn a_reader_beside_the_launcher_keeps_the_row_the_launcher_takes() {
     .unwrap();
     let taken = launcher.row.expect("the launcher's row");
     assert!(launcher.present && present);
-    assert_eq!((taken.rev, taken.url, taken.sha256), (rev, url, sha));
+    assert_eq!(
+        (taken.rev.to_string(), taken.url, taken.sha256),
+        (rev, url, sha)
+    );
 }
 
 #[test]
@@ -296,7 +299,14 @@ fn a_target_with_dots_is_taken_from_a_quoted_table_name() {
     );
     let table = Table::read_for(&T, &path, name).unwrap();
     assert!(table.present);
-    assert_eq!(table.row.expect("the row of the quoted target").rev, REV);
+    assert_eq!(
+        table
+            .row
+            .expect("the row of the quoted target")
+            .rev
+            .as_str(),
+        REV
+    );
     // the target the launcher was not built for leaves a table with no row
     assert_eq!(Table::read_for(&T, &path, "thumbv8m").unwrap().row, None);
 }

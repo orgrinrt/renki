@@ -13,7 +13,7 @@ fn at_lock(f: &Fixture, lock: &Path, commit: &str, version: &str) -> PinAt {
     let reference = Reference::Range("^0.4".into());
     std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
     let (tag, version) = (Some(version.to_string()), Some(version.to_string()));
-    Locked::new(reference.clone(), &f.remote.url(), commit, tag, version)
+    crate::test_fixtures::locked_at(reference.clone(), &f.remote.url(), commit, tag, version)
         .write(lock, "widget")
         .unwrap();
     PinAt {
@@ -50,8 +50,14 @@ fn two_repositories_on_one_pin_with_different_locks_are_each_told_on_one_day() {
         assert!(said.contains(&at.lock.display().to_string()), "{said}");
     }
     assert_eq!(f.records(), 2);
-    assert_eq!(f.record(&a).unwrap().of, Asked::new(&a.pin, &one));
-    assert_eq!(f.record(&b).unwrap().of, Asked::new(&b.pin, &two));
+    assert_eq!(
+        f.record(&a).unwrap().of,
+        Asked::new(&a.pin, Some(&Revision::as_written(&one)))
+    );
+    assert_eq!(
+        f.record(&b).unwrap().of,
+        Asked::new(&b.pin, Some(&Revision::as_written(&two)))
+    );
 }
 
 // Fails if the record is named by the lock's path as it was written and not made canonical: the
@@ -123,7 +129,13 @@ fn a_record_of_another_locked_commit_is_asked_again() {
     );
     assert_eq!(f.daily(&at, NOW + 1), None);
     let held = f.record(&at).unwrap();
-    assert_eq!((held.asked, held.of), (NOW + 1, Asked::new(&at.pin, &two)));
+    assert_eq!(
+        (held.asked, held.of),
+        (
+            NOW + 1,
+            Asked::new(&at.pin, Some(&Revision::as_written(&two)))
+        )
+    );
     assert_ne!(one, two);
 }
 

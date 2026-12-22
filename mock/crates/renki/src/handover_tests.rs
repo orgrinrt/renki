@@ -153,8 +153,22 @@ fn a_built_file_that_is_no_format_this_machine_runs_is_removed_and_the_commit_ru
     let calls = f.calls.borrow();
     assert_eq!(calls[0].0, f.kept().join("bin/engine"));
     assert_ne!(calls[1].0, calls[0].0, "the same engine was run again");
-    assert_eq!(calls[0].1.commit.as_deref(), Some(COMMIT));
-    assert_eq!(calls[1].1.commit.as_deref(), Some(COMMIT));
+    assert_eq!(
+        calls[0]
+            .1
+            .commit
+            .as_ref()
+            .map(crate::revision::Revision::as_str),
+        Some(COMMIT)
+    );
+    assert_eq!(
+        calls[1]
+            .1
+            .commit
+            .as_ref()
+            .map(crate::revision::Revision::as_str),
+        Some(COMMIT)
+    );
 }
 
 // Fails if the line of a removed file is not said, is said after the registry's line of the source
