@@ -126,6 +126,57 @@ fn a_pin_key_in_the_persons_file_is_an_unknown_key_with_a_setting_beside_it_take
     }
 }
 
+// Fails when the refusal of a key of the person's file names it by the name it
+// shares with the repository's, or names the base for a key a layer holds.
+#[test]
+fn a_refused_key_of_the_persons_file_is_said_with_that_files_path() {
+    let home = tempfile::tempdir().expect("temporary directory");
+    let checkout = tempfile::tempdir().expect("temporary directory");
+    let repo = file(checkout.path(), "t.toml", "strict = true\n");
+    let line = |path: &Path| {
+        format!(
+            "your file {} names \"nope\", which t has no setting called; `t config schema` lists \
+             them",
+            path.display()
+        )
+    };
+    let user = file(home.path(), "t.toml", "nope = 1\n");
+    assert_eq!(settings(&user, &repo), Err(line(&user)));
+    // A layer beside it is named by its own path.
+    file(home.path(), "t.toml", "theme = \"light\"\n");
+    let layer = file(home.path(), "t.work.toml", "nope = 1\n");
+    assert_eq!(settings(&user, &repo), Err(line(&layer)));
+}
+
+// Fails when either refusal of a key in the repository's files names the base
+// for a key a layer holds, or leaves out whose file it is.
+#[test]
+fn a_refused_key_of_the_repositorys_files_is_said_with_the_layer_that_holds_it() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let user = dir.path().join("none-user.toml");
+    let unknown = |file: &str| {
+        format!(
+            "the repository's {file} names \"nope\", which t has no setting called and reads for \
+             no pin; `t config schema` lists the settings"
+        )
+    };
+    let misplaced = |file: &str| {
+        format!(
+            "the repository's {file} sets \"theme\", which is a user setting and does not belong \
+             in a repository file"
+        )
+    };
+    let repo = file(dir.path(), "t.toml", "nope = 1\n");
+    assert_eq!(settings(&user, &repo), Err(unknown("t.toml")));
+    file(dir.path(), "t.toml", "theme = \"light\"\n");
+    assert_eq!(settings(&user, &repo), Err(misplaced("t.toml")));
+    file(dir.path(), "t.toml", "strict = true\n");
+    file(dir.path(), "t.work.toml", "nope = 1\n");
+    assert_eq!(settings(&user, &repo), Err(unknown("t.work.toml")));
+    file(dir.path(), "t.work.toml", "theme = \"light\"\n");
+    assert_eq!(settings(&user, &repo), Err(misplaced("t.work.toml")));
+}
+
 // Fails when a layer beside the repository's file is not read, so that a
 // setting in it does not override the base.
 #[test]

@@ -231,6 +231,31 @@ fn unknown_and_misplaced_keys_skip_meta_and_name_their_layer() {
 }
 
 #[test]
+fn a_key_under_a_persons_setting_is_that_setting_misplaced() {
+    // Mutation: comparing whole keys passes the first two over; answering the key held in place of
+    // the setting's fails them; taking a key by its first letters refuses the control.
+    let rows = [
+        Setting::<Text, User>::new("spawn.repos", "", "").row::<Toy>(),
+        Setting::<Text, Either>::new("open", "", "").row(),
+    ];
+    let (b, l) = (
+        doc("spawn.repos.home = \"a\"\n"),
+        doc("spawn.repos.deep.home = 1\nspawn.repos = \"a\"\n"),
+    );
+    let repo = [layer("app.toy", &b), layer("app.local.toy", &l)];
+    assert_eq!(labelled(misplaced_keys(&rows, &repo)), [
+        ("spawn.repos", "app.toy"),
+        ("spawn.repos", "app.local.toy"),
+        ("spawn.repos", "app.local.toy"),
+    ]);
+    // the control: a key above the setting, one beside it, one that begins with its name, and one
+    // under a setting the repository's file is read for
+    let b = doc("spawn = 1\nspawn.repoz = 1\nspawn.repos-dir = 1\nopen.x = 1\n");
+    let repo = [layer("app.toy", &b)];
+    assert!(labelled(misplaced_keys(&rows, &repo)).is_empty());
+}
+
+#[test]
 fn a_repo_only_setting_is_not_read_from_the_persons_stack() {
     let rows = [Setting::<Int, Repo>::new("strict", "0", "").row::<Toy>()];
     let u = doc("strict = 1\n");

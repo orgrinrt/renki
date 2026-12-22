@@ -122,6 +122,54 @@ fn each_lock_that_does_not_read_is_refused_by_its_line() {
 }
 
 #[test]
+fn a_field_that_repeats_the_pin_is_refused_where_it_is_not_the_pins() {
+    // Mutation: taking a tag pin's tag, or an exact version's version, as the lock holds it fails
+    // the line: the engine would be labelled by one the pin does not name, or the registry asked
+    // for another version.
+    assert_eq!(
+        of(&format!(
+            "form = \"tag\"\nvalue = \"v9\"\nurl = \"u\"\ncommit = \"{C}\"\ntag = \"v8\"\n"
+        )),
+        "the lock's tag is v8, and a tag pin's lock holds the tag as written, v9"
+    );
+    let version = |version: &str| {
+        format!(
+            "form = \"version\"\nvalue = \"1.2.3\"\nurl = \"u\"\ncommit = \"{C}\"\ntag = \
+             \"v1.2.3\"\nversion = \"{version}\"\n"
+        )
+    };
+    assert_eq!(
+        of(&version("1.2.4")),
+        "the lock's version is 1.2.4, and a version pin's lock holds the version as written, 1.2.3"
+    );
+    // The control: the pin's own version is read, under a tag spelled as a hook spells it.
+    assert!(Locked::parse(&version("1.2.3")).is_ok());
+}
+
+#[test]
+fn a_version_that_is_none_is_refused_by_the_kinds_line() {
+    // Mutation: taking a range's version as any text fails the first two; holding it against the
+    // range fails the third.
+    let range = |version: &str| {
+        format!(
+            "form = \"range\"\nvalue = \"^1\"\nurl = \"u\"\ncommit = \"{C}\"\ntag = \
+             \"1.4.0\"\nversion = \"{version}\"\n"
+        )
+    };
+    for bad in ["1.4", "any text"] {
+        assert_eq!(
+            of(&range(bad)),
+            format!(
+                "the lock's version for a range pin: {bad:?} is no version: major.minor.patch, \
+                 with an optional -pre and +build"
+            )
+        );
+    }
+    assert!(Locked::parse(&range("2.0.0")).is_ok());
+    assert!(Locked::parse(&range("1.4.0")).is_ok());
+}
+
+#[test]
 fn a_lock_is_of_a_pin_only_where_its_form_value_and_url_are_the_pins() {
     // Mutation: a lock taken for a pin on another url, or of another form, fails this.
     let tag = Locked::new(Reference::Tag("v9".into()), "u", C, Some("v9".into()), None);

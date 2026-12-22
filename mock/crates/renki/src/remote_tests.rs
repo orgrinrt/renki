@@ -280,3 +280,72 @@ fn a_deadline_passed_in_the_ask_is_no_lost_commit() {
     ));
     assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
 }
+
+/// The variable that tells the test binary, started again by the next test, to run the ask.
+const ELSEWHERE: &str = "RENKI_TEST_ANOTHER_LOCALE";
+
+// Fails if the fetch of a lost commit is left to the person's locale: the test binary is started
+// again with every variable of the locale naming another one, to run the test below, whose git
+// words the refusal by them.
+#[test]
+fn a_lost_commit_is_found_under_another_locale() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "remote::tests::the_ask_another_locale_is_set_for",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("LC_ALL", "fi_FI.UTF-8")
+        .env("LC_MESSAGES", "fi_FI.UTF-8")
+        .env("LANG", "fi_FI.UTF-8")
+        .env("LANGUAGE", "fi")
+        .env(ELSEWHERE, "1")
+        .output()
+        .unwrap();
+    let said =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "the ask did not run: {said}");
+}
+
+// Runs the ask of the test above where the variable is set, and is no check where it is not.
+//
+// The git it hands in words the refusal of a fetch as gettext picks a message: `LC_ALL` first, then
+// `LC_MESSAGES`, then `LANG`, and English for `C` alone. So the test says the same on a machine
+// with no translation of git.
+#[test]
+fn the_ask_another_locale_is_set_for() {
+    if std::env::var_os(ELSEWHERE).is_none() {
+        return;
+    }
+    let r = Remote::new();
+    r.commit("one");
+    let git = crate::test_fixtures::GitStandingIn::new(
+        &r.scratch("git"),
+        "case \" $* \" in *\" fetch \"*)\n\
+         locale=\"${LC_ALL:-${LC_MESSAGES:-$LANG}}\"\n\
+         case \"$locale\" in C) echo 'fatal: remote error: upload-pack: not our ref 1' >&2 ;;\n\
+         *) echo 'kohtalokas: etävirhe: upload-pack: ei meidän viitteemme 1' >&2 ;; esac\n\
+         exit 128 ;; esac",
+    );
+    let lacks = |git: &crate::test_fixtures::GitStandingIn| {
+        lacks_commit(
+            git,
+            &r.url(),
+            &full(&"1".repeat(40)),
+            &r.scratch("cache"),
+            ASK_DEADLINE,
+        )
+    };
+    assert!(
+        lacks(&git),
+        "the refusal was worded for the person's locale"
+    );
+    // The control: a refusal in another language is no lost commit.
+    let foreign = crate::test_fixtures::GitStandingIn::new(
+        &r.scratch("foreign"),
+        "case \" $* \" in *\" fetch \"*) echo 'ei meidän viitteemme' >&2; exit 128 ;; esac",
+    );
+    assert!(!lacks(&foreign));
+}

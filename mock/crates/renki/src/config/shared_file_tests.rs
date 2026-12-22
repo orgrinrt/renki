@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use renki_config::{Bool, Choice, Declared, Either, Repo, Setting, User, choices};
+use renki_config::{Bool, Choice, Declared, Either, Repo, Setting, Text, User, choices};
 
 use super::*;
 use crate::tool::{RepoFile, Tool};
@@ -210,6 +210,62 @@ fn a_misspelt_setting_is_the_engines_key_where_the_engine_reads_the_file_and_ref
     assert!(has(&all, "strict", "true"), "{all:?}");
     let refused = resolved(&OWN, None, Some("strcit = true\n")).expect_err("a misspelt setting");
     assert!(refused.contains("\"strcit\""), "{refused}");
+}
+
+/// A tool with a person's setting under a table, whose engine reads the
+/// repository's file.
+const NESTED: Tool = Tool {
+    settings: &[
+        Setting::<Text, User>::new("spawn.repos", "", "Where the repositories are.").row(),
+        Setting::<Bool, Either>::new("loud", "false", "Whether it talks.").row(),
+    ],
+    ..SHARED
+};
+
+// Fails when a person's setting written as a table in the engine's file is
+// taken for a key of the engine's, or is refused by the key under it and not
+// the setting's.
+#[test]
+fn a_persons_setting_written_as_a_table_is_refused_by_the_settings_key() {
+    for repo in [
+        "[spawn.repos]\nhome = \"/src\"\n",
+        "[spawn.repos.deep]\nhome = 1\n",
+        "[[spawn.repos]]\nhome = \"/src\"\n",
+        "spawn.repos = \"/src\"\n",
+    ] {
+        let refused = resolved(&NESTED, None, Some(repo)).expect_err(repo);
+        assert!(
+            refused.contains(" sets \"spawn.repos\", which is a user setting"),
+            "{repo}: {refused}"
+        );
+    }
+}
+
+// Fails when a key that names no setting of the person's is refused for being
+// near one: a key above it, one beside it, or one that only begins with its
+// name.
+#[test]
+fn a_key_above_or_beside_a_persons_setting_is_the_engines() {
+    for repo in [
+        "spawn = \"x\"\n",
+        "[spawn]\nrepoz = \"/src\"\n",
+        "[spawn]\nrepos-dir = \"/src\"\n",
+        "[spawning]\nrepos = 1\n",
+    ] {
+        let all = resolved(&NESTED, None, Some(repo)).expect(repo);
+        assert!(has(&all, "spawn.repos", ""), "{repo}: {all:?}");
+    }
+    // the control: a launcher that owns the file refuses the first as an
+    // unknown key
+    let own = Tool {
+        repo_file: RepoFile::LauncherOnly,
+        ..NESTED
+    };
+    let refused = resolved(&own, None, Some("spawn = \"x\"\n")).expect_err("an unknown key");
+    assert!(
+        refused.contains("\"spawn\"") && refused.contains("has no setting called"),
+        "{refused}"
+    );
 }
 
 // Fails when a tool with no settings refuses a key of either file, whatever it
