@@ -303,9 +303,10 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
 fn have_the_wanted(tool: &Tool) -> Result<(), String> {
     let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
     let err = crate::say::stderr();
-    apart::Apart::of(&cache::cache_root(tool)?, &root).have_the_wanted(&err, |want| {
+    let apart = apart::Apart::of(&cache::cache_root(tool)?, &root);
+    apart.have_the_wanted(&err, |want| {
         having(tool, &root, &err, |having| {
-            having.wanted(want, &ASKING, cache::ensure_built)
+            having.wanted(want, &apart, &ASKING, cache::ensure_built)
         })
     })
 }

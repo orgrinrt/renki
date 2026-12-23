@@ -73,7 +73,10 @@ fn a_launcher_under_a_build_script_returns_at_once_while_another_holds_the_keys_
     assert!(!err.is_refused(), "{err:?}");
     let message = err.into_message();
     assert!(message.contains("build script"), "{message}");
-    assert!(message.contains("Run `t` once from a shell"), "{message}");
+    assert!(
+        message.contains("Run `t pin build` once from a shell"),
+        "{message}"
+    );
 }
 
 #[test]

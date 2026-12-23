@@ -45,17 +45,44 @@ fn an_empty_variable_counts_as_unset() {
 #[test]
 fn the_refusal_names_the_build_script_and_the_command_to_run() {
     let err = refuse_inside_a_build_script(
-        &the_tool("t"),
+        &what_builds(&T),
         Path::new("/repo"),
         reading(&["CARGO", "OUT_DIR", "TARGET", "HOST"]),
     )
     .unwrap_err();
     assert!(err.contains("build script"), "{err}");
-    assert!(err.contains("Run `t` once from a shell in /repo"), "{err}");
+    assert!(
+        err.contains("Run `t pin build` once from a shell in /repo"),
+        "{err}"
+    );
     assert!(err.contains("TARGET"), "{err}");
 }
 
 #[test]
 fn outside_a_build_script_nothing_is_refused() {
-    assert!(refuse_inside_a_build_script(&the_tool("t"), Path::new("/repo"), reading(&[])).is_ok());
+    assert!(
+        refuse_inside_a_build_script(&what_builds(&T), Path::new("/repo"), reading(&[])).is_ok()
+    );
+}
+
+const T: Tool = Tool {
+    short: "t",
+    ..Tool::CONVENTIONS
+};
+
+// Fails if the refusal of a tool whose runs may take the engine before names a run, which then builds
+// nothing, or if one whose runs always wait is told of a query it has not.
+#[test]
+fn what_builds_is_the_query_that_waits_where_the_tool_has_one() {
+    const OWN: Tool = Tool {
+        pin_query: Some("engine"),
+        ..T
+    };
+    const NONE: Tool = Tool {
+        pin_query: None,
+        ..T
+    };
+    assert_eq!(what_builds(&T), "`t pin build`");
+    assert_eq!(what_builds(&OWN), "`t engine build`");
+    assert_eq!(what_builds(&NONE), "`t`");
 }

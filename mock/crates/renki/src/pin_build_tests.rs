@@ -88,7 +88,8 @@ impl Fixture {
     /// The engine of `want` had by `build`.
     fn have(&self, want: &Want, build: impl Build) -> Result<(), String> {
         let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
-        self.with(|h| h.wanted(want, &asking, build))
+        let apart = Apart::of(&self.path("cache"), &self.path("repo"));
+        self.with(|h| h.wanted(want, &apart, &asking, build))
     }
 
     fn said(&self) -> String {
@@ -97,6 +98,11 @@ impl Fixture {
 
     fn key(&self) -> String {
         compute_key("u", COMMIT, &rustc_fingerprint(Some(&self.path("repo"))))
+    }
+
+    /// When the engine of the checkout's row was wanted.
+    fn wanted(&self) -> u64 {
+        Registry::load(&registry_path(&self.path("state"))).consumers[0].wanted
     }
 
     /// The row's key of the checkout, as the registry has it.
@@ -259,6 +265,7 @@ fn the_verb_has_the_pins_own_engine_and_says_so() {
     let f = Fixture::new();
     lock_of("dev").write(&f.at.lock, "widget").unwrap();
     let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
+    let before = crate::now_millis();
     let line = f.with(|h| h.waited_for(&asking, builds));
     assert_eq!(
         line,
@@ -267,6 +274,7 @@ fn the_verb_has_the_pins_own_engine_and_says_so() {
         ))
     );
     assert_eq!(f.row(), Some(f.key()));
+    assert!((before ..= crate::now_millis()).contains(&f.wanted()));
     let refused = Fixture::new();
     lock_of("dev").write(&refused.at.lock, "widget").unwrap();
     let answer = refused.with(|h| h.waited_for(&asking, refuses));
@@ -300,4 +308,24 @@ fn a_want_of_a_commit_the_remote_has_lost_says_how_the_lock_is_put_right() {
             remote.url()
         ))
     );
+}
+
+// Fails if an engine asked for before a run had another, and again after it while it was built, is
+// left to nobody.
+#[test]
+fn a_build_asked_for_again_takes_the_row_of_a_run_in_between() {
+    let f = Fixture::new();
+    let text = lock_of("dev").render("widget");
+    let apart = Apart::of(&f.path("cache"), &f.path("repo"));
+    let want = f.want(text.clone(), 1);
+    let answer = f.have(
+        &want,
+        |t: &Tool, cache: &Path, key: &str, r: &Resolved, root: &Path| {
+            ran_on(&f, "fedcba9876543210", crate::now_millis());
+            apart.want(&want.key, &text).unwrap();
+            builds(t, cache, key, r, root)
+        },
+    );
+    assert_eq!(answer, Ok(()));
+    assert_eq!(f.row(), Some(f.key()));
 }

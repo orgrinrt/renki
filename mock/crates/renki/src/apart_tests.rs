@@ -77,18 +77,35 @@ fn a_lock_handed_on_is_held_until_the_other_process_ends() {
 fn what_a_checkout_wants_reads_back_with_the_time_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     assert!(at(&dir).wanted().unwrap_err().contains("could not be read"));
-    let before = crate::millis(SystemTime::now() - Duration::from_secs(5));
+    let before = crate::now_millis();
     at(&dir).want(KEY, "a = 1\n\nb = 2\n").unwrap();
     let wanted = at(&dir).wanted().unwrap();
     assert_eq!(
         (wanted.key.as_str(), wanted.text.as_str()),
         (KEY, "a = 1\n\nb = 2\n")
     );
-    assert!(wanted.at > before);
+    assert!((before ..= crate::now_millis()).contains(&wanted.at));
     at(&dir).want(NEXT, "c = 3\n").unwrap();
     assert_eq!(at(&dir).wanted().unwrap().key, NEXT);
     let other = Apart::of(dir.path(), Path::new("/other"));
     assert!(other.wanted().is_err());
+    std::fs::write(at(&dir).file("wanted"), "half of one").unwrap();
+    assert!(at(&dir).wanted().unwrap_err().contains("holds no key"));
+}
+
+// Fails if an engine asked for again while it is built is held to the first time it was, or to a time
+// another engine was asked for.
+#[test]
+fn an_engine_is_counted_from_when_it_was_asked_for_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let apart = at(&dir);
+    apart.want(KEY, "text").unwrap();
+    let first = apart.wanted().unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    apart.want(KEY, "text").unwrap();
+    assert!(apart.asked_last(&first) > first.at);
+    apart.want(NEXT, "text").unwrap();
+    assert_eq!(apart.asked_last(&first), first.at);
 }
 
 // Fails if the build ends while something else is wanted, builds what was passed over meanwhile, or
@@ -127,9 +144,13 @@ fn a_refused_build_leaves_its_log_and_the_next_is_gone_on_with() {
     said(&apart, "cargo said no\n");
     said_before(&apart, NEXT);
     let log = RefCell::new(OpenOptions::new().append(true).open(apart.log()).unwrap());
+    let ended = std::cell::Cell::new(None);
     let answer = apart.have_the_wanted(&log, |want| {
         if want.key == KEY {
             apart.want(NEXT, "second").unwrap();
+            // The hour is counted from here, and not from where the build began.
+            std::thread::sleep(Duration::from_millis(60));
+            ended.set(Some(SystemTime::now()));
             return Err("widget: refused".to_owned());
         }
         Ok(())
@@ -140,6 +161,10 @@ fn a_refused_build_leaves_its_log_and_the_next_is_gone_on_with() {
         "cargo said no\nwidget: refused\n"
     );
     assert!(!apart.failure(NEXT).log().exists(), "it was built since");
+    let kept = std::fs::metadata(apart.failure(KEY).log()).unwrap();
+    // A file system may date a file by the tick before.
+    let tick = Duration::from_millis(20);
+    assert!(kept.modified().unwrap() + tick >= ended.get().unwrap());
 }
 
 fn said_before(apart: &Apart, key: &str) {
@@ -183,7 +208,7 @@ fn a_build_that_panics_is_a_failure() {
 }
 
 // Fails if a failure is forgotten before its hour is over, kept after it, or read from a time that has
-// not come, or if its hour is not counted from when it failed.
+// not come.
 #[test]
 fn a_failure_holds_for_an_hour_and_not_from_a_time_to_come() {
     let dir = tempfile::tempdir().unwrap();
@@ -208,6 +233,9 @@ fn the_sweep_takes_what_is_a_day_old_and_not_of_a_build_under_way() {
     let dir = tempfile::tempdir().unwrap();
     let (apart, running) = (at(&dir), Apart::of(dir.path(), Path::new("/running")));
     let _held = running.take().unwrap().expect("nobody holds it");
+    // One with nothing but the lock a build once held.
+    let idle = Apart::of(dir.path(), Path::new("/idle"));
+    drop(idle.take().unwrap());
     for each in [&apart, &running] {
         each.want(KEY, "text").unwrap();
         said(each, "said");
@@ -222,5 +250,5 @@ fn the_sweep_takes_what_is_a_day_old_and_not_of_a_build_under_way() {
     assert_eq!(there(&apart), [false, false]);
     assert!(!apart.failure(KEY).log().exists());
     assert_eq!(there(&running), [true, true], "its build is under way");
-    assert!(running.file("lock").is_file());
+    assert!(running.file("lock").is_file() && idle.file("lock").is_file());
 }

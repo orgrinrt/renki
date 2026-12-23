@@ -14,7 +14,6 @@
 
 use std::ffi::{OsStr, c_int};
 use std::fs::{File, OpenOptions};
-use std::io::Read as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -95,12 +94,17 @@ impl Apart {
     }
 
     /// Write down that the checkout wants the engine of `key`, whose resolution is
-    /// `text`: to a scratch file renamed over what it wanted before.
+    /// `text`, and that it does now: to a scratch file renamed over what it wanted
+    /// before. The time is written and not left to the file system, whose own may be
+    /// in whole seconds or by another clock.
     pub(crate) fn want(&self, key: &str, text: &str) -> Result<(), String> {
         let wanted = self.file("wanted");
         let scratch = self.file(&format!("wanted.{}", std::process::id()));
         std::fs::create_dir_all(&self.dir)
-            .and_then(|()| std::fs::write(&scratch, format!("{key}\n{text}")))
+            .and_then(|()| {
+                let now = crate::now_millis();
+                std::fs::write(&scratch, format!("{key}\n{now}\n{text}"))
+            })
             .and_then(|()| std::fs::rename(&scratch, &wanted))
             .map_err(|e| {
                 let _ = std::fs::remove_file(&scratch);
@@ -111,24 +115,30 @@ impl Apart {
     /// What the checkout wants now.
     pub(crate) fn wanted(&self) -> Result<Want, String> {
         let wanted = self.file("wanted");
-        let unread = |e: std::io::Error| format!("{} could not be read: {e}", wanted.display());
-        // The time and the text of one file, whatever is renamed over it meanwhile.
-        let mut file = File::open(&wanted).map_err(unread)?;
-        let at = file
-            .metadata()
-            .and_then(|m| m.modified())
-            .map_err(unread)
-            .map(crate::millis)?;
-        let mut written = String::new();
-        file.read_to_string(&mut written).map_err(unread)?;
-        let (key, text) = written
-            .split_once('\n')
-            .ok_or_else(|| format!("{} names no key", wanted.display()))?;
+        let unread = |why: &str| format!("{} could not be read: {why}", wanted.display());
+        let written = std::fs::read_to_string(&wanted).map_err(|e| unread(&e.to_string()))?;
+        let mut lines = written.splitn(3, '\n');
+        let (Some(key), Some(at), Some(text)) = (
+            lines.next(),
+            lines.next().and_then(|at| at.parse().ok()),
+            lines.next(),
+        ) else {
+            return Err(unread("it holds no key, time and resolution"));
+        };
         Ok(Want {
             key: key.to_owned(),
             text: text.to_owned(),
             at,
         })
+    }
+
+    /// When the checkout asked for `want` last, which is while it was built where a run
+    /// asked for it again.
+    pub(crate) fn asked_last(&self, want: &Want) -> u64 {
+        match self.wanted() {
+            Ok(now) if now.is(want) => now.at,
+            _ => want.at,
+        }
     }
 
     /// The failure of the build of `key`, of any checkout.

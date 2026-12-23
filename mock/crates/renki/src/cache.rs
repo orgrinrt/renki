@@ -448,7 +448,7 @@ pub(crate) fn ensure_built_in(
     // Before the key's directory and its lock: a launcher outside the build holding the lock
     // can itself be waiting on the build directory's, which the build that started this
     // build script holds until the script returns.
-    crate::nested::refuse_inside_a_build_script(&crate::nested::the_tool(tool.short), dir, var)?;
+    crate::nested::refuse_inside_a_build_script(&crate::nested::what_builds(tool), dir, var)?;
     std::fs::create_dir_all(&root)
         .map_err(|e| format!("could not create cache dir {}: {e}", root.display()))?;
 

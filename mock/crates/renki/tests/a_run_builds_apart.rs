@@ -214,16 +214,19 @@ impl World {
             .collect()
     }
 
+    /// Whether the process `pid` runs a program whose path holds `program`.
+    fn runs(&self, pid: u32, program: &str) -> bool {
+        std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| {
+            let path = line.split(|b| *b == 0).next().unwrap_or_default();
+            String::from_utf8_lossy(path).contains(program)
+        })
+    }
+
     /// How many of them run a program whose path holds `program`.
     fn running_as(&self, program: &str) -> usize {
         self.running()
             .iter()
-            .filter(|pid| {
-                std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| {
-                    let path = line.split(|b| *b == 0).next().unwrap_or_default();
-                    String::from_utf8_lossy(path).contains(program)
-                })
-            })
+            .filter(|pid| self.runs(**pid, program))
             .count()
     }
 
@@ -314,6 +317,7 @@ fn the_build_holds_nothing_of_the_run() {
         .args(["-c", "exec 3>&1 >/dev/null; exec \"$0\""])
         .arg(launcher())
         .current_dir(w.path("repo"))
+        .env("MAKEFLAGS", "-j --jobserver-auth=8,9")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -332,6 +336,15 @@ fn the_build_holds_nothing_of_the_run() {
         .filter(|pid| *pid != run.id())
         .collect();
     assert!(!beside.is_empty());
+    let launcher = launcher().to_str().unwrap();
+    for pid in beside.iter().filter(|pid| w.runs(**pid, launcher)) {
+        let given = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+        let given = String::from_utf8_lossy(&given);
+        assert!(
+            !given.contains("jobserver-auth"),
+            "the jobs of a cargo that may be gone"
+        );
+    }
     for [parent, _, session, terminal] in beside.into_iter().filter_map(stat) {
         assert_ne!(parent, i64::from(run.id()), "a child of the engine");
         assert_ne!(session, ours, "in the run's own session");
@@ -502,7 +515,14 @@ fn a_run_below_the_root_with_a_relative_cache_comes_to_run_what_was_built() {
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     };
     assert_eq!(run(), "one");
-    w.until("the engine", || run() == "two");
+    // Built and recorded where the runs look, though none has been on it yet.
+    let registry = w.path("state/registry.toml");
+    w.until("the engine", || {
+        std::fs::read_to_string(&registry)
+            .unwrap()
+            .contains(&w.at[1])
+    });
+    assert_eq!(run(), "two");
 }
 
 // Fails if a line that cannot be written, as to a log on a full disk, ends the launcher where it is said,
@@ -527,4 +547,78 @@ fn a_line_that_cannot_be_written_ends_nothing() {
     assert!(
         w.path("cache/builds").is_dir() && w.run(&["pin", "build"]).1.contains("has its engine")
     );
+}
+
+// Fails if a build takes the checkout from an engine a run had after the build was asked for: the lock
+// is moved to `two`, moved back, and `one` is run as its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_engine_a_run_had_since_the_build_was_asked_for_stays() {
+    let mut w = World::new();
+    let lock = std::fs::read_to_string(w.path("repo/widget.lock")).unwrap();
+    w.engine("two", "");
+    w.pull();
+    w.hold();
+    assert_eq!(w.run(&[]).0, "one");
+    w.write("repo/widget.lock", &lock);
+    let (printed, said) = w.run(&[]);
+    assert_eq!(printed, "one");
+    assert!(!said.contains("being built"), "{said}");
+    w.release();
+    w.settle();
+    let registry = std::fs::read_to_string(w.path("state/registry.toml")).unwrap();
+    let row = registry.split("[[").find(|row| row.starts_with("consumer"));
+    assert!(row.unwrap().contains(&w.at[0]), "{registry}");
+}
+
+// Fails if a remote that does not answer keeps a run with a lock, or one of a branch it has had before,
+// from its engine, or starts a build, or if one with neither runs something.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_remote_that_does_not_answer_leaves_the_engine_there_was() {
+    let w = World::new();
+    std::fs::rename(w.path("remote"), w.path("gone")).unwrap();
+    let (printed, said) = w.run(&[]);
+    assert_eq!(
+        (printed.as_str(), said.as_str()),
+        ("one", ""),
+        "with a lock"
+    );
+    std::fs::remove_file(w.path("repo/widget.lock")).unwrap();
+    assert_eq!(w.run(&[]).0, "one", "the branch's last head");
+    w.write("repo/widget.local.toml", "widget_branch = \"dev\"\n");
+    assert_eq!(w.run(&[]).0, "one", "an override of it");
+    assert!(w.running().is_empty());
+    std::fs::remove_dir_all(w.path("cache")).unwrap();
+    std::fs::remove_file(w.path("repo/widget.local.toml")).unwrap();
+    let _ = std::fs::remove_file(w.path("repo/widget.lock"));
+    let out = w.widget(&[]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!((out.status.code(), out.stdout.len()), (Some(1), 0));
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(said.contains("could not be asked for branch dev"), "{said}");
+}
+
+// Fails if a build script is given the engine before, or is told to run something that does not leave
+// the pin's engine built when it returns.
+#[test]
+fn what_a_build_script_is_told_to_run_builds_the_engine_it_waits_for() {
+    let mut w = World::new();
+    w.engine("two", "");
+    w.pull();
+    let nested = || {
+        let mut run = w.widget(&[]);
+        for var in ["CARGO", "OUT_DIR", "TARGET", "HOST"] {
+            run.env(var, "x");
+        }
+        let out = run.stdin(Stdio::null()).output().unwrap();
+        (
+            String::from_utf8(out.stdout).unwrap().trim().to_owned(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let (printed, said) = nested();
+    assert_eq!(printed, "");
+    assert!(said.contains("Run `widget pin build` once"), "{said}");
+    w.run(&["pin", "build"]);
+    assert_eq!(nested().0, "two");
 }

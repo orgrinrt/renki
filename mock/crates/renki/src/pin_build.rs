@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use crate::apart::Want;
+use crate::apart::{Apart, Want};
 use crate::ask::SshSources;
 use crate::lock::Locked;
 use crate::pin;
@@ -67,10 +67,12 @@ impl<S: Say> Having<'_, S> {
 
     /// The engine `want` names had, for a run that is gone, or why not. A want
     /// that is not of the pin the checkout holds now is one it has moved on from,
-    /// and is no failure. What a refused build left is removed.
+    /// and is no failure. What a refused build left is removed. `apart` is where the
+    /// checkout says what it wants, asked again when the engine is had.
     pub(crate) fn wanted(
         &self,
         want: &Want,
+        apart: &Apart,
         asking: &Asking<'_, impl SshSources>,
         mut build: impl Build,
     ) -> Result<(), String> {
@@ -99,7 +101,7 @@ impl<S: Say> Having<'_, S> {
         };
         match run.have(&locked, &mut build, &Wait).map(Had::pinned) {
             Ok(built) => {
-                self.recorded(&built, want.at);
+                self.recorded(&built, apart.asked_last(want));
                 Ok(())
             },
             Err(e) => {

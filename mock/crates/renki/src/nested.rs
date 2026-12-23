@@ -16,6 +16,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::tool::Tool;
+
 /// The variables that together say a process is a build script's, or a descendant of one.
 pub(crate) const BUILD_SCRIPT_VARS: [&str; 4] = ["CARGO", "OUT_DIR", "TARGET", "HOST"];
 
@@ -35,9 +37,15 @@ pub(crate) fn process_var(name: &str) -> Option<OsString> {
     std::env::var_os(name)
 }
 
-/// The tool's own name as the command to run, for [`refuse_inside_a_build_script`].
-pub(crate) fn the_tool(short: &str) -> String {
-    format!("`{short}`")
+/// The command that builds `tool`'s engine and waits, for [`refuse_inside_a_build_script`]: `build`
+/// of its pin query, since a run may take an engine had before and return, or the tool alone where
+/// it has none, whose runs always wait.
+pub(crate) fn what_builds(tool: &Tool) -> String {
+    let short = tool.short;
+    match tool.pin_query {
+        Some(query) => format!("`{short} {query} {}`", crate::pin_build::VERB),
+        None => format!("`{short}`"),
+    }
 }
 
 /// What [`refuse_inside_a_build_script`] says to run where the tool's name is not known: the
