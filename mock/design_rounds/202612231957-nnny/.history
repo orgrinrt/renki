@@ -1,0 +1,50 @@
+d64baf4 chore: lock src changelist 202612231957-nnny
+384c28e fix: take a run outside every repository only where it was meant to go
+a6a7fd5 chore: lock doc changelist 202612231957-nnny
+2d30919 docs: follow the root a setting names on disk
+53546f6 docs: say which runs have no root to fall back on
+6bf4480 chore: unlock design round, deprecate its locked design
+71c3864 feat: let a tool's verbs run outside every repository
+2136cf7 docs: write the src changelist of a root to fall back on
+0f00a4b chore: lock doc changelist 202612231957-nnny
+525b797 docs: give verbs outside every repository a root to fall back on
+247fe55 docs: open a round on verbs outside every repository
+d407b45 chore: close design round 202612231829-j3am
+64c36a9 chore: lock src changelist 202612231829-j3am
+b3755df chore: record the tests of a build that runs apart
+19448e6 fix: count an engine from its last ask, and name the build that waits
+f73d6bf chore: lock doc changelist 202612231829-j3am
+3e1e18c docs: name the command that builds inside a build script's refusal
+0967802 docs: count an engine from when it was last asked for
+8ba05e8 chore: unlock design round, deprecate its locked design
+a551f0a fix: keep a checkout to one build and to the engine wanted last
+6ec242d chore: lock doc changelist 202612231829-j3am
+5acba01 docs: let the engine wanted last take a checkout's row
+8eda437 docs: say when a checkout's engine was wanted
+ac76bcf chore: unlock design round, deprecate its locked design
+880be7b test: kill a build once its first install has left a binary
+2dc9de8 feat: put an engine in its place only once it is checked
+9bad3a0 chore: lock doc changelist 202612231829-j3am
+1d4c8b1 docs: keep an engine only once it is known to be the pin's
+9f6bbdb chore: unlock design round, deprecate its locked design
+ff79621 feat: run an engine had before while the pin's is built apart
+ac35704 docs: write the src changelist of a build that runs apart
+2829837 chore: lock doc changelist 202612231829-j3am
+86d402f docs: let an engine had before stand in while the pin's is built apart
+ca82d90 docs: open a round on a build that runs apart from the command
+402b120 chore: close design round 202612231759-s4xy
+61caa32 chore: lock src changelist 202612231759-s4xy
+3bfac63 fix: follow a relative root on disk and take an empty one for none
+e5cf070 chore: lock doc changelist 202612231759-s4xy
+9cbc973 docs: follow a root named from the working directory on disk
+16f9129 chore: unlock design round, deprecate its locked design
+ca95720 fix: say a file that does not read alike in every query and run
+338e01d chore: lock doc changelist 202612231759-s4xy
+de96dc3 docs: say what a refused built row names and make a named root whole
+616511f chore: unlock design round, deprecate its locked design
+814362f test: record the whole run of refusals that name their file whole
+90b26d4 fix: name a refused manifest by whose it is and its whole path
+1f3294a docs: write the src changelist of refusals that name their file whole
+715f387 chore: lock doc changelist 202612231759-s4xy
+7f353ab docs: say every refusal of either file with whose it is and its path
+0a800eb docs: open a round on refusals that name their file whole
