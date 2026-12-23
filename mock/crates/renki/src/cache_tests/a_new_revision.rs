@@ -156,11 +156,19 @@ pub(super) enum StandIn {
     CleanFails,
     /// A `cargo` that only logs, every subcommand run as cargo runs it.
     Logged,
+    /// A `cargo` whose `clean` first writes every engine in place then to [`in_place_log`].
+    CleanLooks,
 }
 
 /// The `cargo` a stand-in runs as, every call's subcommand logged to `<tmp>/cargo-calls`.
 fn stand_in(tmp: &Path, which: StandIn) -> PathBuf {
+    let looks = format!(
+        "ls -d '{}'/*/bin/engine > '{}'",
+        tmp.join("cache/builds").display(),
+        in_place_log(tmp).display()
+    );
     let clean = match which {
+        StandIn::CleanLooks => looks.as_str(),
         StandIn::None => return PathBuf::from("cargo"),
         StandIn::CleanDoesNothing => "exit 0",
         StandIn::CleanFails => "echo 'clean refused on purpose' >&2; exit 1",
@@ -185,6 +193,11 @@ fn stand_in(tmp: &Path, which: StandIn) -> PathBuf {
 /// Where a stand-in logs the subcommands it was run with, one a line.
 pub(super) fn calls_log(tmp: &Path) -> PathBuf {
     tmp.join("cargo-calls")
+}
+
+/// Where [`StandIn::CleanLooks`] writes the engines in place, one path a line.
+pub(super) fn in_place_log(tmp: &Path) -> PathBuf {
+    tmp.join("in-place")
 }
 
 /// The key `rev` is installed into.
@@ -491,4 +504,34 @@ fn a_moved_pin_that_fails_on_a_stale_unit_forgets_it_and_runs_its_own_sources() 
     assert_eq!(install(tmp.path(), &repo, &one, &build), "one");
     // `install` panics with the refusal where the second revision did not build.
     assert_eq!(install(tmp.path(), &repo, &two, &build), "added");
+}
+
+// Fails if the first install of a moved revision, which took units the one before it left, puts its
+// binary where a run looks for a kept engine while it is still to be made again, or if what cargo
+// installed into is left, or its record is not moved in with the engine.
+#[test]
+fn an_engine_is_in_place_only_once_its_units_are_its_own() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = fixture_repo(tmp.path());
+    let (one, two) = (commit_word(&repo, "one"), commit_word(&repo, "two"));
+    let shared = tmp.path().join("shared");
+    let install = |rev: &str| {
+        install_with(
+            tmp.path(),
+            &repo,
+            rev,
+            &shared,
+            Layout::Older,
+            StandIn::CleanLooks,
+        )
+        .unwrap()
+    };
+    assert_eq!(install(&one), "one");
+    assert_eq!(install(&two), "two");
+    let seen = std::fs::read_to_string(in_place_log(tmp.path())).expect("the units were forgotten");
+    let first = key(tmp.path(), &one).join("bin/engine");
+    assert_eq!(seen.trim(), first.display().to_string());
+    let root = key(tmp.path(), &two);
+    assert!(!root.join(crate::extension::INSTALLING).exists());
+    assert!(root.join(".crates.toml").is_file());
 }

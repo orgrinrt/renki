@@ -363,9 +363,13 @@ impl Cargo {
         crate::nested::refuse_inside_a_build_script(crate::nested::THE_SAME_COMMAND, root, var)?;
         cargo_is_on_path()?;
         let build_dir = plan.build_dir.as_deref().unwrap_or(&plan.target_dir);
+        // Beside the engine's place and not in it: a run looks there before it takes any lock,
+        // and what the first install makes may be another revision's until its units are read.
+        let installing = into.join(INSTALLING);
+        let made = installing.join("bin").join(&plan.bin);
         let install = |attempt: &[String]| -> Result<(bool, String), String> {
             let mut cmd = cargo();
-            cmd.args(install_args(attempt, into, &plan.target_dir));
+            cmd.args(install_args(attempt, &installing, &plan.target_dir));
             crate::cache::in_selected_toolchain(&mut cmd, plan.dir.as_deref());
             set_build_dir(&mut cmd, plan.build_dir.as_deref(), &plan.target_dir);
             match named_revision(attempt) {
@@ -395,7 +399,7 @@ impl Cargo {
                 if units.iter().any(|u| u.fresh) {
                     forgotten = true;
                     if let Err(failed) = forget_units(&cargo, &units, plan) {
-                        let _ = std::fs::remove_file(into.join("bin").join(&plan.bin));
+                        let _ = std::fs::remove_file(&made);
                         return Err(failed);
                     }
                     let (again, messages) = install(attempt)?;
@@ -408,14 +412,14 @@ impl Cargo {
                     if !stale.is_empty() {
                         stale.sort_unstable();
                         stale.dedup();
-                        let _ = std::fs::remove_file(into.join("bin").join(&plan.bin));
+                        let _ = std::fs::remove_file(&made);
                         return Err(stale_units(&stale, build_dir));
                     }
                 }
             }
             Ok(if !ok {
                 Attempt::Failed
-            } else if into.join("bin").join(&plan.bin).is_file() {
+            } else if made.is_file() {
                 Attempt::Built
             } else {
                 Attempt::NoBinary
@@ -424,9 +428,36 @@ impl Cargo {
         install_with_retry(&plan.attempts, &plan.crate_name, run, || {
             std::thread::sleep(RETRY_PAUSE);
         })?;
+        move_in(&installing, into, &plan.bin)?;
         drop_target(&plan.target_dir);
         Ok(())
     }
+}
+
+/// The directory inside an install root cargo installs into, until what it made is known to be
+/// what was asked for.
+pub(crate) const INSTALLING: &str = "installing";
+
+/// Move what a checked install made in `installing` into its place in `into`: cargo's record of it
+/// first and the binary `bin` last, each by a rename, so an engine is in place whole and with its
+/// record or not at all.
+fn move_in(installing: &Path, into: &Path, bin: &str) -> Result<(), String> {
+    let moved = |from: &Path, to: &Path| {
+        std::fs::rename(from, to)
+            .map_err(|e| format!("could not move {} into place: {e}", from.display()))
+    };
+    for record in crate::install_record::RECORDS {
+        let made = installing.join(record);
+        if made.is_file() {
+            moved(&made, &into.join(record))?;
+        }
+    }
+    let place = into.join("bin");
+    std::fs::create_dir_all(&place)
+        .map_err(|e| format!("could not create {}: {e}", place.display()))?;
+    moved(&installing.join("bin").join(bin), &place.join(bin))?;
+    let _ = std::fs::remove_dir_all(installing);
+    Ok(())
 }
 
 /// Give an install its build directory, always: `build_dir` where one was read for the

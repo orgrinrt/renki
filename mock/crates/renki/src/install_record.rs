@@ -23,6 +23,9 @@ use crate::toml::{Shelved, parse};
 /// The file cargo records an install root's packages in.
 const RECORD: &str = ".crates.toml";
 
+/// Every file cargo keeps such a record in, the one read here and its newer form.
+pub(crate) const RECORDS: [&str; 2] = [RECORD, ".crates2.json"];
+
 /// Whether cargo's record in the install root `root` names `engine_crate` from
 /// a source beginning `registry+` or `sparse+`. No record, a record that does
 /// not read, and any other source are each `false`.

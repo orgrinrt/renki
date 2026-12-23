@@ -795,6 +795,8 @@ pub use built_file::{BuiltFile, BuiltPlan};
 pub(crate) use built_file::{Refusal, place_built};
 mod cargo;
 #[cfg(test)]
+pub(crate) use cargo::INSTALLING;
+#[cfg(test)]
 pub(crate) use cargo::install_args;
 pub use cargo::{Cargo, CargoPlan};
 #[cfg(test)]
