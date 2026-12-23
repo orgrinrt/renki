@@ -102,6 +102,18 @@ impl<'p> Base<'p> {
             .unwrap_or_else(|| self.to_string())
     }
 
+    /// The text of the base alone, none where it is not there. One that is there
+    /// and cannot be read is an error, since a file somebody wrote and that
+    /// cannot be read is not the same as none.
+    pub(crate) fn text(&self) -> Result<Maybe<String>, String> {
+        if !self.path.is_file() {
+            return Ok(Maybe::Isnt);
+        }
+        std::fs::read_to_string(self.path)
+            .map(Maybe::Is)
+            .map_err(|why| self.unread(&why.to_string()))
+    }
+
     /// Its text `text` parsed into `shelves`, or the line of a file that does
     /// not read.
     pub(crate) fn parsed<'t>(

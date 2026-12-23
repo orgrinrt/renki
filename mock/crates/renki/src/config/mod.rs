@@ -38,30 +38,10 @@ pub(crate) fn user_file(tool: &Tool) -> Result<PathBuf, String> {
     Ok(root.join(tool.config_file))
 }
 
-/// The two documents' texts, read once. A file that is not there is `Isnt`;
-/// one that is there and cannot be read is an error, since a settings file
-/// the operator wrote and cannot be read is not the same as none.
+/// The two documents' texts. A file that is not there is `Isnt`.
 pub(crate) struct Texts {
     pub user: Maybe<String>,
     pub repo: Maybe<String>,
-}
-
-pub(crate) fn read_texts(user: &Path, repo: Option<&Path>) -> Result<Texts, String> {
-    let read = |path: &Path| -> Result<Maybe<String>, String> {
-        if !path.is_file() {
-            return Ok(Maybe::Isnt);
-        }
-        std::fs::read_to_string(path)
-            .map(Maybe::Is)
-            .map_err(|e| format!("could not read {}: {e}", path.display()))
-    };
-    Ok(Texts {
-        user: read(user)?,
-        repo: match repo {
-            Some(p) => read(p)?,
-            None => Maybe::Isnt,
-        },
-    })
 }
 
 /// What the command line and the environment answer for a key: the `--cfg

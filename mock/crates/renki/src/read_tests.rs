@@ -71,3 +71,26 @@ fn a_base_that_is_not_there_or_not_named_is_the_empty_stack_of_its_side() {
     });
     assert_eq!(one, Ok((1, 0)));
 }
+
+// Fails when a read whose room stays short is refused with no file, or with the file whose room was
+// large enough.
+#[test]
+fn a_room_that_stays_short_is_refused_with_the_file_that_fell_short() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let large = big(dir.path(), 4000);
+    let small = dir.path().join("small.toml");
+    std::fs::write(&small, "a = 1\n").expect("fixture written");
+    let read = |persons: &Path, repositorys: &Path| {
+        with_manifests_in(
+            1,
+            &(),
+            Some(Base::persons(persons)),
+            Some(Base::repositorys(repositorys)),
+            |(), _, _| Ok(()),
+        )
+        .expect_err("one read is not enough for the large one")
+    };
+    let line = |whose: &str| format!("{whose} {} does not read: {NO_ROOM}", large.display());
+    assert_eq!(read(&large, &small), line("your file"));
+    assert_eq!(read(&small, &large), line("the repository's"));
+}

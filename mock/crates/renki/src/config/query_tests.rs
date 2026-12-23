@@ -202,3 +202,21 @@ fn path_over_a_file_that_does_not_read_prints_what_it_knows_and_refuses() {
     );
     assert!(lines[1].starts_with(&of_the_repositorys), "{refused}");
 }
+
+// Fails if a refused `config set` writes the file it was to write.
+#[test]
+fn a_refused_set_leaves_the_file_as_it_was() {
+    let f = Fixture::new();
+    let broken = "loud = \n";
+    f.file("home/t.toml", broken);
+    f.asked(&["set", "loud", "true"])
+        .1
+        .expect_err("a file that does not read");
+    let kept = std::fs::read_to_string(f.at("home/t.toml")).expect("still there");
+    assert_eq!(kept, broken);
+    // the control: a sound one is written
+    f.file("home/t.toml", "");
+    assert_eq!(f.asked(&["set", "loud", "true"]).1, Ok(()));
+    let written = std::fs::read_to_string(f.at("home/t.toml")).expect("written");
+    assert_eq!(written, "loud = true\n");
+}

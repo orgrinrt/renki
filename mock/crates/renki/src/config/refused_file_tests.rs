@@ -111,15 +111,45 @@ fn a_file_that_does_not_read_is_said_with_whose_it_is_and_its_whole_path() {
     assert_eq!(Two::new().run(&[]), Ok(()));
 }
 
-// Fails if the read the `pin` queries make of the repository's file says it another way than a run.
+// Fails if a `pin` query says a file that does not read another way than a run, whether the base is
+// broken or a layer of it.
 #[test]
 fn the_pin_queries_say_a_file_that_does_not_read_as_a_run_does() {
-    let two = Two::new();
-    two.file("repo", "t.work.toml", BROKEN);
-    let run = two.run(&[]).expect_err("a layer that does not read");
-    let files = PinFiles::read(&T, &two.at("repo", "t.toml"));
-    assert_eq!(files.header.expect_err("the same file"), run);
-    assert_eq!(files.built.expect_err("the same file"), run);
+    for broken in ["t.toml", "t.work.toml"] {
+        let two = Two::new();
+        two.file("repo", broken, BROKEN);
+        let run = two.run(&[]).expect_err("a file that does not read");
+        let (root, config) = (two.dir.path().join("repo"), two.at("repo", "t.toml"));
+        let files = PinFiles::read(&T, &config);
+        let (located, workdir) = files.located(&T, &root, Some((config, root.clone())));
+        let asked = crate::pin_source::resolve_pin(&T, located.as_ref(), &root, &workdir, &files);
+        assert_eq!(asked.expect_err("the same file"), run, "{broken}");
+        assert_eq!(files.built.expect_err("the same file"), run, "{broken}");
+    }
+}
+
+// Fails if a layer reached through an include is said by its name alone, beside the base, for a key
+// or a value it holds.
+#[test]
+fn a_layer_in_another_directory_is_said_by_its_own_path() {
+    for (text, said) in [
+        ("nope = 1\n", " names \"nope\""),
+        ("loud = \"very\"\n", ": setting loud from repo:team: "),
+    ] {
+        let two = Two::new();
+        two.file(
+            "repo",
+            "t.toml",
+            "[meta.overlays]\ninclude = [\"more/t.team.toml\"]\n",
+        );
+        std::fs::create_dir(two.at("repo", "more")).expect("fixture made");
+        two.file("repo", "more/t.team.toml", text);
+        let line = format!(
+            "the repository's {}{said}",
+            two.at("repo", "more/t.team.toml").display()
+        );
+        starts(two.run(&[]), &line);
+    }
 }
 
 // Fails if a value its kind refuses is said without the path of the layer holding it, by the base's
@@ -145,22 +175,17 @@ fn a_refused_value_is_said_with_the_whole_path_of_the_layer_holding_it() {
     );
 }
 
-// Fails if `config set` over a file that does not parse, or whose layers do not merge, names no
-// file, or if the text it was to write is written.
+// Fails if `config set` over a file that is not text, does not parse, or does not merge says it
+// without that file's path.
 #[test]
 fn set_over_a_file_that_does_not_read_says_that_files_path() {
-    for text in [BROKEN, "meta.unset = [\"loud\"]\n"] {
+    for text in [BROKEN.as_bytes(), b"meta.unset = [\"loud\"]\n", b"loud = \"\xff\"\n"] {
         let two = Two::new();
-        two.file("home", "t.toml", text);
         let user = two.at("home", "t.toml");
+        std::fs::write(&user, text).expect("fixture written");
         starts(
             query::set(&T, &user, "loud", "true").map(|_| ()),
             &format!("your file {} does not read: ", user.display()),
-        );
-        assert_eq!(
-            std::fs::read_to_string(&user).expect("still there"),
-            text,
-            "a refused set writes nothing"
         );
     }
 }

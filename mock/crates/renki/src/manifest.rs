@@ -154,11 +154,8 @@ impl Header {
     /// merged as the manifest rules say, under `tool`'s key names: each key is
     /// the highest layer's that holds it.
     ///
-    /// A config with none of the keys is an empty header. A caller that would
-    /// otherwise tell the user their config names no pin asks
-    /// [`syntax_error`] of the text first, because the two want different
-    /// repairs and a reader told to add a key they can see is already there
-    /// has been sent the wrong way.
+    /// A config with none of the keys is an empty header. One that does not read
+    /// has no stack to hand over, so the two are never taken for each other.
     ///
     /// It is [`Header::of_keys`] with the tool's pin keys, and then the working
     /// directory the tool names, if it has one: it holds no reading of the keys
@@ -218,27 +215,6 @@ impl Header {
 #[cfg(test)]
 #[path = "manifest_tests.rs"]
 mod tests;
-
-/// Why a config parsed to nothing, when it did.
-///
-/// `None` when the text is TOML, whatever it holds. Separate from
-/// [`Header::parse`] rather than folded into its return, because every caller
-/// but one wants the header and does not care, and a `Result` there would put
-/// the question in front of all of them.
-pub(crate) fn syntax_error(text: &str) -> Option<String> {
-    let mut shelves = Shelved::for_text(text);
-    match Toml::parse(text, &mut shelves) {
-        Outcome::Ok(Outcome::Ok(_)) => None,
-        Outcome::Ok(Outcome::Err(e)) => Some(e.to_string()),
-        Outcome::Err(short) => {
-            Some(format!(
-                "a text that needs a {} shelf of {}",
-                short.shelf(),
-                short.exhausted().wanted
-            ))
-        },
-    }
-}
 
 /// The header of the repository's file at `path` read with its layers, the
 /// empty one where the file is not there, or why it cannot be read.

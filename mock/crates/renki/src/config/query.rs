@@ -19,7 +19,7 @@ use std::path::Path;
 use notko::{Maybe, Outcome};
 use renki_config::{Origin, Part, Rendered, Store};
 
-use super::{Base, Cli, Texts, Toml, read_texts, resolve_all, resolve_files, row_of, user_file};
+use super::{Base, Cli, Texts, Toml, resolve_all, resolve_files, row_of, user_file};
 use crate::tool::Tool;
 
 /// The subcommand, fixed: a tool with settings answers it, one without leaves
@@ -240,7 +240,7 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
     } else {
         Rendered::Raw(&canonical)
     };
-    let existing = match read_texts(user, None)?.user {
+    let existing = match Base::persons(user).text()? {
         Maybe::Is(t) => t,
         Maybe::Isnt => String::new(),
     };

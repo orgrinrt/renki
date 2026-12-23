@@ -127,8 +127,20 @@ pub(crate) fn with_manifests<C, R>(
     second: Option<Base<'_>>,
     with: impl for<'x> FnOnce(&'x C, Stack<'x, Toml>, Stack<'x, Toml>) -> Result<R, String>,
 ) -> Result<R, String> {
+    with_manifests_in(ATTEMPTS, context, first, second, with)
+}
+
+/// [`with_manifests`] in at most `attempts` reads, so a test has a room stay
+/// short.
+fn with_manifests_in<C, R>(
+    attempts: usize,
+    context: &C,
+    first: Option<Base<'_>>,
+    second: Option<Base<'_>>,
+    with: impl for<'x> FnOnce(&'x C, Stack<'x, Toml>, Stack<'x, Toml>) -> Result<R, String>,
+) -> Result<R, String> {
     let (mut first_size, mut second_size) = (Sizes::FIRST, Sizes::FIRST);
-    for attempt in 1 ..= ATTEMPTS {
+    for attempt in 1 ..= attempts {
         let (mut t1, mut s1, mut n1, mut p1, mut l1) = shelves(first_size);
         let (mut t2, mut s2, mut n2, mut p2, mut l2) = shelves(second_size);
         let mut room1 = Room::new(
@@ -149,7 +161,7 @@ pub(crate) fn with_manifests<C, R>(
         match (found1, found2) {
             (Found::Stack(a), Found::Stack(b)) => return with(context, a, b),
             (one, other) => {
-                if attempt == ATTEMPTS {
+                if attempt == attempts {
                     let short = if matches!(one, Found::Short(..)) { first } else { second };
                     return Err(short.map_or(NO_ROOM.to_owned(), |base| base.unread(NO_ROOM)));
                 }

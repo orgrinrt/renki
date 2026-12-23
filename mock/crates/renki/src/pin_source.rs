@@ -75,21 +75,9 @@ pub(crate) fn resolve_pin(
             PinSource::Legacy,
         ));
     }
-    // A config that is not TOML parses to an empty header, which reaches here
-    // looking exactly like a config that names no pin. The repair for the two
+    // A file the read refuses is not a file with no pin. The repair for the two
     // is not the same, and telling somebody to add a key that is sitting in
     // front of them sends them looking in the wrong place.
-    if let Some(l) = located
-        && let Ok(s) = std::fs::read_to_string(&l.config_path)
-        && let Some(why) = crate::manifest::syntax_error(&s)
-    {
-        return Err(format!(
-            "{} is not readable as TOML, so no pin could be read from it:\n\n{why}\n",
-            l.config_path.display()
-        ));
-    }
-    // A file the layers refuse is not a file with no pin either: say what the
-    // read refused.
     if let Some(Err(why)) = read {
         return Err(why.clone());
     }

@@ -42,6 +42,18 @@ fn the_env_override_wins_when_it_is_a_directory() {
     assert_eq!(got.as_deref(), Some(d.path()));
 }
 
+// Fails if a root the variable names from the working directory is kept as it was written, so a
+// path said of it begins nowhere, or is looked for from another directory.
+#[test]
+fn a_root_named_from_the_working_directory_is_made_whole() {
+    let d = tempfile::tempdir().unwrap();
+    fs::create_dir_all(d.path().join("here")).unwrap();
+    fs::create_dir_all(d.path().join("repo")).unwrap();
+    let here = d.path().join("here");
+    let got = repo_root_with(&REPO, Some("../repo".into()), &here);
+    assert_eq!(got.as_deref(), Some(here.join("../repo").as_path()));
+}
+
 #[test]
 fn the_env_override_is_ignored_when_it_is_not() {
     // and falls through to the walk rather than failing, so a stale export

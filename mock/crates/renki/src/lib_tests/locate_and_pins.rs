@@ -224,10 +224,12 @@ fn a_config_that_is_not_toml_is_reported_as_that_and_not_as_a_missing_pin() {
     )
     .unwrap_err();
     assert!(
-        err.contains("not readable as TOML"),
+        err.starts_with(&format!(
+            "the repository's {} does not read: t.toml:",
+            config.display()
+        )),
         "the parse failure was reported as something else: {err}"
     );
-    assert!(err.contains("t.toml"), "the file is not named: {err}");
     assert!(
         !err.contains("add one to"),
         "still telling the reader to add a key the file already has: {err}"
@@ -329,7 +331,7 @@ fn a_config_that_is_toml_and_names_no_pin_still_says_to_add_one() {
     .unwrap_err();
     assert!(err.contains("t_version"), "{err}");
     assert!(
-        !err.contains("not readable as TOML"),
+        !err.contains("does not read"),
         "valid TOML reported as a parse failure: {err}"
     );
 }

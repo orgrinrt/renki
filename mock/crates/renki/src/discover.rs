@@ -28,7 +28,9 @@ pub(crate) struct Located {
 /// The repo root.
 ///
 /// The tool's root environment variable wins when set and pointing at a
-/// directory. Otherwise the anchor decides. `None` when neither resolves.
+/// directory, read from the working directory where it is relative, so the root
+/// is whole and every path said of it is. Otherwise the anchor decides. `None`
+/// when neither resolves.
 pub(crate) fn repo_root(tool: &Tool) -> Option<PathBuf> {
     let from_env = std::env::var_os(tool.root_env());
     let cwd = std::env::current_dir().ok()?;
@@ -44,7 +46,7 @@ fn repo_root_with(
     cwd: &Path,
 ) -> Option<PathBuf> {
     if let Some(r) = from_env {
-        let p = PathBuf::from(r);
+        let p = cwd.join(r);
         if p.is_dir() {
             return Some(p);
         }
