@@ -164,12 +164,14 @@ impl<S: Say> Run<'_, S> {
         if let Standing::Taken(row) = standing {
             let (key, _, bin) = self.built_at(row);
             if bin.is_file() {
-                return Ok(Had::Pinned(built(resolved, key, bin)));
+                return Ok(Had::Pinned(Box::new(built(resolved, key, bin))));
             }
         }
         let source = self.source();
         if source.kept_engine(&resolved).is_some() {
-            return source.have(resolved, build).map(Had::Pinned);
+            return source
+                .have(resolved, build)
+                .map(|built| Had::Pinned(Box::new(built)));
         }
         let wanted = Wanted {
             locked,
@@ -183,14 +185,16 @@ impl<S: Say> Run<'_, S> {
             self.say.say(&line);
         } else if let Standing::Taken(row) = standing {
             match self.placed(row, &commit) {
-                Ok((key, bin)) => return Ok(Had::Pinned(built(resolved, key, bin))),
+                Ok((key, bin)) => return Ok(Had::Pinned(Box::new(built(resolved, key, bin)))),
                 Err(refusal) => {
                     self.say
                         .say(&refused_line(short, &row.url, &refusal, &commit));
                 },
             }
         }
-        source.have(resolved, build).map(Had::Pinned)
+        source
+            .have(resolved, build)
+            .map(|built| Had::Pinned(Box::new(built)))
     }
 
     /// The file of `row` read, checked and placed under its key, held under the

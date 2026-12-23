@@ -13,7 +13,7 @@ use crate::built_table::Table;
 use crate::cache::{builds_dir, compute_key, rustc_fingerprint};
 use crate::pin_source::PinSource;
 use crate::registry::{Ran, had_apart};
-use crate::resolution::{Asking, Had, PinAt, had};
+use crate::resolution::{Asking, Had, Means, PinAt, had};
 
 const T: Tool = Tool {
     short: "widget",
@@ -155,10 +155,15 @@ impl Fixture {
             Ok(bin)
         };
         let cache = self.at("cache");
-        let had = had(
-            &T, at, &cache, &self.root, &asking, &self.said, build, &unkept,
-        )?;
-        let (Had::Pinned(built) | Had::StandIn(StandIn(built))) = had;
+        let means = Means {
+            build,
+            unkept: &unkept,
+        };
+        let had = had(&T, at, &cache, &self.root, &asking, &self.said, means)?;
+        let built = match had {
+            Had::Pinned(built) => *built,
+            Had::StandIn(StandIn(built)) => built,
+        };
         Ok(std::fs::read_to_string(built.bin).unwrap())
     }
 

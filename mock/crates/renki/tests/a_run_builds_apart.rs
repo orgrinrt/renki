@@ -114,7 +114,7 @@ impl World {
         );
         self.write(
             "remote/build.rs",
-            "fn main() {\n    let held = std::path::Path::new(env!(\"CARGO_HOME\")).join(\"held\");\n    \
+            "fn main() {\n    println!(\"cargo:rerun-if-changed=build.rs\");\n    let held = std::path::Path::new(env!(\"CARGO_HOME\")).join(\"held\");\n    \
              for _ in 0..600 {\n        if !held.exists() { return; }\n        \
              std::thread::sleep(std::time::Duration::from_millis(100));\n    }\n}\n",
         );
@@ -129,6 +129,25 @@ impl World {
         let moved = lock.replace(&self.at[self.at.len() - 2], self.at.last().unwrap());
         assert_ne!(lock, moved);
         self.write("repo/widget.lock", &moved);
+    }
+
+    /// Date every unit in the build directory after whatever is checked out next, so cargo takes
+    /// the units of the engine before for the next one's.
+    fn date_the_units_ahead(&self) {
+        let ahead = std::time::SystemTime::now() + Duration::from_secs(3600);
+        let mut left = vec![self.path("repo/target")];
+        while let Some(at) = left.pop() {
+            if at.is_dir() {
+                left.extend(
+                    std::fs::read_dir(&at)
+                        .unwrap()
+                        .map(|entry| entry.unwrap().path()),
+                );
+            } else {
+                let file = std::fs::File::options().append(true).open(&at).unwrap();
+                file.set_modified(ahead).unwrap();
+            }
+        }
     }
 
     /// Hold every build of an engine at its build script.
@@ -190,6 +209,19 @@ impl World {
             .collect()
     }
 
+    /// How many of them run a program whose path holds `program`.
+    fn running_as(&self, program: &str) -> usize {
+        self.running()
+            .iter()
+            .filter(|pid| {
+                std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| {
+                    let path = line.split(|b| *b == 0).next().unwrap_or_default();
+                    String::from_utf8_lossy(path).contains(program)
+                })
+            })
+            .count()
+    }
+
     /// Wait until `done`, and fail where it does not come.
     fn until(&self, what: &str, done: impl Fn() -> bool) {
         let started = Instant::now();
@@ -239,17 +271,11 @@ fn a_run_goes_on_with_the_engine_before_until_the_pins_is_built() {
     );
     assert!(said.contains(&line), "{said}");
     w.until("the build", || !w.running().is_empty());
-    let builds = |w: &World| {
-        w.running()
-            .iter()
-            .filter(|pid| {
-                std::fs::read(format!("/proc/{pid}/cmdline"))
-                    .is_ok_and(|line| line.starts_with(launcher().as_os_str().as_encoded_bytes()))
-            })
-            .count()
-    };
     assert_eq!(w.run(&[]).0, "one");
-    w.until("the launcher that starts it to end", || builds(&w) == 1);
+    let launcher = launcher().to_str().unwrap();
+    w.until("the launcher that starts it to end", || {
+        w.running_as(launcher) == 1
+    });
     w.release();
     w.settle();
     assert_eq!(w.run(&[]).0, "two");
@@ -319,10 +345,14 @@ fn a_killed_build_is_started_again_and_leaves_no_engine() {
     let mut w = World::new();
     w.engine("two", "");
     w.pull();
+    w.date_the_units_ahead();
     w.hold();
     assert_eq!(w.run(&[]).0, "one");
-    // Held in its build script, which the units of `one` were fresh for the first time round.
-    w.until("the build", || w.running().len() >= 3);
+    // The first install takes the units of `one` as they are, its binary with them. Only the one
+    // after the units are forgotten runs the script, which is where it is held.
+    w.until("the second install", || {
+        w.running_as("build-script-build") == 1
+    });
     w.kill();
     let (printed, said) = w.run(&[]);
     assert_eq!(printed, "one");

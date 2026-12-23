@@ -49,7 +49,7 @@ pub(crate) struct Built {
 /// which is a type with no value where nothing may.
 #[derive(Debug)]
 pub(crate) enum Had<E> {
-    Pinned(Built),
+    Pinned(Box<Built>),
     StandIn(E),
 }
 
@@ -57,7 +57,7 @@ impl Had<Infallible> {
     /// The pin's own engine, the one value there is where nothing stands in.
     pub(crate) fn pinned(self) -> Built {
         let Had::Pinned(built) = self;
-        built
+        *built
     }
 }
 
@@ -86,22 +86,31 @@ impl<'a, S> Asking<'a, S> {
     }
 }
 
-/// Resolve the pin of `at`, key it, and have the engine for it, `build` being the build, every
-/// question of the remote put as `asking` says.
+/// How an engine that is not kept is come by: the build of it, and what may run in its place.
+pub(crate) struct Means<'a, B, U> {
+    pub(crate) build:  B,
+    pub(crate) unkept: &'a U,
+}
+
+/// Resolve the pin of `at`, key it, and have the engine for it by `means`, every question of the
+/// remote put as `asking` says.
 ///
 /// A build that was refused forgets the branch resolution it was built from, so the next run of
 /// a branch that follows its head asks the remote for the tip (`pin::forget_resolution`). A
 /// build that could not start says nothing about the revision and forgets nothing.
-pub(crate) fn had<U: Unkept>(
+pub(crate) fn had<B: Build, U: Unkept>(
     tool: &Tool,
     at: &PinAt,
     cache_root: &Path,
     root: &Path,
     asking: &Asking<'_, impl SshSources>,
     say: &impl Say,
-    mut build: impl Build,
-    unkept: &U,
+    means: Means<'_, B, U>,
 ) -> Result<Had<U::Engine>, String> {
+    let Means {
+        mut build,
+        unkept,
+    } = means;
     let (sources, deadline) = (asking.sources, asking.deadline);
     let (pin, short, lock) = (&at.pin, tool.short, at.lock.display().to_string());
     let (form, value) = (pin.reference.form(), pin.reference.value());
@@ -198,7 +207,11 @@ pub(crate) fn resolved_and_built(
     say: &impl Say,
     build: impl Build,
 ) -> Result<Built, String> {
-    had(tool, at, cache_root, root, asking, say, build, &Wait).map(Had::pinned)
+    let means = Means {
+        build,
+        unkept: &Wait,
+    };
+    had(tool, at, cache_root, root, asking, say, means).map(Had::pinned)
 }
 
 /// What the remote answered for `pin`, as the lock of it.
@@ -336,7 +349,10 @@ impl<S: Say> Run<'_, S> {
     ) -> Option<Result<Had<U::Engine>, String>> {
         let had = match &self.pin.reference {
             Reference::Branch(b) => self.have_last_resolved(b, why, build, unkept),
-            _ => self.have_from_before_locks().map(|b| Ok(Had::Pinned(b))),
+            _ => {
+                self.have_from_before_locks()
+                    .map(|b| Ok(Had::Pinned(Box::new(b))))
+            },
         };
         had.or_else(|| unkept.unasked(self, why).map(|e| Ok(Had::StandIn(e))))
     }

@@ -164,7 +164,7 @@ pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 pub use crate::read::with_manifest;
-use crate::resolution::{Asking, Had, resolved_and_built};
+use crate::resolution::{Asking, Had, Means, resolved_and_built};
 pub use crate::revision::Revision;
 use crate::say::Say as _;
 use crate::stand_in::StandsIn;
@@ -514,16 +514,11 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         now:        now_secs(),
         start:      Apart::start,
     };
-    let had = resolution::had(
-        tool,
-        &at,
-        &cache_root,
-        &root,
-        &asking,
-        &err,
-        cache::ensure_built,
-        &unkept,
-    )?;
+    let means = Means {
+        build:  cache::ensure_built,
+        unkept: &unkept,
+    };
+    let had = resolution::had(tool, &at, &cache_root, &root, &asking, &err, means)?;
     // Told of a newer engine at most once a day, after this one is had and before it runs.
     if let Some(line) = follow::daily(
         tool,
@@ -550,7 +545,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         say: &err,
     };
     let built = match had {
-        Had::Pinned(built) => built,
+        Had::Pinned(built) => *built,
         Had::StandIn(engine) => {
             let handover::Gone = handover::run_standing_in(&handover, engine)?;
             resolved_and_built(
