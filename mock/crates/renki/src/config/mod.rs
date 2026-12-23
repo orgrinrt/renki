@@ -15,6 +15,7 @@
 //! choose from. `<SHORT>_CONFIG` is a different variable, the config
 //! directory's override, which is why the file's carries the suffix.
 
+mod base;
 pub mod query;
 
 use std::ffi::OsString;
@@ -24,7 +25,8 @@ use notko::{Maybe, Outcome};
 use renki_config::{Declared, EnvKey, Layer, Lookup, Origin, Part, Stack, Walk, dotted};
 pub use renki_manifest::Toml;
 
-use crate::toml::{Shelved, parse};
+pub(crate) use self::base::Base;
+use crate::toml::Shelved;
 use crate::tool::{RepoFile, Tool};
 
 /// The person's file: `<config root>/<config_file>`, so `~/.config/widget/widget.toml`
@@ -220,6 +222,11 @@ pub(crate) fn resolve_all(
     texts: &Texts,
     user_file: &Path,
 ) -> Result<Vec<ResolvedSetting>, String> {
+    // The repository's text is handed over with no path, so its file's name stands for one.
+    let (persons, repositorys) = (
+        Base::persons(user_file),
+        Base::repositorys(Path::new(tool.config_file)),
+    );
     let shelved = |t: &Maybe<String>| {
         match t {
             Maybe::Is(t) => Maybe::Is(Shelved::for_text(t)),
@@ -229,11 +236,11 @@ pub(crate) fn resolve_all(
     let mut user_shelves = shelved(&texts.user);
     let mut repo_shelves = shelved(&texts.repo);
     let user = match (&texts.user, &mut user_shelves) {
-        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the user configuration", t, s)?),
+        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(persons.parsed(t, s)?),
         _ => Maybe::Isnt,
     };
     let repo = match (&texts.repo, &mut repo_shelves) {
-        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(parse("the repository configuration", t, s)?),
+        (Maybe::Is(t), Maybe::Is(s)) => Maybe::Is(repositorys.parsed(t, s)?),
         _ => Maybe::Isnt,
     };
     // A text is one layer, the base, named by its file: the layers a file has
@@ -252,11 +259,8 @@ pub(crate) fn resolve_all(
         },
         Maybe::Isnt => Vec::new(),
     };
-    let (repo, user) = (
-        checked("the repository's file:", &repo)?,
-        checked("your file:", &user)?,
-    );
-    resolve_stacks(tool, cli, repo, user, user_file)
+    let (repo, user) = (repositorys.checked(&repo)?, persons.checked(&user)?);
+    resolve_stacks(tool, cli, (Some(repositorys), repo), (persons, user))
 }
 
 /// Every setting the tool declares, resolved from the two files read from
@@ -270,8 +274,9 @@ pub(crate) fn resolve_files(
     user: &Path,
     repo: Option<&Path>,
 ) -> Result<Vec<ResolvedSetting>, String> {
-    crate::read::with_manifests(cli, Some(user), repo, |cli, user_stack, repo_stack| {
-        resolve_stacks(tool, cli, repo_stack, user_stack, user)
+    let (persons, repositorys) = (Base::persons(user), repo.map(Base::repositorys));
+    crate::read::with_manifests(cli, Some(persons), repositorys, |cli, of_user, of_repo| {
+        resolve_stacks(tool, cli, (repositorys, of_repo), (persons, of_user))
     })
 }
 
@@ -300,17 +305,17 @@ fn is_the_launchers_under(tool: &Tool, setting: &str, key: &str) -> bool {
 /// The two checked stacks' keys against the schema, and the settings resolved
 /// over them.
 ///
-/// The two files have one name, so a refused key is said with the one it is in:
-/// the person's by the path of the layer holding it, beside `user_file`, and
-/// the repository's as the repository's.
+/// The two files have one name, so a refused key or value is said with whose
+/// file it is in and the path of the layer holding it. A run with no
+/// repository's file has none to name and the empty stack for it.
 // lint:allow(trait-first-signatures) reason: the resolved table, owned once per run at the launcher's std boundary. FIXME: an iterator once the callers take one.
 pub(crate) fn resolve_stacks<'a>(
     tool: &Tool,
     cli: &'a Cli,
-    repo: Stack<'a, Toml>,
-    user: Stack<'a, Toml>,
-    user_file: &Path,
+    (repo_base, repo): (Option<Base<'_>>, Stack<'a, Toml>),
+    (user_base, user): (Base<'_>, Stack<'a, Toml>),
 ) -> Result<Vec<ResolvedSetting>, String> {
+    let repo_base = repo_base.unwrap_or(Base::repositorys(Path::new(tool.config_file)));
     // A tool with no settings resolves none and refuses no key: every key of
     // its files is the engine's to read.
     if tool.settings.is_empty() {
@@ -321,9 +326,9 @@ pub(crate) fn resolve_stacks<'a>(
     if let Maybe::Is((key, layer)) = renki_config::unknown_keys(tool.settings, user.layers()).step()
     {
         return Err(format!(
-            "your file {} names {key:?}, which {} has no setting called; `{} config schema` lists \
+            "{} names {key:?}, which {} has no setting called; `{} config schema` lists \
              them",
-            user_file.with_file_name(layer.label()).display(),
+            user_base.layer(layer.label()),
             tool.short,
             tool.short
         ));
@@ -336,9 +341,9 @@ pub(crate) fn resolve_stacks<'a>(
             continue;
         }
         return Err(format!(
-            "the repository's {} sets {setting:?}, which is a user setting and does not belong in a \
+            "{} sets {setting:?}, which is a user setting and does not belong in a \
              repository file",
-            layer.label()
+            repo_base.layer(layer.label())
         ));
     }
     // The repository's files hold settings and the keys the launcher reads
@@ -350,9 +355,9 @@ pub(crate) fn resolve_stacks<'a>(
     {
         if !passed_over(tool, key) {
             return Err(format!(
-                "the repository's {} names {key:?}, which {} has no setting called and reads for no \
+                "{} names {key:?}, which {} has no setting called and reads for no \
                  pin; `{} config schema` lists the settings",
-                layer.label(),
+                repo_base.layer(layer.label()),
                 tool.short,
                 tool.short
             ));
@@ -379,7 +384,17 @@ pub(crate) fn resolve_stacks<'a>(
                     },
                 })
             },
-            Outcome::Err(e) => return Err(format!("setting {e}")),
+            Outcome::Err(e) => {
+                let held = match e.source() {
+                    Origin::Repo => Some(repo_base.holder(repo, e.layer())),
+                    Origin::User => Some(user_base.holder(user, e.layer())),
+                    Origin::Flag | Origin::Env | Origin::Default => None,
+                };
+                return Err(match held {
+                    Some(file) => format!("{file}: setting {e}"),
+                    None => format!("setting {e}"),
+                });
+            },
         }
     }
     Ok(out)
@@ -421,14 +436,6 @@ pub(crate) fn row_of<'t>(tool: &'t Tool, key: &str) -> Result<&'t Declared<'stat
         })
 }
 
-/// A file's stack, checked whole, or why it does not merge, naming the file.
-fn checked<'a>(file: &str, stack: &'a [Maybe<Layer<'a, Toml>>]) -> Result<Stack<'a, Toml>, String> {
-    match Stack::new(stack) {
-        Outcome::Ok(s) => Ok(s),
-        Outcome::Err(e) => Err(format!("{file} {e}")),
-    }
-}
-
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;
@@ -440,3 +447,7 @@ mod files_tests;
 #[cfg(test)]
 #[path = "shared_file_tests.rs"]
 mod shared_file_tests;
+
+#[cfg(test)]
+#[path = "refused_file_tests.rs"]
+mod refused_file_tests;

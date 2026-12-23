@@ -209,7 +209,7 @@ fn a_wrong_value_names_its_place_and_a_file_that_is_not_toml_names_itself() {
     )
     .unwrap_err();
     assert!(
-        e.contains("user configuration") && e.contains("line 1"),
+        e.contains("your file user.toml does not read: user.toml") && e.contains("line 1"),
         "{e}"
     );
 }
@@ -321,7 +321,7 @@ fn a_file_whose_stack_does_not_merge_is_refused_naming_the_file() {
     )
     .unwrap_err();
     assert!(
-        e.contains("your file") && e.contains("meta.unset names skip"),
+        e.contains("your file user.toml does not read: ") && e.contains("meta.unset names skip"),
         "{e}"
     );
     let e = resolve_all(
@@ -331,7 +331,7 @@ fn a_file_whose_stack_does_not_merge_is_refused_naming_the_file() {
         Path::new("user.toml"),
     )
     .unwrap_err();
-    assert!(e.contains("the repository's file"), "{e}");
+    assert!(e.contains("the repository's t.toml does not read: "), "{e}");
     // the control: the same files with nothing unset resolve
     assert!(
         resolve_all(

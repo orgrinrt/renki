@@ -36,9 +36,12 @@ fn two_manifests_are_read_together_each_in_a_room_of_its_own() {
     let large = big(dir.path(), 4000);
     let small = dir.path().join("small.toml");
     std::fs::write(&small, "a = 1\nb = 2\n").expect("fixture written");
-    let both = with_manifests(&(), Some(&large), Some(&small), |(), a, b| {
-        Ok((count_keys(a)?, count_keys(b)?))
-    });
+    let both = with_manifests(
+        &(),
+        Some(Base::callers(&large)),
+        Some(Base::callers(&small)),
+        |(), a, b| Ok((count_keys(a)?, count_keys(b)?)),
+    );
     assert_eq!(both, Ok((4000, 2)));
 }
 
@@ -51,7 +54,7 @@ fn a_base_that_is_not_there_or_not_named_is_the_empty_stack_of_its_side() {
     std::fs::write(&small, "a = 1\n").expect("fixture written");
     let sides = with_manifests(
         &(),
-        Some(&dir.path().join("none.toml")),
+        Some(Base::callers(&dir.path().join("none.toml"))),
         None,
         |(), a, b| {
             Ok((
@@ -63,7 +66,7 @@ fn a_base_that_is_not_there_or_not_named_is_the_empty_stack_of_its_side() {
         },
     );
     assert_eq!(sides, Ok((0, 0, 0, 0)));
-    let one = with_manifests(&(), Some(&small), None, |(), a, b| {
+    let one = with_manifests(&(), Some(Base::callers(&small)), None, |(), a, b| {
         Ok((count_keys(a)?, count_keys(b)?))
     });
     assert_eq!(one, Ok((1, 0)));

@@ -16,7 +16,7 @@ use renki_config::Stack;
 use renki_manifest::Toml;
 
 use crate::built_table::Table;
-use crate::config::{Cli, ResolvedSetting};
+use crate::config::{Base, Cli, ResolvedSetting};
 use crate::discover::Located;
 use crate::manifest::Header;
 use crate::tool::Tool;
@@ -42,13 +42,15 @@ impl PinFiles {
     /// The files of the repository's file at `path`, read here; a file that
     /// cannot be read is each of them refused by the reason.
     pub(crate) fn read(tool: &Tool, path: &Path) -> PinFiles {
-        crate::read::with_manifest(path, |stack| Ok(Self::of_stack(tool, path, stack)))
-            .unwrap_or_else(|why| {
-                PinFiles {
-                    header: Err(why.clone()),
-                    built:  Err(why),
-                }
-            })
+        crate::read::with_base(Base::repositorys(path), |stack| {
+            Ok(Self::of_stack(tool, path, stack))
+        })
+        .unwrap_or_else(|why| {
+            PinFiles {
+                header: Err(why.clone()),
+                built:  Err(why),
+            }
+        })
     }
 
     /// The config [`crate::discover::locate_config`] found, if any, as the
@@ -102,10 +104,16 @@ impl RunFiles {
         user: &Path,
         repo: Option<&Path>,
     ) -> Result<RunFiles, String> {
-        crate::read::with_manifests(cli, Some(user), repo, |cli, user_stack, repo_stack| {
-            let settings = crate::config::resolve_stacks(tool, cli, repo_stack, user_stack, user)?;
+        let (persons, repositorys) = (Base::persons(user), repo.map(Base::repositorys));
+        crate::read::with_manifests(cli, Some(persons), repositorys, |cli, of_user, of_repo| {
+            let settings = crate::config::resolve_stacks(
+                tool,
+                cli,
+                (repositorys, of_repo),
+                (persons, of_user),
+            )?;
             let pin = match repo {
-                Some(path) => PinFiles::of_stack(tool, path, repo_stack),
+                Some(path) => PinFiles::of_stack(tool, path, of_repo),
                 None => PinFiles::none(tool),
             };
             Ok(RunFiles {

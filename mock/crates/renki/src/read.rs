@@ -18,6 +18,8 @@ use renki_config::{Layer, Stack};
 use renki_manifest::{BadRead, Manifest, Room, Shelf, Toml};
 use tomlfuse_parse::Node;
 
+use crate::config::Base;
+
 /// A layer slot of a room, as the manifest hands the stack out.
 pub(crate) type Slot<'a> = Maybe<Layer<'a, Toml>>;
 
@@ -84,17 +86,17 @@ enum Found<'a> {
     Short(Shelf, usize),
 }
 
-/// The stack of the manifest whose base is `path` in `room`, the empty one
-/// where `path` is not a file, or the shelf that fell short.
-fn find<'a>(path: Option<&Path>, room: &mut Room<'a>) -> Result<Found<'a>, String> {
-    let Some(path) = path.filter(|p| p.is_file()) else {
+/// The stack of the manifest whose base is `base` in `room`, the empty one
+/// where that is not a file, or the shelf that fell short.
+fn find<'a>(base: Option<Base<'_>>, room: &mut Room<'a>) -> Result<Found<'a>, String> {
+    let Some(base) = base.filter(|b| b.path().is_file()) else {
         return match Stack::new(&[]) {
             Outcome::Ok(empty) => Ok(Found::Stack(empty)),
             Outcome::Err(refused) => Err(refused.to_string()),
         };
     };
-    let Some(text) = path.to_str() else {
-        return Err(format!("{} is not a path of text", path.display()));
+    let Some(text) = base.path().to_str() else {
+        return Err(base.unread(&format!("{} is not a path of text", base.path().display())));
     };
     match Manifest::find(text, room) {
         Outcome::Ok(manifest) => Ok(Found::Stack(manifest.view())),
@@ -103,23 +105,26 @@ fn find<'a>(path: Option<&Path>, room: &mut Room<'a>) -> Result<Found<'a>, Strin
             exhausted,
             ..
         }) => Ok(Found::Short(shelf, exhausted.wanted)),
-        Outcome::Err(refused) => Err(refused.to_string()),
+        Outcome::Err(refused) => Err(base.unread(&refused.to_string())),
     }
 }
+
+/// The refusal of a read whose room is short after [`ATTEMPTS`] of them.
+const NO_ROOM: &str = "the room a manifest is read into could not be made large enough";
 
 /// The stacks of the manifests whose bases are `first` and `second`, each
 /// read with every layer beside it and checked by that read, handed to `with`
 /// together while the rooms holding them live. A base that is not there, or
 /// none named, is the empty stack, since a file nobody wrote is not an error;
-/// one that is there and cannot be read is, with the refusal naming its file
-/// and line.
+/// one that is there and cannot be read is, with the refusal saying the base as
+/// [`Base::unread`] does and naming the file and line within it.
 ///
 /// `with` is handed `context` beside the stacks, borrowed for as long as they
 /// are, since a reader that resolves over them wants both for one lifetime.
 pub(crate) fn with_manifests<C, R>(
     context: &C,
-    first: Option<&Path>,
-    second: Option<&Path>,
+    first: Option<Base<'_>>,
+    second: Option<Base<'_>>,
     with: impl for<'x> FnOnce(&'x C, Stack<'x, Toml>, Stack<'x, Toml>) -> Result<R, String>,
 ) -> Result<R, String> {
     let (mut first_size, mut second_size) = (Sizes::FIRST, Sizes::FIRST);
@@ -145,10 +150,8 @@ pub(crate) fn with_manifests<C, R>(
             (Found::Stack(a), Found::Stack(b)) => return with(context, a, b),
             (one, other) => {
                 if attempt == ATTEMPTS {
-                    return Err(
-                        "the room a manifest is read into could not be made large enough"
-                            .to_owned(),
-                    );
+                    let short = if matches!(one, Found::Short(..)) { first } else { second };
+                    return Err(short.map_or(NO_ROOM.to_owned(), |base| base.unread(NO_ROOM)));
                 }
                 if let Found::Short(shelf, wanted) = one {
                     first_size = first_size.grown(shelf, wanted);
@@ -159,7 +162,7 @@ pub(crate) fn with_manifests<C, R>(
             },
         }
     }
-    Err("the room a manifest is read into could not be made large enough".to_owned())
+    Err(NO_ROOM.to_owned())
 }
 
 /// The manifest whose base is `path`, read with every layer through
@@ -180,7 +183,16 @@ pub fn with_manifest<R>(
     path: &Path,
     with: impl for<'x> FnOnce(Stack<'x, Toml>) -> Result<R, String>,
 ) -> Result<R, String> {
-    with_manifests(&(), Some(path), None, |(), stack, _| with(stack))
+    with_base(Base::callers(path), with)
+}
+
+/// [`with_manifest`] of `base`, whose refusal says whose file it is as
+/// [`Base::unread`] does.
+pub(crate) fn with_base<R>(
+    base: Base<'_>,
+    with: impl for<'x> FnOnce(Stack<'x, Toml>) -> Result<R, String>,
+) -> Result<R, String> {
+    with_manifests(&(), Some(base), None, |(), stack, _| with(stack))
 }
 
 #[cfg(test)]

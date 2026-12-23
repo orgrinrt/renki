@@ -149,18 +149,20 @@ fn a_refused_key_of_the_persons_file_is_said_with_that_files_path() {
 }
 
 // Fails when either refusal of a key in the repository's files names the base
-// for a key a layer holds, or leaves out whose file it is.
+// for a key a layer holds, or leaves out whose file it is or where.
 #[test]
 fn a_refused_key_of_the_repositorys_files_is_said_with_the_layer_that_holds_it() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let user = dir.path().join("none-user.toml");
-    let unknown = |file: &str| {
+    let unknown = |layer: &str| {
+        let file = dir.path().join(layer).display().to_string();
         format!(
             "the repository's {file} names \"nope\", which t has no setting called and reads for \
              no pin; `t config schema` lists the settings"
         )
     };
-    let misplaced = |file: &str| {
+    let misplaced = |layer: &str| {
+        let file = dir.path().join(layer).display().to_string();
         format!(
             "the repository's {file} sets \"theme\", which is a user setting and does not belong \
              in a repository file"

@@ -19,7 +19,7 @@ use std::path::Path;
 use notko::{Maybe, Outcome};
 use renki_config::{Origin, Part, Rendered, Store};
 
-use super::{Cli, Texts, Toml, read_texts, resolve_all, resolve_files, row_of, user_file};
+use super::{Base, Cli, Texts, Toml, read_texts, resolve_all, resolve_files, row_of, user_file};
 use crate::tool::Tool;
 
 /// The subcommand, fixed: a tool with settings answers it, one without leaves
@@ -68,15 +68,15 @@ impl core::fmt::Display for Named<'_> {
 
 /// A line for each layer read of the manifest whose base is `base`, lowest
 /// first, or why it does not read. A base that is not there has none.
-fn layers_of(source: Origin, base: &Path) -> Result<String, String> {
-    crate::read::with_manifest(base, |stack| {
+fn layers_of(source: Origin, base: Base<'_>) -> Result<String, String> {
+    crate::read::with_base(base, |stack| {
         let mut lines = String::new();
         for layer in stack.layers() {
             if let Maybe::Is(layer) = layer {
                 lines.push_str(&format!(
                     "{}={}\n",
                     Named(source, word_of(layer.part())),
-                    base.with_file_name(layer.label()).display()
+                    base.path().with_file_name(layer.label()).display()
                 ));
             }
         }
@@ -85,20 +85,18 @@ fn layers_of(source: Origin, base: &Path) -> Result<String, String> {
 }
 
 /// The lines of `config path`, and a refusal with a line for each file that does
-/// not read, which leaves that file its base line alone. The refusal says whose
-/// file it is and where, since the read names a layer by a name both files have.
+/// not read, which leaves that file its base line alone.
 fn paths(short: &str, user: &Path, repo: Option<&Path>) -> (String, Result<(), String>) {
     let alone = |source: Origin, base: &str| format!("{source}={base}\n");
     let (mut lines, mut refused) = (String::new(), Vec::new());
     let files = [
-        (Origin::User, "your file", Some(user)),
+        (Origin::User, Some(Base::persons(user))),
         (
             Origin::Repo,
-            "the repository's",
-            repo.filter(|r| r.is_file()),
+            repo.filter(|r| r.is_file()).map(Base::repositorys),
         ),
     ];
-    for (source, whose, base) in files {
+    for (source, base) in files {
         let Some(base) = base else {
             lines.push_str(&alone(source, ""));
             continue;
@@ -106,10 +104,10 @@ fn paths(short: &str, user: &Path, repo: Option<&Path>) -> (String, Result<(), S
         let read = layers_of(source, base);
         match &read {
             Ok(of_it) if !of_it.is_empty() => lines.push_str(of_it),
-            _ => lines.push_str(&alone(source, &base.display().to_string())),
+            _ => lines.push_str(&alone(source, &base.path().display().to_string())),
         }
         if let Err(why) = read {
-            refused.push(format!("{whose} {} does not read: {why}", base.display()));
+            refused.push(why);
         }
     }
     let refused = if refused.is_empty() {
@@ -247,7 +245,7 @@ pub(crate) fn set(tool: &Tool, user: &Path, key: &str, value: &str) -> Result<St
         Maybe::Isnt => String::new(),
     };
     let mut shelves = crate::toml::Shelved::for_text(&existing);
-    let doc = crate::toml::parse("the user configuration", &existing, &mut shelves)?;
+    let doc = Base::persons(user).parsed(&existing, &mut shelves)?;
     let mut out = String::with_capacity(existing.len() + 64);
     Toml::set(&doc, key, rendered, &mut out)
         .map_err(|_| "could not render the file".to_string())?;
