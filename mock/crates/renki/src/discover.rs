@@ -43,6 +43,12 @@ fn named_root(tool: &Tool) -> Option<std::ffi::OsString> {
     std::env::var_os(tool.root_env()).filter(|value| !value.is_empty())
 }
 
+/// Whether the root variable of `tool` holds a name, one that is no directory
+/// included.
+pub(crate) fn root_is_named(tool: &Tool) -> bool {
+    named_root(tool).is_some_and(|name| !name.is_empty())
+}
+
 /// Pure core of [`repo_root`]: the override and the starting directory are
 /// passed in so resolution is testable without mutating process env, where
 /// cargo's parallel test threads make `set_var` a data race.
@@ -74,10 +80,7 @@ fn repo_root_with(
         Anchor::Marker(_) => |p| p.exists(),
         Anchor::ConfigFile => |p| p.is_file(),
     };
-    let wanted = match tool.anchor {
-        Anchor::Marker(name) => name,
-        Anchor::ConfigFile => tool.config_file,
-    };
+    let wanted = tool.anchor_name();
     let mut d = cwd.to_path_buf();
     loop {
         if found(&d.join(wanted)) {
@@ -227,10 +230,7 @@ pub(crate) fn no_root(tool: &Tool) -> String {
 /// export in a shell does not make the tool unusable; that is what leaves this
 /// message the only place the operator hears about it.
 fn no_root_with(tool: &Tool, from_env: Option<std::ffi::OsString>) -> String {
-    let what = match tool.anchor {
-        Anchor::Marker(m) => m.to_string(),
-        Anchor::ConfigFile => tool.config_file.to_string(),
-    };
+    let what = tool.anchor_name();
     let env = tool.root_env();
     match from_env {
         Some(v) => {

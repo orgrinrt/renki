@@ -441,6 +441,7 @@ const NAMEABLE: &[&str] = &[
     "Tool::CONVENTIONS",
     "Tool::cache_retention",
     "Tool::commands",
+    "Tool::outside",
     "Tool::repo_file",
     "VersionSource",
     "VersionSource::GitTag",
@@ -474,6 +475,7 @@ fn every_name_here_is_a_name_this_crate_has() {
     let _: renki::Tool = Tool::CONVENTIONS;
     let _: Duration = Tool::CONVENTIONS.cache_retention;
     let _: &[renki::Command] = Tool::CONVENTIONS.commands;
+    let _: Option<renki::Outside> = Tool::CONVENTIONS.outside;
     let _: renki::RepoFile = Tool::CONVENTIONS.repo_file;
     let _: renki::RepoFile = renki::RepoFile::EngineReadsToo;
     let _: renki::VersionSource = renki::VersionSource::GitTag;
@@ -502,7 +504,7 @@ fn every_name_here_is_a_name_this_crate_has() {
 
     assert_eq!(
         NAMEABLE.len(),
-        41,
+        42,
         "a row was added without a reference above"
     );
 }

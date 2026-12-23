@@ -139,3 +139,67 @@ fn a_tool_without_the_query_may_have_a_command_of_its_name() {
     };
     assert_eq!(OTHER.defect(), None);
 }
+
+// Fails if a declaration of a root to fall back on is let through that could never do anything, or that
+// a repository could set, or if a sound one is refused.
+#[test]
+fn a_root_outside_that_names_nothing_usable_is_refused() {
+    use renki_config::{Bool, Declared, Either, List, PathText, Repo, Setting, Text, User};
+
+    use crate::config::Toml;
+    use crate::outside::Outside;
+
+    const ROWS: &[Declared<'static, Toml>] = &[
+        Setting::<PathText, User>::new("path", "", "A path of the person's.").row(),
+        Setting::<Text, User>::new("text", "", "A text of the person's.").row(),
+        Setting::<PathText, Either>::new("either", "", "Anybody's.").row(),
+        Setting::<PathText, Repo>::new("repo", "", "The repository's.").row(),
+        Setting::<Bool, User>::new("flag", "false", "No path.").row(),
+        Setting::<List<PathText>, User>::new("list", "[]", "Many.").row(),
+    ];
+    const fn with(setting: &'static str, verbs: &'static [&'static str]) -> Tool {
+        Tool {
+            settings: ROWS,
+            commands: &[Command {
+                name: "spawn",
+                doc:  "d",
+                run:  nothing,
+            }],
+            outside: Some(Outside {
+                setting,
+                verbs,
+            }),
+            ..BASE
+        }
+    }
+    const SOUND: Tool = with("path", &["search", "read"]);
+    const _: () = assert!(SOUND.defect().is_none());
+    assert_eq!(with("text", &["search"]).defect(), None);
+
+    for (setting, why) in [
+        ("missing", "not declared"),
+        ("", "not declared"),
+        ("either", "may be set by a repository"),
+        ("repo", "may be set by a repository"),
+        ("flag", "neither text nor a path"),
+        ("list", "neither text nor a path"),
+    ] {
+        let said = with(setting, &["search"]).defect().expect(setting);
+        assert!(said.contains(why), "{setting}: {said}");
+    }
+    let verbs: [(&'static [&'static str], &str); 9] = [
+        (&[], "outside.verbs is empty"),
+        (&["search", ""], "a verb of outside is empty"),
+        (&["search", "locate"], "never reaches the engine"),
+        (&["config"], "never reaches the engine"),
+        (&["pin"], "never reaches the engine"),
+        (&["spawn"], "never reaches the engine"),
+        (&["--dir"], "never reaches the engine"),
+        (&["--engine"], "never reaches the engine"),
+        (&["--cfg"], "never reaches the engine"),
+    ];
+    for (verbs, why) in verbs {
+        let said = with("path", verbs).defect().expect(why);
+        assert!(said.contains(why), "{verbs:?}: {said}");
+    }
+}

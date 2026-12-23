@@ -290,3 +290,18 @@ fn a_build_script_skips_the_check_as_the_opt_out_does() {
     }));
     assert!(!skipped_for_this_run(&SKIPPING, |_: &str| None));
 }
+
+// Fails if a launcher that updated itself is started again as its path, so the tool's word of a
+// `cargo <tool>` is handed on to the engine, or without an argument or a byte of one.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_launcher_is_started_again_as_it_was_started() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let words = [b"cargo-t".to_vec(), b"/proc/self/cmdline".to_vec(), b"/dev/null".to_vec()]
+        .map(std::ffi::OsString::from_vec);
+    let out = again(Path::new("/bin/cat"), words).output().unwrap();
+    assert_eq!(out.stdout, b"cargo-t\0/proc/self/cmdline\0/dev/null\0");
+    // And one started with nothing at all, not even a name, is started as its path.
+    let bare = again(Path::new("/bin/true"), []).output().unwrap();
+    assert!(bare.status.success());
+}

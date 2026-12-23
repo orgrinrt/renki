@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::command::Command;
+use crate::outside::Outside;
 use crate::pin::{Pin, Resolved};
 
 /// How the repo root is found, walking up from the working directory.
@@ -152,6 +153,10 @@ pub struct Tool {
     /// `config` is, before a root is required, so one runs where there is no
     /// repository at all. Empty for a tool with none. See [`Command`].
     pub commands:        &'static [Command],
+    /// The engine's verbs that run outside every repository, and the setting of the
+    /// person's that names the repository whose engine they run with. `None` for a
+    /// tool every run of which needs a root. See [`Outside`].
+    pub outside:         Option<Outside>,
     /// The most bytes of a built file the launcher reads from an address.
     ///
     /// A file is counted as it is read and refused where the count passes
@@ -613,6 +618,7 @@ impl Tool {
         settings:        &[],
         repo_file:       RepoFile::LauncherOnly,
         commands:        &[],
+        outside:         None,
         hooks:           Hooks::NONE,
     };
 
@@ -746,6 +752,9 @@ impl Tool {
         if let Some(bad) = self.commands_defect() {
             return Some(bad);
         }
+        if let Some(bad) = self.outside_defect() {
+            return Some(bad);
+        }
         None
     }
 
@@ -791,6 +800,14 @@ impl Tool {
                     self.short
                 )
             },
+        }
+    }
+
+    /// The entry the root is found by, walking up.
+    pub(crate) const fn anchor_name(&self) -> &'static str {
+        match self.anchor {
+            Anchor::Marker(name) => name,
+            Anchor::ConfigFile => self.config_file,
         }
     }
 

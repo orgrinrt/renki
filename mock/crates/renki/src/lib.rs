@@ -126,6 +126,7 @@ mod lock;
 mod look;
 mod manifest;
 mod nested;
+mod outside;
 mod pin;
 mod pin_build;
 mod pin_query;
@@ -162,6 +163,7 @@ pub use crate::command::{Command, Invocation};
 pub use crate::env::{GIT_REPO_ENV, sanitize_git_env};
 pub use crate::lock::{BadLock, Locked};
 pub use crate::manifest::{Header, Pin, Reference, package_name};
+pub use crate::outside::Outside;
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 pub use crate::read::with_manifest;
@@ -423,7 +425,8 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return run_command(tool, command, root.as_deref(), &cli, &args[1 ..]);
     }
 
-    let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
+    // A verb that is about where the person stands runs with the engine they name for it.
+    let root = discover::repo_root(tool).map_or_else(|| outside::root(tool, &cli, args), Ok)?;
 
     // Keep the launcher itself current: branch installs only, hourly, opt-out.
     // May reinstall and re-exec into the new binary, never returning.

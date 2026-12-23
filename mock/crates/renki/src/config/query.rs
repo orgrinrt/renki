@@ -55,7 +55,7 @@ pub(super) const fn word_of<'a>(part: Part<'a>) -> Option<&'a str> {
 
 /// A source, and the layer of it where it is a file and the layer is not the
 /// base: `repo`, `repo:local`.
-struct Named<'a>(Origin, Option<&'a str>);
+pub(super) struct Named<'a>(pub(super) Origin, pub(super) Option<&'a str>);
 
 impl core::fmt::Display for Named<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

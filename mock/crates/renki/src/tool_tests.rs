@@ -25,6 +25,7 @@ const WITH: Tool = Tool {
     settings:        &[],
     repo_file:       RepoFile::LauncherOnly,
     commands:        &[],
+    outside:         None,
     scan_skip:       &[".git", "target", "node_modules"],
     default_url:     "u",
     version_source:  VersionSource::GitTag,

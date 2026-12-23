@@ -22,7 +22,7 @@ fn a_launcher_with_a_broken_descriptor_refuses_to_start() {
     // The point of the check is that it runs, and a predicate tested only
     // as a predicate stays green when nothing calls it. Every arm below is
     // a descriptor that would otherwise run and misbehave quietly.
-    const BAD: [Tool; 30] = [
+    static BAD: [Tool; 30] = [
         Tool {
             short: "my-tool",
             ..T

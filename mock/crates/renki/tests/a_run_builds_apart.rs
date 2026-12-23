@@ -11,6 +11,8 @@
 //! waits for a file where a test holds the build, for a minute at the most. Each
 //! test waits for the build it started and ends it where it is still there.
 
+mod common;
+
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -23,22 +25,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// The example launcher, built once.
 fn launcher() -> &'static Path {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        let out = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--example", "widget", "--manifest-path"])
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
-            .output()
-            .expect("cargo did not run");
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        // This test is `<target>/<profile>/deps/<name>`, and the example is beside `deps`.
-        let test = std::env::current_exe().expect("this test's own file");
-        let profile = test.ancestors().nth(2).expect("a profile's directory");
-        profile.join("examples/widget")
-    })
+    BUILT.get_or_init(|| common::example("widget"))
 }
 
 /// A repository `repo` pinning the branch `dev` of `remote`, with everything a launcher reads of the
@@ -87,15 +74,7 @@ impl World {
     }
 
     fn git(&self, at: &str, args: &[&str]) -> String {
-        let out = self
-            .command("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .current_dir(self.path(at))
-            .output()
-            .expect("git did not run");
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        common::git(self.dir.path(), at, args)
     }
 
     /// One more commit of the engine, printing `word`, with `more` after its `main`.
@@ -166,19 +145,7 @@ impl World {
 
     /// `program` with this world's directories and nothing of the machine's cargo or launcher.
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        let mut cmd = Command::new(program);
-        for (var, _) in std::env::vars_os() {
-            let name = var.to_string_lossy();
-            if name.starts_with("CARGO") || name.starts_with("WIDGET_") {
-                cmd.env_remove(&var);
-            }
-        }
-        cmd.env("CARGO_HOME", self.path("home"))
-            .env("WIDGET_CACHE", self.path("cache"))
-            .env("WIDGET_STATE", self.path("state"))
-            .env("WIDGET_CONFIG", self.path("config"))
-            .env("WIDGET_NO_SELF_UPDATE", "1");
-        cmd
+        common::clean(self.dir.path(), program)
     }
 
     fn widget(&self, args: &[&str]) -> Command {

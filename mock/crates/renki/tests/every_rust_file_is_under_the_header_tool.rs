@@ -238,7 +238,8 @@ fn include_ships_the_crate_tests_and_none_of_the_repository_ones() {
     // first `cargo test` rather than here. Adding the reach to this list is the
     // repair, and the control below is what keeps the list from rotting into
     // needles that match nothing.
-    const ABSENT: [&str; 3] = ["ante.toml", "\"git\"", "\"rustup\""];
+    // `mod common;` is the tests that build an example, which is not shipped, and run it over git.
+    const ABSENT: [&str; 4] = ["ante.toml", "\"git\"", "\"rustup\"", "mod common;"];
 
     let mut every = Vec::new();
     let mut repository_only = BTreeSet::new();

@@ -7,21 +7,7 @@
 //! is in another.
 
 use super::*;
-
-/// Run git in `at`, with no identity or configuration of the machine's.
-fn git(at: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-        .args(args)
-        .current_dir(at)
-        .output()
-        .expect("git did not run");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
+use crate::test_remote::git;
 
 /// A repository `main` with a commit holding `sub/kept`, and a linked worktree `tree` beside it.
 fn with_a_worktree() -> (tempfile::TempDir, PathBuf) {

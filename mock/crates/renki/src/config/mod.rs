@@ -185,6 +185,12 @@ impl ResolvedSetting {
         &self.text
     }
 
+    /// Where it came from as a refusal and `config get` say it, a layer that is not
+    /// the base named with the file: `user`, `user:work`.
+    pub(crate) fn origin(&self) -> impl core::fmt::Display + '_ {
+        query::Named(self.source, self.layer.as_deref())
+    }
+
     /// Which of the five places it came from.
     #[must_use]
     pub const fn source(&self) -> Origin {

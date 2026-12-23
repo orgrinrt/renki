@@ -15,6 +15,7 @@ use crate::cache::{builds_dir, compute_key, rustc_fingerprint};
 use crate::pin_source::PinSource;
 use crate::registry::{Ran, had_apart};
 use crate::resolution::{Asking, Had, Means, PinAt, had};
+use crate::test_remote::git;
 
 const T: Tool = Tool {
     short: "widget",
@@ -443,16 +444,6 @@ fn nothing_stands_in_where_no_build_may_be_started() {
     f.had(&f.root, dev(), ROW);
     let ran = f.run_with(dev(), false, |_, _, _, _| panic!("a build was started"));
     assert_eq!(ran, "here");
-}
-
-fn git(at: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-        .args(args)
-        .current_dir(at)
-        .output()
-        .expect("git did not run");
-    assert!(out.status.success(), "git {args:?}");
 }
 
 /// The fixture with its root a linked worktree of `main`, beside another, `second`.

@@ -7,6 +7,8 @@
 //! the names read out of a repository's config, and the name of the `pin` query. Each is const,
 //! so a tool settles it at build time with the rest of [`Tool::defect`].
 
+use renki_config::{Kind, PathText, Text};
+
 use super::{Cli, Tool, const_str_eq};
 
 impl Tool {
@@ -87,6 +89,84 @@ impl Tool {
             i += 1;
         }
         None
+    }
+
+    /// Whether a first argument `name` is answered by the launcher or taken off as a
+    /// flag of its own, so the engine never sees it.
+    const fn takes(&self, name: &str) -> bool {
+        if let Some(l) = self.locate
+            && const_str_eq(name, l.subcommand)
+        {
+            return true;
+        }
+        if let Some(q) = self.pin_query
+            && const_str_eq(name, q)
+        {
+            return true;
+        }
+        if !self.settings.is_empty()
+            && (const_str_eq(name, crate::config::query::SUBCOMMAND)
+                || const_str_eq(name, Cli::CFG_FLAG))
+        {
+            return true;
+        }
+        let mut i = 0;
+        while i < self.commands.len() {
+            if const_str_eq(name, self.commands[i].name) {
+                return true;
+            }
+            i += 1;
+        }
+        const_str_eq(name, self.dir_flag) || const_str_eq(name, self.engine_flag)
+    }
+
+    /// The first thing wrong with [`Tool::outside`], or `None`.
+    ///
+    /// Its verbs are the engine's, so one the launcher takes is never run by it. Its
+    /// setting is the person's alone, since a repository's file is not read where
+    /// there is no repository and a value there would say nothing.
+    pub(super) const fn outside_defect(&self) -> Option<&'static str> {
+        let Some(outside) = self.outside else {
+            return None;
+        };
+        if outside.verbs.is_empty() {
+            return Some("outside.verbs is empty, so no run ever falls back on its root");
+        }
+        let mut i = 0;
+        while i < outside.verbs.len() {
+            if outside.verbs[i].is_empty() {
+                return Some("a verb of outside is empty, which is no verb of an engine");
+            }
+            if self.takes(outside.verbs[i]) {
+                return Some(
+                    "a verb of outside is one the launcher answers itself or takes off as a flag, \
+                     so it never reaches the engine",
+                );
+            }
+            i += 1;
+        }
+        let mut i = 0;
+        while i < self.settings.len() {
+            let row = &self.settings[i];
+            if const_str_eq(row.key(), outside.setting) {
+                if row.reads_repo() {
+                    return Some(
+                        "the setting outside names may be set by a repository, and it is read \
+                         where there is none",
+                    );
+                }
+                if !const_str_eq(row.kind(), <Text as Kind>::NAME)
+                    && !const_str_eq(row.kind(), <PathText as Kind>::NAME)
+                {
+                    return Some(
+                        "the setting outside names is neither text nor a path, so it names no root",
+                    );
+                }
+                return None;
+            }
+            i += 1;
+        }
+        Some("the setting outside names is not declared, so it can name no root")
     }
 
     /// The first thing wrong with the name of the `pin` query, or `None`.

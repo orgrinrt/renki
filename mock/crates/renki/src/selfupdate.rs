@@ -27,6 +27,7 @@
 //!   re-exec'd new binary finds a fresh marker and does not re-check in a loop.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::tool::{SelfUpdate, Tool};
 
@@ -269,17 +270,29 @@ impl Reinstall<'_> {
     }
 }
 
-/// Replace this process with `exe`, forwarding the original argv (minus the
-/// program name; the new process re-derives its own). On success `exec` never
-/// returns; on failure it returns and the caller continues with this process.
+/// Replace this process with `exe`, started as this one was. On success `exec`
+/// never returns; on failure it returns and the caller continues with this process.
 fn reexec(tool: &Tool, exe: &Path) {
     use std::os::unix::process::CommandExt;
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let err = std::process::Command::new(exe).args(&args).exec();
+    let err = again(exe, std::env::args_os()).exec();
     crate::say::to_stderr(&format!(
         "{}: could not re-exec updated launcher ({err}); continuing",
         tool.short
     ));
+}
+
+/// The start of `exe` with `words`, the name a process was started by first: a
+/// launcher takes the tool's word off its arguments by that name, so without it one
+/// reached as `cargo <tool>` would hand the word on to the engine.
+fn again(exe: &Path, words: impl IntoIterator<Item = std::ffi::OsString>) -> Command {
+    use std::os::unix::process::CommandExt;
+    let mut words = words.into_iter();
+    let mut command = Command::new(exe);
+    if let Some(name) = words.next() {
+        command.arg0(name);
+    }
+    command.args(words);
+    command
 }
 
 #[cfg(test)]
