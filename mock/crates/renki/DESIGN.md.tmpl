@@ -217,6 +217,62 @@ the settings resolved by the same reader the engine environment comes from,
 and because the collision check above can only be made where the crate's own
 names are known, which a match in `main` runs before.
 
+## A root for verbs outside every repository
+
+A run with no root is refused, since the root is what names the engine. Some
+verbs of an engine are asked about the directory a person stands in and not about
+a repository of the tool, and there the engine of a repository that person keeps
+serves as well. `Tool::outside` declares that: an `Outside`, which names the
+setting whose value is the root to fall back on and the verbs it holds for. A
+tool with none, which is what the conventions give, refuses every such run as
+ever.
+
+It is tried where a run finds no root and the root's variable is empty or unset,
+for a run whose first argument is one of the verbs. A variable that names
+something that is no directory was meant to name the root, so that run is refused
+as ever and not taken to another repository. `locate`, `config`, `pin` and a
+tool's own commands never fall back: they are asked about this place, and an
+answer about another one would be wrong.
+
+The setting is resolved as every setting is, from the flag, its variable, the
+person's file and the default, there being no repository's file. Its value is
+read as a path, `~` alone or before a `/` being the person's home. It names the
+root where it is whole and a config file of the tool's is found from it as from
+any root. Else the run is refused, with the setting's name:
+
+```
+<short>: no <anchor> found in this directory or any above it, and <setting> names no repository to run `<verb>` with; `<short> config set <setting> <path>` names one
+<short>: <setting> is "<value>" from <source>, which is relative; it has to be a whole path or begin with ~/
+<short>: <setting> is "<value>" from <source>, and HOME is not set, so there is no home for ~ to be
+<short>: <setting> is "<value>" from <source>, and there is no <config file> in it
+```
+
+With the root found so, the run is what it is where the variable names that root:
+its config, its hooks, its pin and lock, its settings and its engine. No variable
+is set for it. The engine is told the working directory of that repository as in
+every run and is started in the directory the person is in, so it can tell the
+two apart.
+
+`Tool::defect` refuses the declaration where it could never do anything or could
+do it from a place it must not: no verbs; an empty verb; a verb the launcher
+answers itself or takes off the arguments as a flag, which never reaches the
+engine; and a setting that is not declared, that a repository's file may hold, or
+whose kind is neither text nor a path. All of it is const, with the rest of the
+descriptor.
+
+The setting is named and not asked of a hook, so its refusals and the check of it
+are here once. The verbs are a list and not every verb, since one that is about a
+repository would act on the one the person named from a directory that has nothing
+to do with it.
+
+## What a launcher is started as
+
+A launcher reached as `cargo <tool>` is started as `cargo-<tool>` with the tool's
+word first, and the word comes off by the name it was started as. A launcher that
+has updated itself starts the new file in its own place with everything it was
+started with, that name included. Started as its path instead, one reached
+through a link of another name would hand the word on to the engine.
+
 ## A hosted tool's descriptor
 
 `extension::Descriptor` is a parsed `tool.toml` and refuses unknown fields, so
@@ -1444,7 +1500,7 @@ word after it that is that section's and no caller's.
 
 ```
 <short>: the pin <form> <value> has its engine, <label> at <commit>
-<short>: the resolution handed over is of <form> <value>, and the pin is <form> <value> now, so nothing is built
+<short>: the resolution asked for is of <form> <value>, and the pin is <form> <value> now, so nothing is built
 ```
 
 The engine is handed `<SHORT>_ENGINE_FROM`, `built`, `source` or `registry`,
