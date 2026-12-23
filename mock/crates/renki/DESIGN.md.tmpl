@@ -399,7 +399,9 @@ of the checkout and the build it names:
   "One build per key" keeps the toolchain in the key against;
 - a built file stands in only where the run takes built files, and not where the
   row for this target is of its commit and names another digest, since a digest
-  is changed to have the file before it run no more;
+  is changed to have the file before it run no more. A row taken away changes
+  nothing of that: the commit is built from source, and the file stands in until
+  it is;
 - its key has the shape of one and its file is there.
 
 The checkout's own row is asked first. Where it gives none, the rows of the
@@ -430,8 +432,8 @@ had, and the run that finds it kept writes the lock and says so.
 One build apart runs for a checkout at a time. What it keeps is under
 `<cache>/apart`, in files named by the checkout, `<checkout>` being the hash of
 its root. A run writes what it wants to `<checkout>.wanted`: the key of its git
-build and the resolution it came to as the text of a lock, `Locked`'s own. Then
-it takes `<checkout>.lock` without waiting. Where it has it, it starts the build
+build, the time, and the resolution it came to as the text of a lock, `Locked`'s
+own. Then it takes `<checkout>.lock` without waiting. Where it has it, it starts the build
 and hands the locked file over as the build's standard input. The operating
 system's lock is on the open file and is held while any process has it open, so
 it passes over with no moment between in which another run could take it, and
@@ -457,7 +459,8 @@ repository's files itself, each time, and has nothing for a resolution that is
 not of the pin they hold: the checkout has moved on, which is no failure. It has
 the engine as a run does, in the order "An engine read as a built file" gives and
 under the key's lock, so two builds and a run in the foreground on one key wait
-for each other. It writes no lock.
+for each other, and the one that waited finds the engine there, or builds a
+commit that did not build once more. It writes no lock.
 
 The build holds nothing of the run's. Its output goes to `<checkout>.log`, written
 anew by each. The run starts it through a launcher that leaves the terminal by
@@ -472,7 +475,8 @@ may be gone while the build runs.
 
 A row holds when its engine was wanted, beside when it was last seen. A run on the
 pin's own engine writes the time of the run, and so does `pin build`. A build
-apart writes the time its commit was asked for, the time of `<checkout>.wanted`,
+apart writes the time its commit was last asked for, which `<checkout>.wanted`
+holds by the clock of the run that asked and not by the file system's,
 and takes the row only where what it names was wanted no later, or at a time that
 has not come, which is a clock set back. So the order builds end in does not
 matter, an engine a run had since stays, and where a branch moves faster than its
@@ -486,7 +490,8 @@ What is left of a build:
 - not built: the log is kept as `<cache>/apart/failed/<key>.log`. For an hour
   after it was written no run starts that key again, and each says the second
   line. The file is left by every end of a build but a kill, a panic and a
-  refusal before the repository's files are read included, and it stands empty
+  refusal before the repository's files are read included, where the launcher's
+  panics unwind, and it stands empty
   where the disk is full. A failure is not always the commit's, as "A refused
   build forgets its resolution" says, so it is tried again after. The hour is of
   the key, so a commit that moved on is started at once. The directory of a key
@@ -661,8 +666,11 @@ key with no engine is refused by `ensure_built` before it takes or waits on the
 key's lock, since a launcher outside the build holding that lock can itself be
 waiting on the build directory's. `refuse_inside_a_build_script` writes the
 refusal: the run is a build script's, so the engine for this pin is not built
-here, and running the tool once from a shell in the repository's root builds
-it. The failure is a `BuildError::NotStarted`, which forgets no resolution.
+here, and `<short> pin build` once from a shell in the repository's root builds
+it, waiting until it has. A run would not: it takes the engine before and has the
+build beside it. A tool whose `Tool::pin_query` is none has no such verb, and
+its runs wait, so there the refusal names the tool. The failure is a
+`BuildError::NotStarted`, which forgets no resolution.
 `Cargo::build_with` refuses the same way before its first attempt, which is
 what covers the `--engine` scratch build. The self-update is skipped for the
 run, as under the opt-out variable, since a missed check comes round within
