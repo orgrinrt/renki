@@ -11,7 +11,7 @@ use std::io::Write;
 
 /// The writer a run says its lines to, one line to a call.
 pub(crate) trait Say {
-    /// Write `line` and a newline in one write, as `eprintln!` does. A writer
+    /// Write `line` and a newline in one write. A writer
     /// that fails is not a reason to fail the run, so its error is dropped.
     fn say(&self, line: &str);
 }
@@ -28,6 +28,13 @@ impl<W: Write> Say for RefCell<W> {
 /// The standard error a run says its lines to.
 pub(crate) fn stderr() -> RefCell<std::io::Stderr> {
     RefCell::new(std::io::stderr())
+}
+
+/// Say `line` on standard error, for what is handed no writer to say it to. Never
+/// `eprintln!`, which ends the process where the line cannot be written, as it
+/// cannot be to a log on a full disk.
+pub(crate) fn to_stderr(line: &str) {
+    stderr().say(line);
 }
 
 #[cfg(test)]

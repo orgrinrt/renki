@@ -98,6 +98,18 @@ impl Table {
     }
 }
 
+impl Table {
+    /// Whether a built file of `commit` kept under `key`, its digest, runs no more:
+    /// the run is told to take none, or the row of its commit names another file.
+    pub(crate) fn keeps_out(&self, commit: &str, key: &str) -> bool {
+        self.off
+            || self
+                .row
+                .as_ref()
+                .is_some_and(|row| row.rev.as_str() == commit && row.sha256.to_string() != key)
+    }
+}
+
 /// The row, held by the launcher past the read that found it.
 fn owned(row: &BuiltRow<'_>) -> Row {
     Row {

@@ -15,6 +15,7 @@ use crate::built_table::Table;
 use crate::cache::{builds_dir, compute_key, rustc_fingerprint};
 use crate::manifest::{Pin, Reference};
 use crate::pin::Resolved;
+use crate::registry::{Registry, registry_path};
 use crate::retry::BuildError;
 use crate::revision::Revision;
 
@@ -30,7 +31,6 @@ const T: Tool = Tool {
 };
 
 const COMMIT: &str = "2222222222222222222222222222222222222222";
-const NOW: u64 = 1_800_000_000;
 
 struct Fixture {
     dir:  tempfile::TempDir,
@@ -76,8 +76,23 @@ impl Fixture {
         })
     }
 
-    fn apart(&self) -> Apart {
-        Apart::of(&self.path("cache"), &self.key())
+    /// The want of `text` asked for at `at`.
+    fn want(&self, text: String, at: u64) -> Want {
+        Want {
+            key: self.key(),
+            text,
+            at,
+        }
+    }
+
+    /// The engine of `want` had by `build`.
+    fn have(&self, want: &Want, build: impl Build) -> Result<(), String> {
+        let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
+        self.with(|h| h.wanted(want, &asking, build))
+    }
+
+    fn said(&self) -> String {
+        String::from_utf8(self.said.borrow().clone()).unwrap()
     }
 
     fn key(&self) -> String {
@@ -86,7 +101,12 @@ impl Fixture {
 
     /// The row's key of the checkout, as the registry has it.
     fn row(&self) -> Option<String> {
-        key_of(&self.path("state"), &self.path("repo"))
+        let root = self.path("repo").display().to_string();
+        Registry::load(&registry_path(&self.path("state")))
+            .consumers
+            .into_iter()
+            .find(|c| c.root == root)
+            .map(|c| c.key)
     }
 }
 
@@ -126,99 +146,110 @@ fn refuses(
     Err(BuildError::Refused("cargo said no".into()))
 }
 
-// Fails if the build of a run is of another commit than the one handed over, writes the lock, leaves
-// its log or mark, or is not the engine that stands in next.
+// Fails if the build of a run is of another commit than the one asked for, writes the lock, or is not
+// the engine that stands in next.
 #[test]
-fn a_resolution_handed_over_is_built_and_stands_in_next_with_no_lock_written() {
+fn a_want_is_built_and_stands_in_next_with_no_lock_written() {
     let f = Fixture::new();
-    f.apart().failed(NOW - 7200);
-    let text = lock_of("dev").render("widget");
-    assert_eq!(f.with(|h| h.handed(&text, NOW, builds)), Ok(()));
+    let want = f.want(lock_of("dev").render("widget"), crate::now_millis());
+    assert_eq!(f.have(&want, builds), Ok(()));
     assert_eq!(f.row(), Some(f.key()));
     assert!(
         !f.at.lock.exists(),
         "the run that finds it kept writes the lock"
     );
-    assert!(!f.apart().failed_lately(NOW - 7200));
 }
 
-// Fails if a refused build is not marked, so every run starts it again, or if its directory stays with
-// no engine in it.
+// Fails if a refused build is no failure, or if its directory stays with no engine in it.
 #[test]
-fn a_refused_build_is_marked_and_its_directory_goes() {
+fn a_refused_build_is_a_failure_and_its_directory_goes() {
     let f = Fixture::new();
-    let text = lock_of("dev").render("widget");
-    let refused = f.with(|h| h.handed(&text, NOW, refuses));
-    assert_eq!(refused, Err("cargo said no".to_owned()));
-    assert!(f.apart().failed_lately(NOW));
+    let want = f.want(lock_of("dev").render("widget"), 1);
+    assert_eq!(f.have(&want, refuses), Err("cargo said no".to_owned()));
     assert!(!builds_dir(&f.path("cache")).join(f.key()).exists());
     assert_eq!(f.row(), None);
 }
 
-// Fails if a build that could not start takes away what a killed one compiled, or is not marked.
+// Fails if a build that could not start takes away what a killed one compiled.
 #[test]
-fn a_build_that_did_not_start_is_marked_and_keeps_what_was_compiled() {
+fn a_build_that_did_not_start_keeps_what_was_compiled() {
     let f = Fixture::new();
     let target = builds_dir(&f.path("cache")).join(f.key()).join("target");
     std::fs::create_dir_all(&target).unwrap();
-    let text = lock_of("dev").render("widget");
-    let refused = f.with(|h| {
-        h.handed(&text, NOW, |_: &_, _: &_, _: &_, _: &_, _: &_| {
-            Err(BuildError::NotStarted("no cargo".into()))
-        })
+    let want = f.want(lock_of("dev").render("widget"), 1);
+    let refused = f.have(&want, |_: &_, _: &_, _: &_, _: &_, _: &_| {
+        Err(BuildError::NotStarted("no cargo".into()))
     });
     assert_eq!(refused, Err("no cargo".to_owned()));
     assert!(target.is_dir());
-    assert!(f.apart().failed_lately(NOW));
 }
 
-// Fails if a resolution of another pin, or text that is no lock, is built.
+// Fails if a resolution of a pin the checkout moved on from is built or is a failure, or if text that
+// is no lock is none.
 #[test]
-fn a_resolution_of_another_pin_is_not_built() {
+fn a_want_of_another_pin_is_not_built_and_is_no_failure() {
     let f = Fixture::new();
     let never = |_: &_, _: &_, _: &_, _: &_, _: &_| panic!("built");
-    let text = lock_of("other").render("widget");
+    let want = f.want(lock_of("other").render("widget"), 1);
+    assert_eq!(f.have(&want, never), Ok(()));
     assert_eq!(
-        f.with(|h| h.handed(&text, NOW, never)),
-        Err(
-            "widget: the resolution handed over is of branch other, and the pin is branch dev now, \
-             so nothing is built"
-                .to_owned()
-        )
+        f.said(),
+        "widget: the resolution asked for is of branch other, and the pin is branch dev now, so \
+         nothing is built\n"
     );
-    let refused = f.with(|h| h.handed("no lock", NOW, never)).unwrap_err();
+    let refused = f.have(&f.want("no lock".into(), 1), never).unwrap_err();
     assert!(
-        refused.starts_with("the resolution handed over: "),
+        refused.starts_with("widget: the resolution asked for: "),
         "{refused}"
     );
 }
 
-// Fails if a build whose checkout moved on while it ran puts its engine over the one a run had since.
+/// An engine kept as `key`, as a run of the checkout on it records it, wanted at `wanted`.
+fn ran_on(f: &Fixture, key: &str, wanted: u64) {
+    let pin = f.at.pin.clone();
+    f.with(|h| {
+        h.recorded(
+            &Built {
+                resolved:  Resolved::had(pin, COMMIT, Revision::as_written(COMMIT), COMMIT),
+                toolchain: String::new(),
+                key:       key.to_owned(),
+                bin:       PathBuf::new(),
+                from:      crate::start::EngineFrom::Source,
+            },
+            wanted,
+        );
+    });
+}
+
+// Fails if a build puts its engine over the one a run had since it was asked for, or leaves its own to
+// nobody where what the checkout had was wanted before, was only standing in, or was wanted at a time
+// that has not come.
 #[test]
-fn a_build_does_not_take_the_row_a_run_moved_while_it_ran() {
-    let f = Fixture::new();
-    let text = lock_of("dev").render("widget");
+fn a_build_takes_the_row_of_what_was_wanted_no_later() {
     let other = "fedcba9876543210";
-    let answer = f.with(|h| {
-        h.handed(
-            &text,
-            NOW,
+    let now = crate::now_millis();
+    let asked = now - 60_000;
+    for (wanted, taken, why) in [
+        (asked + 1, false, "a run had its own engine since"),
+        (asked, true, "both in one moment"),
+        (asked - 1, true, "the engine before"),
+        (0, true, "one that only stood in"),
+        (now + 3_600_000, true, "the clock was set back"),
+    ] {
+        let f = Fixture::new();
+        let want = f.want(lock_of("dev").render("widget"), asked);
+        let answer = f.have(
+            &want,
             |t: &Tool, cache: &Path, key: &str, r: &Resolved, root: &Path| {
-                // A run of the checkout on another engine, while this one builds.
-                let built = Built {
-                    resolved:  r.clone(),
-                    toolchain: String::new(),
-                    key:       other.to_owned(),
-                    bin:       PathBuf::new(),
-                    from:      crate::start::EngineFrom::Source,
-                };
-                h.recorded(&built, None);
+                // Recorded while this one builds, whatever the row said when it started.
+                ran_on(&f, other, wanted);
                 builds(t, cache, key, r, root)
             },
-        )
-    });
-    assert_eq!(answer, Ok(()));
-    assert_eq!(f.row().as_deref(), Some(other));
+        );
+        assert_eq!(answer, Ok(()));
+        let named = if taken { f.key() } else { other.to_owned() };
+        assert_eq!(f.row(), Some(named), "{why}");
+    }
 }
 
 // Fails if the verb that waits is answered by an engine standing in, leaves the lock unwritten where a
@@ -240,4 +271,33 @@ fn the_verb_has_the_pins_own_engine_and_says_so() {
     lock_of("dev").write(&refused.at.lock, "widget").unwrap();
     let answer = refused.with(|h| h.waited_for(&asking, refuses));
     assert!(answer.unwrap_err().starts_with("cargo said no"));
+}
+
+// Fails if the log of a build whose commit the remote no longer has leaves out how the lock is put
+// right, or says it of a commit no lock holds.
+#[test]
+fn a_want_of_a_commit_the_remote_has_lost_says_how_the_lock_is_put_right() {
+    let remote = crate::test_remote::Remote::new();
+    remote.commit("one");
+    let mut f = Fixture::new();
+    f.at.pin.url = remote.url();
+    let lock = Locked::new(
+        Reference::Branch("dev".into()),
+        &remote.url(),
+        Revision::as_written(COMMIT),
+        None,
+        None,
+    );
+    let want = f.want(lock.render("widget"), 1);
+    assert_eq!(f.have(&want, refuses), Err("cargo said no".to_owned()));
+    lock.write(&f.at.lock, "widget").unwrap();
+    assert_eq!(
+        f.have(&want, refuses),
+        Err(format!(
+            "cargo said no\nwidget: {} holds {COMMIT}, which {} does not have, so it cannot be \
+             built; `widget pin update` resolves branch dev again",
+            f.at.lock.display(),
+            remote.url()
+        ))
+    );
 }

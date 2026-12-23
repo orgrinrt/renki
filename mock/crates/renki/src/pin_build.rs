@@ -5,19 +5,18 @@
 
 //! `pin build`: have the pin's own engine and wait for it, never one standing in.
 //!
-//! With the text of a lock after it, it is the build a run started apart: that
-//! resolution is built and no other, no lock is written, and a failure is marked
-//! for the runs after it.
+//! The build a run starts apart is the same with a [`Want`] in place of the pin
+//! resolved anew: that resolution is built and no other, and no lock is written.
 
 use std::path::Path;
 
-use crate::apart::Apart;
+use crate::apart::Want;
 use crate::ask::SshSources;
 use crate::lock::Locked;
 use crate::pin;
 use crate::pin_source::PinSource;
-use crate::registry::{Ran, had_apart, key_of};
-use crate::resolution::{Asking, Build, Built, Had, PinAt, Run, resolved_and_built};
+use crate::registry::{Ran, had_apart};
+use crate::resolution::{Asking, Build, Built, Had, PinAt, Run, refused, resolved_and_built};
 use crate::say::Say;
 use crate::stand_in::Wait;
 use crate::tool::Tool;
@@ -45,7 +44,7 @@ impl<S: Say> Having<'_, S> {
         asking: &Asking<'_, impl SshSources>,
         build: impl Build,
     ) -> Result<String, String> {
-        let before = key_of(self.state_root, self.root);
+        let wanted = crate::now_millis();
         let built = resolved_and_built(
             self.tool,
             self.at,
@@ -55,7 +54,7 @@ impl<S: Say> Having<'_, S> {
             self.say,
             build,
         )?;
-        self.recorded(&built, before.as_deref());
+        self.recorded(&built, wanted);
         Ok(format!(
             "{}: the pin {} {} has its engine, {} at {}",
             self.tool.short,
@@ -66,25 +65,30 @@ impl<S: Say> Having<'_, S> {
         ))
     }
 
-    /// The engine of the resolution `text` holds had, for a run that started this
-    /// build apart and is gone. A failure at `now` is marked, and what a refused
-    /// build left is removed.
-    pub(crate) fn handed(&self, text: &str, now: u64, mut build: impl Build) -> Result<(), String> {
+    /// The engine `want` names had, for a run that is gone, or why not. A want
+    /// that is not of the pin the checkout holds now is one it has moved on from,
+    /// and is no failure. What a refused build left is removed.
+    pub(crate) fn wanted(
+        &self,
+        want: &Want,
+        asking: &Asking<'_, impl SshSources>,
+        mut build: impl Build,
+    ) -> Result<(), String> {
         let (tool, pin) = (self.tool, &self.at.pin);
-        let locked =
-            Locked::parse(text).map_err(|bad| format!("the resolution handed over: {bad}"))?;
+        let locked = Locked::parse(&want.text)
+            .map_err(|bad| format!("{}: the resolution asked for: {bad}", tool.short))?;
         if !locked.is_of(&pin.reference, &pin.url) {
-            return Err(format!(
-                "{}: the resolution handed over is of {} {}, and the pin is {} {} now, so nothing \
-                 is built",
+            self.say.say(&format!(
+                "{}: the resolution asked for is of {} {}, and the pin is {} {} now, so nothing is \
+                 built",
                 tool.short,
                 locked.reference().form(),
                 locked.reference().value(),
                 pin.reference.form(),
                 pin.reference.value()
             ));
+            return Ok(());
         }
-        let before = key_of(self.state_root, self.root);
         let run = Run {
             tool,
             pin,
@@ -93,38 +97,45 @@ impl<S: Say> Having<'_, S> {
             built: &self.at.built,
             say: self.say,
         };
-        let resolved = pin::of_lock(tool, pin, &locked);
-        let source = run.source();
-        let apart = Apart::of(&run.cache(), &source.key(&resolved));
         match run.have(&locked, &mut build, &Wait).map(Had::pinned) {
             Ok(built) => {
-                self.recorded(&built, before.as_deref());
-                apart.forget();
+                self.recorded(&built, want.at);
                 Ok(())
             },
             Err(e) => {
                 if e.is_refused() {
-                    for key in source.keys(&resolved) {
+                    let resolved = pin::of_lock(tool, pin, &locked);
+                    for key in run.source().keys(&resolved) {
                         crate::cache::drop_unbuilt(tool, &run.cache(), &key);
                     }
                 }
-                apart.failed(now);
-                Err(e.into_message())
+                let of_the_lock = self.at.untracked.is_none()
+                    && Locked::read(&self.at.lock).is_ok_and(|held| {
+                        held.is_some_and(|held| {
+                            held.is_of(&pin.reference, &pin.url) && held.commit() == locked.commit()
+                        })
+                    });
+                Err(if of_the_lock {
+                    refused(tool, self.at, &locked, self.cache_root, asking, e)
+                } else {
+                    e.into_message()
+                })
             },
         }
     }
 
-    /// Tell the registry of an engine had and not run.
-    fn recorded(&self, built: &Built, before: Option<&str>) {
+    /// Tell the registry of an engine had and not run, wanted at `wanted`.
+    fn recorded(&self, built: &Built, wanted: u64) {
         let ran = Ran {
             root: self.root,
             workdir: self.workdir,
             pin: &self.at.pin,
             source: self.source,
             untracked: self.at.untracked.is_some(),
+            wanted,
             built,
         };
-        had_apart(self.state_root, &ran, before);
+        had_apart(self.state_root, &ran);
     }
 }
 

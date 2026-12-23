@@ -59,6 +59,7 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
             pin:       &pin,
             source:    PinSource::Config,
             untracked: false,
+            wanted:    1,
             built:     &built,
         },
         Registry::record,

@@ -177,6 +177,7 @@ fn the_collectors_pass_sweeps_a_killed_reads_scratch() {
             pin:       &pin,
             source:    crate::PinSource::Config,
             untracked: false,
+            wanted:    1,
             built:     &crate::resolution::Built {
                 resolved,
                 toolchain: String::new(),

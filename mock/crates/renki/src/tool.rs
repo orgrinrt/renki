@@ -164,9 +164,10 @@ pub struct Tool {
     pub built_deadline:  Duration,
     /// The name of the query the launcher answers about this checkout's pin: its form, the
     /// commit it resolved to, where that came from and what is newer. `Some("pin")` in
-    /// [`Tool::CONVENTIONS`], with `check` and `update` after it. Tried after the flags are off
-    /// the arguments and before the tool's own commands; [`Tool::defect`] refuses a tool
-    /// command of the same name. `None` for a tool that leaves the word to its engine.
+    /// [`Tool::CONVENTIONS`], with `check`, `update` and `build` after it. Tried after the flags
+    /// are off the arguments and before the tool's own commands; [`Tool::defect`] refuses a tool
+    /// command of the same name. `None` for a tool that leaves the word to its engine, whose runs
+    /// then always wait for the pin's engine, since a build beside a run is started by this query.
     pub pin_query:       Option<&'static str>,
     /// The tool-specific parts, all optional.
     pub hooks:           Hooks,

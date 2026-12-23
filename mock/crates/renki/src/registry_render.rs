@@ -32,6 +32,7 @@ impl Registry {
                 .text("label", &c.label)
                 .text("from", &c.from)
                 .flag("untracked", c.untracked)
+                .int("wanted", c.wanted)
                 .flag("root_exact", c.root_exact)
                 .int("last_seen", c.last_seen);
         }

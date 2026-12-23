@@ -24,7 +24,7 @@
 //! - `[[build]]`, one per cached engine build: its key and when it was last
 //!   used. GC removes a build no live consumer resolves to.
 //!
-//! The `name`, `workdir` and `engine_url` fields are recorded although nothing
+//! The `name` and `workdir` fields are recorded although nothing
 //! reads them yet. They are what an index across repositories would need, and
 //! recording them from the start costs a few bytes per repo, where adding them
 //! later would leave every row written before that day incomplete.
@@ -92,14 +92,14 @@ pub(crate) struct Registry {
 
 /// One repo the launcher has run in.
 ///
-/// Six of these fields the collector never reads: `name`, `workdir`,
-/// `engine_url`, `pin_form`, `pin_value`, and `key` outside the sweep. They are
-/// here for the person who opens the file, which is a real reader and the only
-/// one there is: the registry sits at a known path under the cache root and
-/// answers "why did this rebuild" in a way no log line does. Dropping them
-/// would shrink the file and leave that question unanswerable.
+/// Whether its engine may stand in for another is decided by what it was had for,
+/// `engine_url`, `pin_form`, `pin_value` and `untracked`, and by what it is,
+/// `commit`, `from` and `key`; `wanted` decides which build takes the row. `name`,
+/// `workdir` and `label` are here for the person who opens the file too: the
+/// registry sits at a known path under the state root and answers "why did this
+/// rebuild" in a way no log line does.
 ///
-/// So this is a record, not internal state, and a field is added here when it
+/// So this is a record, not internal state alone, and a field is added here when it
 /// answers something a reader would otherwise have to guess. A field nothing
 /// reads and nobody would look for does not belong.
 #[derive(Debug, Clone, Deserialize)]
@@ -132,6 +132,11 @@ pub(crate) struct Consumer {
     /// Whether a layer git does not track held the pin it was had for.
     #[serde(default)]
     pub untracked:  bool,
+    /// When that engine was wanted, in unix milliseconds: the time of the run that
+    /// had it, or of the one that asked for its build. Nought for one that only
+    /// stood in, and in a row from before this was recorded.
+    #[serde(default)]
+    pub wanted:     u64,
     /// Whether [`Consumer::root`] is the repo root exactly, rather than its
     /// lossy rendering.
     ///
@@ -232,6 +237,7 @@ impl Registry {
             pin_value,
             key,
             engine,
+            wanted,
             now,
             ..
         } = *r;
@@ -247,6 +253,7 @@ impl Registry {
             label: engine.label.to_string(),
             from: engine.from.to_string(),
             untracked: engine.untracked,
+            wanted,
             root_exact,
             last_seen: now,
         };
@@ -416,6 +423,8 @@ pub(crate) struct Recording<'a> {
     pub toolchain:  &'a str,
     /// What the engine under the key is.
     pub engine:     Engine<'a>,
+    /// When the engine was wanted. See [`Consumer::wanted`].
+    pub wanted:     u64,
     /// Unix seconds of this run.
     pub now:        u64,
 }
@@ -443,6 +452,8 @@ pub(crate) struct Ran<'a> {
     pub source:    PinSource,
     /// Whether a layer git does not track held the pin.
     pub untracked: bool,
+    /// When the engine was wanted. See [`Consumer::wanted`].
+    pub wanted:    u64,
     pub built:     &'a crate::resolution::Built,
 }
 
@@ -468,39 +479,36 @@ impl Ran<'_> {
                 from:      built.from.as_str(),
                 untracked: self.untracked,
             },
+            wanted: self.wanted,
             now,
         })
     }
 }
 
-/// The key the row of `root` names now, none where it has no row.
-pub(crate) fn key_of(state_root: &Path, root: &Path) -> Option<String> {
-    let root = root.display().to_string();
-    Registry::load(&registry_path(state_root))
-        .consumers
-        .into_iter()
-        .find(|c| c.root == root)
-        .map(|c| c.key)
-}
-
-/// Record the engine a build of `ran` had, which no run has run yet, so it
-/// stands in for the next where the pin has moved on. Only while the row of the
-/// root still names `before`, what it named when the build started: a run since
-/// then had an engine of its own, which stays, and the build is left to the
-/// next pass as one no consumer names. Collects nothing: a run on the engine
-/// before may be about to start it. Best-effort, as every recording is.
-pub(crate) fn had_apart(state_root: &Path, ran: &Ran<'_>, before: Option<&str>) {
+/// Record the engine a build of `ran` had, which no run has run yet, so it stands
+/// in for the next where the pin has moved on. It takes the row of the root where
+/// what that names was wanted no later, or at a time that has not come, a clock
+/// set back; else a run since then had an engine of its own, which stays, and the
+/// build is left to the next pass as one no consumer names. Collects nothing: a
+/// run on the engine before may be about to start it. Best-effort, as every
+/// recording is.
+pub(crate) fn had_apart(state_root: &Path, ran: &Ran<'_>) {
     let Ok(_held) = crate::cache::BuildLock::hold(state_root, "registry") else {
         return;
     };
     let path = registry_path(state_root);
     let mut reg = Registry::load(&path);
+    let now = crate::now_millis();
     ran.row(crate::now_secs(), |row| {
-        let now = reg.consumers.iter().find(|c| c.root == row.root);
-        if now.map(|c| c.key.as_str()) == before {
-            reg.record(row);
-        } else {
+        let since = reg
+            .consumers
+            .iter()
+            .find(|c| c.root == row.root)
+            .is_some_and(|c| c.wanted > row.wanted && c.wanted <= now);
+        if since {
             reg.build(row);
+        } else {
+            reg.record(row);
         }
     });
     reg.save(&path);

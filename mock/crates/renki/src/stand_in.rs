@@ -12,6 +12,7 @@
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::apart::Apart;
 use crate::cache::BuildLock;
@@ -70,12 +71,9 @@ pub(crate) struct StandIn(pub(crate) Built);
 
 /// How a build apart is started: by [`Apart::start`] in a run, by a test's own in
 /// a test.
-pub(crate) trait Start:
-    Fn(&Apart, &Tool, &Path, &str, BuildLock) -> Result<(), String>
-{
-}
+pub(crate) trait Start: Fn(&Apart, &Tool, &Path, BuildLock) -> Result<(), String> {}
 
-impl<F: Fn(&Apart, &Tool, &Path, &str, BuildLock) -> Result<(), String>> Start for F {}
+impl<F: Fn(&Apart, &Tool, &Path, BuildLock) -> Result<(), String>> Start for F {}
 
 /// Let an engine had before stand in, and build the pin's apart.
 pub(crate) struct StandsIn<'s, F> {
@@ -86,8 +84,8 @@ pub(crate) struct StandsIn<'s, F> {
     /// Whether anything stands in on this run: not inside a build script, and not
     /// for a tool that has no verb to start.
     pub(crate) able:       bool,
-    /// Unix seconds now.
-    pub(crate) now:        u64,
+    /// The time now.
+    pub(crate) now:        SystemTime,
     /// How the build is started.
     pub(crate) start:      F,
 }
@@ -97,7 +95,7 @@ pub(crate) struct StandsIn<'s, F> {
 enum For {
     /// The very pin of now.
     ThePin,
-    /// The very pin, or another where both are from layers git tracks.
+    /// Any pin a layer git tracks holds, where this one is held by such a layer too.
     AnyTracked,
 }
 
@@ -165,19 +163,23 @@ enum Building {
 }
 
 impl<F: Start> StandsIn<'_, F> {
-    /// Have `wanted` built apart, unless it is being built or failed lately.
+    /// Have `wanted` built apart, unless it failed lately: written down as what the
+    /// checkout wants, for the build under way to go on with or for one started here.
     fn set_building(&self, run: &Run<'_, impl Say>, wanted: &Wanted<'_>) -> Building {
-        let apart = Apart::of(&run.cache(), wanted.key);
-        let held = match apart.take() {
-            Ok(Some(held)) => held,
-            Ok(None) => return Building::UnderWay,
-            Err(why) => return Building::NotStarted(why),
-        };
-        if apart.failed_lately(self.now) {
-            return Building::Failed(apart.log());
+        let apart = Apart::of(&run.cache(), run.root);
+        let failure = apart.failure(wanted.key);
+        if failure.is_recent(self.now) {
+            return Building::Failed(failure.log().to_path_buf());
         }
-        let text = wanted.locked.render(run.tool.short);
-        match (self.start)(&apart, run.tool, run.root, &text, held) {
+        let started = apart
+            .want(wanted.key, &wanted.locked.render(run.tool.short))
+            .and_then(|()| apart.take())
+            .and_then(|held| {
+                held.map_or(Ok(()), |held| {
+                    (self.start)(&apart, run.tool, run.root, held)
+                })
+            });
+        match started {
             Ok(()) => Building::UnderWay,
             Err(why) => Building::NotStarted(why),
         }
@@ -218,14 +220,21 @@ impl<F: Start> StandsIn<'_, F> {
         for_: For,
     ) -> Option<StandIn> {
         let reference = row.reference()?;
-        let the_pin = reference == run.pin.reference;
-        let tracked = !row.untracked && !self.untracked;
-        if row.engine_url != run.pin.url || !(the_pin || (tracked && for_ == For::AnyTracked)) {
+        let any = for_ == For::AnyTracked && !self.untracked;
+        if row.engine_url != run.pin.url
+            || row.untracked != self.untracked
+            || !(any || reference == run.pin.reference)
+        {
             return None;
         }
         let from = EngineFrom::of(&row.from)?;
         let build = registry.builds.iter().find(|build| build.key == row.key)?;
-        if from != EngineFrom::Built && build.toolchain != toolchain {
+        let kept_out = if from == EngineFrom::Built {
+            run.built.keeps_out(&row.commit, &row.key)
+        } else {
+            build.toolchain != toolchain
+        };
+        if kept_out {
             return None;
         }
         if row.commit.is_empty() || !is_build_key(&row.key) {

@@ -55,6 +55,8 @@ pub(crate) struct Handover<'a, S> {
     pub(crate) source:     PinSource,
     /// Whether a layer git does not track holds the pin.
     pub(crate) untracked:  bool,
+    /// When the run wanted the pin's engine, in unix milliseconds.
+    pub(crate) wanted:     u64,
     pub(crate) args:       &'a [OsString],
     pub(crate) envs:       &'a [(String, OsString)],
     pub(crate) say:        &'a S,
@@ -159,7 +161,8 @@ pub(crate) fn run_standing_in_with(
     exec: impl FnOnce(&Path, &[String], &Told) -> std::io::Error,
 ) -> Result<Gone, String> {
     // The row is of the pin the engine was had for, not of the one it stands in for.
-    tell(h, &built.resolved.pin, &built, Registry::seen);
+    // Wanted before everything, so the build of that one takes a row made here.
+    tell(h, &built.resolved.pin, &built, 0, Registry::seen);
     if !built.bin.is_file() {
         return Ok(Gone);
     }
@@ -192,14 +195,15 @@ fn is_the_files(built: &Built, err: &std::io::Error) -> bool {
 
 /// Tell the registry which build this run resolved to.
 fn record(h: &Handover<'_, impl Say>, built: &Built) {
-    tell(h, h.pin, built, Registry::record);
+    tell(h, h.pin, built, h.wanted, Registry::record);
 }
 
-/// Tell the registry of a run on `built`, had for `pin`, by `how`.
+/// Tell the registry of a run on `built`, had for `pin` and wanted at `wanted`, by `how`.
 fn tell(
     h: &Handover<'_, impl Say>,
     pin: &Pin,
     built: &Built,
+    wanted: u64,
     how: fn(&mut Registry, &Recording<'_>),
 ) {
     let ran = Ran {
@@ -208,6 +212,7 @@ fn tell(
         pin,
         source: h.source,
         untracked: h.untracked,
+        wanted,
         built,
     };
     record_and_collect(h.tool, h.cache_root, h.state_root, &ran, how, h.say);

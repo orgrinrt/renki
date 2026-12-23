@@ -3,42 +3,63 @@
 // SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
 //--------------------------------------------------------------------------------------------------
 
-//! The lock, the mark and the sweep of builds apart. The start itself needs a
-//! launcher and is tested over one, in `tests/a_run_builds_apart.rs`.
+use std::cell::RefCell;
 
 use super::*;
 
 const KEY: &str = "0123456789abcdef";
-const NOW: u64 = 1_800_000_000;
+const NEXT: &str = "fedcba9876543210";
+const LAST: &str = "00112233445566ff";
 
 fn at(dir: &tempfile::TempDir) -> Apart {
-    Apart::of(dir.path(), KEY)
+    Apart::of(dir.path(), Path::new("/repo"))
 }
 
-// Fails if two builds of one key may be started at once, or if a build of another key is held up.
+/// The log a build of `at` writes to, there and holding `text`.
+fn said(at: &Apart, text: &str) {
+    std::fs::create_dir_all(&at.dir).unwrap();
+    std::fs::write(at.log(), text).unwrap();
+}
+
+fn dated(path: &Path, at: SystemTime) {
+    let file = OpenOptions::new().append(true).open(path).unwrap();
+    file.set_modified(at).unwrap();
+}
+
+// Fails if two builds of one checkout may be started at once, if a build of another checkout is held
+// up, or if a checkout reached by two paths has two.
 #[test]
-fn one_build_of_a_key_is_started_at_a_time() {
+fn a_checkout_has_one_build_at_a_time_and_holds_up_no_other() {
     let dir = tempfile::tempdir().unwrap();
     let held = at(&dir).take().unwrap().expect("nobody holds it");
     assert!(at(&dir).take().unwrap().is_none());
-    let other = Apart::of(dir.path(), "fedcba9876543210");
-    assert!(other.take().unwrap().is_some());
+    assert!(
+        Apart::of(dir.path(), Path::new("/other"))
+            .take()
+            .unwrap()
+            .is_some()
+    );
     drop(held);
     assert!(at(&dir).take().unwrap().is_some());
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+    assert_eq!(
+        Apart::of(dir.path(), &link),
+        Apart::of(dir.path(), dir.path())
+    );
 }
 
 // Fails if a lock handed to another process goes with the value it was taken as, or stays after that
-// process is gone.
+// process ends.
 #[test]
-fn a_lock_handed_on_is_held_until_the_process_it_went_to_ends() {
+fn a_lock_handed_on_is_held_until_the_other_process_ends() {
     let dir = tempfile::tempdir().unwrap();
     let held = at(&dir).take().unwrap().expect("nobody holds it");
-    // The other process waits for a file, for ten seconds at the most.
     let end = dir.path().join("end");
     let mut other = Command::new("sh")
         .args([
             "-c",
-            "n=0; until [ -e \"$1\" ] || [ $n -ge 1000 ]; do sleep 0.01; n=$((n + 1)); done",
+            "i=0; while [ ! -e \"$1\" ] && [ $i -lt 600 ]; do i=$((i+1)); sleep 0.05; done",
             "sh",
         ])
         .arg(&end)
@@ -51,39 +72,155 @@ fn a_lock_handed_on_is_held_until_the_process_it_went_to_ends() {
     assert!(at(&dir).take().unwrap().is_some(), "nobody holds it now");
 }
 
+// Fails if what a checkout wants does not read back whole, has no time, or is another checkout's.
+#[test]
+fn what_a_checkout_wants_reads_back_with_the_time_it_was_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(at(&dir).wanted().unwrap_err().contains("could not be read"));
+    let before = crate::millis(SystemTime::now() - Duration::from_secs(5));
+    at(&dir).want(KEY, "a = 1\n\nb = 2\n").unwrap();
+    let wanted = at(&dir).wanted().unwrap();
+    assert_eq!(
+        (wanted.key.as_str(), wanted.text.as_str()),
+        (KEY, "a = 1\n\nb = 2\n")
+    );
+    assert!(wanted.at > before);
+    at(&dir).want(NEXT, "c = 3\n").unwrap();
+    assert_eq!(at(&dir).wanted().unwrap().key, NEXT);
+    let other = Apart::of(dir.path(), Path::new("/other"));
+    assert!(other.wanted().is_err());
+}
+
+// Fails if the build ends while something else is wanted, builds what was passed over meanwhile, or
+// builds one thing twice.
+#[test]
+fn the_build_goes_on_with_what_was_asked_for_last_and_passes_over_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let apart = at(&dir);
+    apart.want(KEY, "first").unwrap();
+    said(&apart, "");
+    let had = RefCell::new(Vec::new());
+    let answer = apart.have_the_wanted(&RefCell::new(Vec::new()), |want| {
+        had.borrow_mut().push(want.key.clone());
+        if want.key == KEY {
+            apart.want(NEXT, "second").unwrap();
+            apart.want(LAST, "third").unwrap();
+        } else {
+            // The same again, asked for by a run while it is built.
+            apart.want(LAST, "third").unwrap();
+        }
+        Ok(())
+    });
+    assert_eq!(answer, Ok(()));
+    assert_eq!(*had.borrow(), [KEY, LAST]);
+    assert!(!apart.log().exists(), "nothing more to do");
+    assert!(!apart.failure(KEY).log().exists());
+}
+
+// Fails if a build that was refused leaves no log, its reason is not in it, the next build is not
+// gone on with after it, or an earlier failure outlives a build that came to something.
+#[test]
+fn a_refused_build_leaves_its_log_and_the_next_is_gone_on_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let apart = at(&dir);
+    apart.want(KEY, "first").unwrap();
+    said(&apart, "cargo said no\n");
+    said_before(&apart, NEXT);
+    let log = RefCell::new(OpenOptions::new().append(true).open(apart.log()).unwrap());
+    let answer = apart.have_the_wanted(&log, |want| {
+        if want.key == KEY {
+            apart.want(NEXT, "second").unwrap();
+            return Err("widget: refused".to_owned());
+        }
+        Ok(())
+    });
+    assert_eq!(answer, Ok(()));
+    assert_eq!(
+        std::fs::read_to_string(apart.failure(KEY).log()).unwrap(),
+        "cargo said no\nwidget: refused\n"
+    );
+    assert!(!apart.failure(NEXT).log().exists(), "it was built since");
+}
+
+fn said_before(apart: &Apart, key: &str) {
+    std::fs::create_dir_all(failed_dir(&apart.dir)).unwrap();
+    std::fs::write(apart.failure(key).log(), "an earlier failure").unwrap();
+}
+
+// Fails if the log of one build is in the next one's, so a failure is read under the wrong commit.
+#[test]
+fn the_log_starts_over_with_each_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let apart = at(&dir);
+    apart.want(KEY, "first").unwrap();
+    said(&apart, "of the first\n");
+    let log = RefCell::new(OpenOptions::new().append(true).open(apart.log()).unwrap());
+    let _ = apart.have_the_wanted(&log, |want| {
+        if want.key == KEY {
+            apart.want(NEXT, "second").unwrap();
+            return Ok(());
+        }
+        Err("of the second".to_owned())
+    });
+    assert_eq!(
+        std::fs::read_to_string(apart.failure(NEXT).log()).unwrap(),
+        "of the second\n"
+    );
+}
+
+// Fails if a build that panics leaves no word of it, so every run starts it again and says that it is
+// being built.
+#[test]
+fn a_build_that_panics_is_a_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let apart = at(&dir);
+    apart.want(KEY, "first").unwrap();
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        apart.have_the_wanted(&RefCell::new(Vec::new()), |_| panic!("on purpose"))
+    }));
+    assert!(ended.is_err());
+    assert!(apart.failure(KEY).is_recent(SystemTime::now()));
+}
+
 // Fails if a failure is forgotten before its hour is over, kept after it, or read from a time that has
-// not come.
+// not come, or if its hour is not counted from when it failed.
 #[test]
 fn a_failure_holds_for_an_hour_and_not_from_a_time_to_come() {
     let dir = tempfile::tempdir().unwrap();
-    let apart = at(&dir);
-    assert!(!apart.failed_lately(NOW));
-    apart.failed(NOW);
-    assert!(apart.failed_lately(NOW));
-    assert!(apart.failed_lately(NOW + AGAIN_AFTER - 1));
-    assert!(!apart.failed_lately(NOW + AGAIN_AFTER));
-    assert!(!apart.failed_lately(NOW - 1), "the clock was set back");
-    apart.forget();
-    assert!(!apart.failed_lately(NOW));
+    let failure = at(&dir).failure(KEY);
+    let now = SystemTime::now();
+    assert!(!failure.is_recent(now));
+    // No log to keep, as where the disk is full: it is a failure all the same.
+    failure.keep(&dir.path().join("none"));
+    assert_eq!(std::fs::read_to_string(failure.log()).unwrap(), "");
+    assert!(failure.is_recent(SystemTime::now()));
+    dated(failure.log(), now);
+    let second = Duration::from_secs(1);
+    assert!(failure.is_recent(now + AGAIN_AFTER - second));
+    assert!(!failure.is_recent(now + AGAIN_AFTER));
+    assert!(!failure.is_recent(now - second), "the clock was set back");
 }
 
-// Fails if the sweep takes the log of a build under way, a file written today, or a lock, or leaves
+// Fails if the sweep takes the files of a build under way, a file written today, or a lock, or leaves
 // what is old.
 #[test]
 fn the_sweep_takes_what_is_a_day_old_and_not_of_a_build_under_way() {
     let dir = tempfile::tempdir().unwrap();
-    let apart = at(&dir);
-    let running = Apart::of(dir.path(), "fedcba9876543210");
+    let (apart, running) = (at(&dir), Apart::of(dir.path(), Path::new("/running")));
     let _held = running.take().unwrap().expect("nobody holds it");
-    apart.failed(NOW);
-    for log in [apart.log(), running.log()] {
-        std::fs::write(log, "said").unwrap();
+    for each in [&apart, &running] {
+        each.want(KEY, "text").unwrap();
+        said(each, "said");
     }
+    apart.failure(KEY).keep(&apart.log());
+    let there = |a: &Apart| [a.log(), a.file("wanted")].map(|f| f.exists());
     let today = SystemTime::now();
     sweep(dir.path(), today);
-    assert!(apart.log().is_file() && apart.mark().is_file());
+    assert_eq!(there(&apart), [true, true]);
+    assert!(apart.failure(KEY).log().exists());
     sweep(dir.path(), today + KEPT + Duration::from_secs(60));
-    assert!(!apart.log().exists() && !apart.mark().exists());
-    assert!(running.log().is_file(), "its build is under way");
-    assert!(dir.path().join("apart/fedcba9876543210.lock").is_file());
+    assert_eq!(there(&apart), [false, false]);
+    assert!(!apart.failure(KEY).log().exists());
+    assert_eq!(there(&running), [true, true], "its build is under way");
+    assert!(running.file("lock").is_file());
 }

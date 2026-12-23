@@ -30,6 +30,28 @@ const CURRENT_KEY: &str = "fedcba9876543210";
 /// it prove nothing. `the_test_keys_are_distinct` is what holds it apart now.
 const OTHER_KEY: &str = "aabbccdd00112233";
 
+/// What a row is recorded of where the test says nothing of it.
+const RECORDING: Recording<'static> = Recording {
+    root:       "/r",
+    root_exact: true,
+    name:       "r",
+    workdir:    "/r",
+    engine_url: "u",
+    form:       PinForm::Branch,
+    pin_value:  "dev",
+    key:        KEY,
+    key_rev:    "abc",
+    toolchain:  "tc",
+    engine:     Engine {
+        commit:    "",
+        label:     "",
+        from:      "",
+        untracked: false,
+    },
+    wanted:     1,
+    now:        1,
+};
+
 // Fails if a built file's key, its digest's 64 lowercase hex digits, is not a key the collector
 // may delete under, or if the shape is loosened to anything that could name a path outside the
 // cache: a length between the two, an upper case digit, a separator or a `..`.
@@ -113,32 +135,28 @@ fn touch_build_dir(cache_root: &Path, key: &str) {
 fn record_upserts_consumer_and_build() {
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/widget",
+        root: "/r",
+        name: "r",
+        workdir: "/r/widget",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        "k1",
-        key_rev:    "rev1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        100,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: "k1",
+        key_rev: "rev1",
+        now: 100,
+        ..RECORDING
     });
     r.record(&Recording {
-        root:       "/r",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/widget",
+        root: "/r",
+        name: "r",
+        workdir: "/r/widget",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        "k1",
-        key_rev:    "rev1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        200,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: "k1",
+        key_rev: "rev1",
+        now: 200,
+        ..RECORDING
     });
     assert_eq!(r.consumers.len(), 1);
     assert_eq!(r.consumers[0].last_seen, 200);
@@ -151,33 +169,29 @@ fn record_upserts_consumer_and_build() {
 fn record_repin_leaves_old_build_orphaned() {
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/widget",
+        root: "/r",
+        name: "r",
+        workdir: "/r/widget",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        "old",
-        key_rev:    "r1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        100,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: "old",
+        key_rev: "r1",
+        now: 100,
+        ..RECORDING
     });
     // same repo re-pins to a new key: consumer moves, old build stays.
     r.record(&Recording {
-        root:       "/r",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/widget",
+        root: "/r",
+        name: "r",
+        workdir: "/r/widget",
         engine_url: "u",
-        form:       PinForm::Version,
-        pin_value:  "0.0.1",
-        key:        "new",
-        key_rev:    "r2",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        200,
+        form: PinForm::Version,
+        pin_value: "0.0.1",
+        key: "new",
+        key_rev: "r2",
+        now: 200,
+        ..RECORDING
     });
     assert_eq!(r.consumers.len(), 1);
     assert_eq!(r.consumers[0].key, "new");
@@ -188,18 +202,16 @@ fn record_repin_leaves_old_build_orphaned() {
 fn roundtrips_through_toml() {
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/widget",
+        root: "/r",
+        name: "r",
+        workdir: "/r/widget",
         engine_url: "u",
-        form:       PinForm::Rev,
-        pin_value:  "abc",
-        key:        "k",
-        key_rev:    "abc",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        100,
+        form: PinForm::Rev,
+        pin_value: "abc",
+        key: "k",
+        key_rev: "abc",
+        now: 100,
+        ..RECORDING
     });
     let dir = tempfile::tempdir().unwrap();
     let path = registry_path(dir.path());
@@ -233,18 +245,16 @@ fn gc_removes_orphan_build_but_keeps_pinned() {
 
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       repo.to_str().unwrap(),
-        root_exact: true,
-        name:       "repo",
-        workdir:    "/m",
+        root: repo.to_str().unwrap(),
+        name: "repo",
+        workdir: "/m",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        PINNED,
-        key_rev:    "r",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1000,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: PINNED,
+        key_rev: "r",
+        now: 1000,
+        ..RECORDING
     });
     // an orphan build with no consumer at all.
     r.builds.push(Build {
@@ -319,18 +329,16 @@ fn gc_evicts_build_whose_consumers_are_all_stale() {
     let mut r = Registry::default();
     // last_seen far in the past relative to `now`.
     r.record(&Recording {
-        root:       repo.to_str().unwrap(),
-        root_exact: true,
-        name:       "repo",
-        workdir:    "/m",
+        root: repo.to_str().unwrap(),
+        name: "repo",
+        workdir: "/m",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        STALE_KEY,
-        key_rev:    "r",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: STALE_KEY,
+        key_rev: "r",
+        now: 1,
+        ..RECORDING
     });
     let now = RETENTION_SECS + 1000;
     let removed = r.gc(root, OTHER_KEY, RETENTION, now);
@@ -350,18 +358,16 @@ fn gc_protects_current_key_even_if_stale() {
     touch_build_dir(root, CURRENT_KEY);
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       repo.to_str().unwrap(),
-        root_exact: true,
-        name:       "repo",
-        workdir:    "/m",
+        root: repo.to_str().unwrap(),
+        name: "repo",
+        workdir: "/m",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        CURRENT_KEY,
-        key_rev:    "r",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: CURRENT_KEY,
+        key_rev: "r",
+        now: 1,
+        ..RECORDING
     });
     let now = RETENTION_SECS + 1000;
     let removed = r.gc(root, CURRENT_KEY, RETENTION, now);
@@ -380,18 +386,16 @@ fn gc_drops_consumer_whose_root_is_gone() {
     let mut r = Registry::default();
     // consumer root does not exist on disk.
     r.record(&Recording {
-        root:       "/no/such/repo",
-        root_exact: true,
-        name:       "gone",
-        workdir:    "/m",
+        root: "/no/such/repo",
+        name: "gone",
+        workdir: "/m",
         engine_url: "u",
-        form:       PinForm::Branch,
-        pin_value:  "dev",
-        key:        "k",
-        key_rev:    "r",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1000,
+        form: PinForm::Branch,
+        pin_value: "dev",
+        key: "k",
+        key_rev: "r",
+        now: 1000,
+        ..RECORDING
     });
     let removed = r.gc(root, "protect-nothing", RETENTION, 2000);
     assert!(r.consumers.is_empty());
@@ -489,18 +493,17 @@ fn a_root_that_could_not_be_written_exactly_is_not_dropped_for_being_absent() {
 
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r/\u{fffd}\u{fffd}",
+        root: "/r/\u{fffd}\u{fffd}",
         root_exact: false,
-        name:       "r",
-        workdir:    "/r/w",
+        name: "r",
+        workdir: "/r/w",
         engine_url: "u",
-        form:       PinForm::Version,
-        pin_value:  "0.1.0",
-        key:        KEY,
-        key_rev:    "rev1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1000,
+        form: PinForm::Version,
+        pin_value: "0.1.0",
+        key: KEY,
+        key_rev: "rev1",
+        now: 1000,
+        ..RECORDING
     });
 
     // Somebody else's run is what collects, so nothing here is protected.
@@ -521,18 +524,16 @@ fn a_root_that_could_not_be_written_exactly_is_not_dropped_for_being_absent() {
     // anything at all.
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r/\u{fffd}\u{fffd}",
-        root_exact: true,
-        name:       "r",
-        workdir:    "/r/w",
+        root: "/r/\u{fffd}\u{fffd}",
+        name: "r",
+        workdir: "/r/w",
         engine_url: "u",
-        form:       PinForm::Version,
-        pin_value:  "0.1.0",
-        key:        KEY,
-        key_rev:    "rev1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1000,
+        form: PinForm::Version,
+        pin_value: "0.1.0",
+        key: KEY,
+        key_rev: "rev1",
+        now: 1000,
+        ..RECORDING
     });
     let removed = r.gc(root, "another-key", RETENTION, 2000);
     assert_eq!(removed, vec![KEY.to_string()]);
@@ -551,18 +552,17 @@ fn an_exempt_row_still_ages_out_through_the_retention_window() {
 
     let mut r = Registry::default();
     r.record(&Recording {
-        root:       "/r/\u{fffd}\u{fffd}",
+        root: "/r/\u{fffd}\u{fffd}",
         root_exact: false,
-        name:       "r",
-        workdir:    "/r/w",
+        name: "r",
+        workdir: "/r/w",
         engine_url: "u",
-        form:       PinForm::Version,
-        pin_value:  "0.1.0",
-        key:        KEY,
-        key_rev:    "rev1",
-        toolchain:  "tc",
-        engine:     Engine::default(),
-        now:        1000,
+        form: PinForm::Version,
+        pin_value: "0.1.0",
+        key: KEY,
+        key_rev: "rev1",
+        now: 1000,
+        ..RECORDING
     });
 
     let removed = r.gc(root, "another-key", RETENTION, 1000 + RETENTION_SECS + 1);

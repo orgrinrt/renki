@@ -9,6 +9,7 @@
 use std::cell::RefCell;
 
 use super::*;
+use crate::apart::Want;
 use crate::built_table::Table;
 use crate::cache::{builds_dir, compute_key, rustc_fingerprint};
 use crate::pin_source::PinSource;
@@ -29,7 +30,6 @@ const T: Tool = Tool {
 /// The commit of the engine had before, and the one the lock names now.
 const BEFORE: &str = "1111111111111111111111111111111111111111";
 const NOW_AT: &str = "2222222222222222222222222222222222222222";
-const NOW: u64 = 1_800_000_000;
 
 fn dev() -> Reference {
     Reference::Branch("dev".into())
@@ -41,8 +41,8 @@ struct Fixture {
     dir:       tempfile::TempDir,
     root:      PathBuf,
     said:      RefCell<Vec<u8>>,
-    /// The resolution each start of a build was handed.
-    started:   RefCell<Vec<String>>,
+    /// What each start of a build found the checkout to want.
+    started:   RefCell<Vec<Want>>,
     /// How many builds were made here.
     built:     RefCell<usize>,
     toolchain: String,
@@ -75,7 +75,10 @@ impl Fixture {
             reference,
         };
         let toolchain = row.toolchain.unwrap_or(&self.toolchain);
-        let key = compute_key(&pin.url, row.commit, toolchain);
+        let key = row.key.map_or_else(
+            || compute_key(&pin.url, row.commit, toolchain),
+            str::to_owned,
+        );
         let bin = builds_dir(&self.at("cache")).join(&key).join("bin/engine");
         std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
         std::fs::write(&bin, row.commit).unwrap();
@@ -91,19 +94,15 @@ impl Fixture {
             bin: bin.clone(),
             from: row.from,
         };
-        let before = crate::registry::key_of(&self.at("state"), root);
-        had_apart(
-            &self.at("state"),
-            &Ran {
-                root,
-                workdir: root,
-                pin: &pin,
-                source: PinSource::Config,
-                untracked: row.untracked,
-                built: &built,
-            },
-            before.as_deref(),
-        );
+        had_apart(&self.at("state"), &Ran {
+            root,
+            workdir: root,
+            pin: &pin,
+            source: PinSource::Config,
+            untracked: row.untracked,
+            wanted: 1,
+            built: &built,
+        });
         bin
     }
 
@@ -122,8 +121,8 @@ impl Fixture {
     /// The run of a pin of `reference` whose lock names [`NOW_AT`]: the engine it comes to, by the
     /// commit written in its file, `here` for one built in the foreground.
     fn run(&self, reference: Reference) -> String {
-        self.run_with(reference, true, |_, _, _, text, held| {
-            self.started.borrow_mut().push(text.to_owned());
+        self.run_with(reference, true, |apart, _, _, held| {
+            self.started.borrow_mut().push(apart.wanted().unwrap());
             drop(held);
             Ok(())
         })
@@ -143,7 +142,7 @@ impl Fixture {
             state_root: &state,
             untracked: at.untracked.is_some(),
             able,
-            now: NOW,
+            now: SystemTime::now(),
             start,
         };
         let asking = Asking::new(&crate::ask::ThisProcess, std::time::Duration::from_secs(5));
@@ -167,6 +166,41 @@ impl Fixture {
         Ok(std::fs::read_to_string(built.bin).unwrap())
     }
 
+    /// What the run of `at` comes to where its pin is resolved to [`NOW_AT`], whoever resolved it,
+    /// said as [`Fixture::run`] says it.
+    fn have(&self, at: &PinAt) -> String {
+        let (state, cache) = (self.at("state"), self.at("cache"));
+        let locked = Locked::new(
+            at.pin.reference.clone(),
+            "u",
+            Revision::as_written(NOW_AT),
+            None,
+            None,
+        );
+        let run = Run {
+            tool:       &T,
+            pin:        &at.pin,
+            cache_root: &cache,
+            root:       &self.root,
+            built:      &at.built,
+            say:        &self.said,
+        };
+        let unkept = StandsIn {
+            state_root: &state,
+            untracked:  at.untracked.is_some(),
+            able:       true,
+            now:        SystemTime::now(),
+            start:      |_: &Apart, _: &Tool, _: &Path, _: BuildLock| Ok(()),
+        };
+        let mut build =
+            |_: &Tool, _: &Path, _: &str, _: &Resolved, _: &Path| Ok(self.at("built here"));
+        match run.have(&locked, &mut build, &unkept) {
+            Ok(Had::Pinned(_)) => "here".to_owned(),
+            Ok(Had::StandIn(StandIn(built))) => std::fs::read_to_string(built.bin).unwrap(),
+            Err(_) => panic!("refused"),
+        }
+    }
+
     fn said(&self) -> String {
         String::from_utf8(self.said.borrow().clone()).unwrap()
     }
@@ -178,6 +212,8 @@ struct Row<'a> {
     url:       &'a str,
     untracked: bool,
     toolchain: Option<&'a str>,
+    /// The key it is kept under where that is not a git build's.
+    key:       Option<&'a str>,
     from:      EngineFrom,
 }
 
@@ -186,6 +222,7 @@ const ROW: Row<'_> = Row {
     url:       "u",
     untracked: false,
     toolchain: None,
+    key:       None,
     from:      EngineFrom::Source,
 };
 
@@ -198,9 +235,10 @@ fn the_engine_had_before_runs_while_the_pins_is_built_apart() {
     assert_eq!(f.run(dev()), BEFORE);
     assert_eq!(*f.built.borrow(), 0, "nothing is built in the foreground");
     let started = f.started.borrow();
-    let handed = Locked::parse(&started[0]).unwrap();
+    let asked = Locked::parse(&started[0].text).unwrap();
     assert_eq!(started.len(), 1);
-    assert_eq!(handed.commit().as_str(), NOW_AT);
+    assert_eq!(asked.commit().as_str(), NOW_AT);
+    assert_eq!(started[0].key, compute_key("u", NOW_AT, &f.toolchain));
     assert_eq!(
         f.said(),
         format!(
@@ -210,15 +248,21 @@ fn the_engine_had_before_runs_while_the_pins_is_built_apart() {
     );
 }
 
-// Fails if a second run starts a second build, waits for the first, or runs another engine.
+// Fails if a run while a build of the checkout is under way starts a second, waits for it, runs another
+// engine, or does not leave word of what it wants for the build to go on with.
 #[test]
-fn a_run_while_the_build_is_under_way_starts_none_and_says_the_same() {
+fn a_run_while_a_build_is_under_way_starts_none_and_leaves_word_of_what_it_wants() {
     let f = Fixture::new();
     f.had(&f.root, dev(), ROW);
-    let key = compute_key("u", NOW_AT, &f.toolchain);
-    let _under_way = Apart::of(&f.at("cache"), &key).take().unwrap().unwrap();
+    let apart = Apart::of(&f.at("cache"), &f.root);
+    apart.want("0123456789abcdef", "another").unwrap();
+    let _under_way = apart.take().unwrap().unwrap();
     assert_eq!(f.run(dev()), BEFORE);
     assert!(f.started.borrow().is_empty());
+    assert_eq!(
+        apart.wanted().unwrap().key,
+        compute_key("u", NOW_AT, &f.toolchain)
+    );
     assert!(
         f.said().contains("which is being built; running"),
         "{}",
@@ -232,17 +276,23 @@ fn a_run_while_the_build_is_under_way_starts_none_and_says_the_same() {
 fn a_commit_that_did_not_build_is_said_and_not_started_again_for_an_hour() {
     let f = Fixture::new();
     f.had(&f.root, dev(), ROW);
-    let apart = Apart::of(&f.at("cache"), &compute_key("u", NOW_AT, &f.toolchain));
-    apart.failed(NOW - 60);
+    let apart = Apart::of(&f.at("cache"), &f.root);
+    let failure = apart.failure(&compute_key("u", NOW_AT, &f.toolchain));
+    failure.keep(&apart.log());
     assert_eq!(f.run(dev()), BEFORE);
     assert!(f.started.borrow().is_empty());
     let line = format!(
         "is at {NOW_AT}, which did not build ({} says why); running the engine at {BEFORE}; `widget \
          pin build` tries again\n",
-        apart.log().display()
+        failure.log().display()
     );
     assert!(f.said().ends_with(&line), "{}", f.said());
-    apart.failed(NOW - crate::apart::AGAIN_AFTER);
+    let an_hour_ago = SystemTime::now() - crate::apart::AGAIN_AFTER;
+    let log = std::fs::OpenOptions::new()
+        .append(true)
+        .open(failure.log())
+        .unwrap();
+    log.set_modified(an_hour_ago).unwrap();
     assert_eq!(f.run(dev()), BEFORE);
     assert_eq!(f.started.borrow().len(), 1, "an hour later it is tried");
 }
@@ -252,7 +302,7 @@ fn a_commit_that_did_not_build_is_said_and_not_started_again_for_an_hour() {
 fn a_build_that_could_not_be_started_is_said_and_the_engine_runs() {
     let f = Fixture::new();
     f.had(&f.root, dev(), ROW);
-    let ran = f.run_with(dev(), true, |_, _, _, _, _| Err("no room".to_owned()));
+    let ran = f.run_with(dev(), true, |_, _, _, _| Err("no room".to_owned()));
     assert_eq!(ran, BEFORE);
     let line = "which could not be set building (no room); running the engine at";
     assert!(f.said().contains(line), "{}", f.said());
@@ -262,7 +312,7 @@ fn a_build_that_could_not_be_started_is_said_and_the_engine_runs() {
 // machine's override, another compiler's build, or an engine nothing is known of.
 #[test]
 fn an_engine_a_rule_keeps_out_does_not_stand_in() {
-    let kept_out: [(&str, Reference, Row<'_>); 4] = [
+    let kept_out: [(&str, Reference, Row<'_>); 5] = [
         ("another url", dev(), Row {
             url: "elsewhere",
             ..ROW
@@ -275,6 +325,11 @@ fn an_engine_a_rule_keeps_out_does_not_stand_in() {
                 ..ROW
             },
         ),
+        // The very pin by form and text, and still the machine's and not the repository's.
+        ("an override of the same branch", dev(), Row {
+            untracked: true,
+            ..ROW
+        }),
         ("another toolchain", dev(), Row {
             toolchain: Some("older"),
             ..ROW
@@ -289,6 +344,71 @@ fn an_engine_a_rule_keeps_out_does_not_stand_in() {
         f.had(&f.root, reference, row);
         assert_eq!(f.run(dev()), "here", "{why}");
         assert!(f.started.borrow().is_empty(), "{why}");
+    }
+}
+
+// Fails if the repository's engine runs for a machine's override of the same branch, or an override's
+// before it does not.
+#[test]
+fn an_override_is_stood_in_for_by_an_override_alone() {
+    for (untracked, ran) in [(false, "here"), (true, BEFORE)] {
+        let f = Fixture::new();
+        f.had(&f.root, dev(), Row {
+            untracked,
+            ..ROW
+        });
+        assert_eq!(f.have(&f.pin_at(dev(), true)), ran);
+    }
+}
+
+// Fails if a built file runs for a person who takes none, or after the repository's row names another
+// file for its commit; or if it does not where the row has moved on to the next commit.
+#[test]
+fn a_built_file_stands_in_only_while_nothing_says_that_it_is_not_to_run() {
+    let row = |rev: &str, digest: &str| {
+        crate::built_table::Row {
+            rev:    crate::test_fixtures::full(rev),
+            url:    "https://example.invalid/engine".into(),
+            sha256: match renki_config::Sha256::parse(digest) {
+                notko::Outcome::Ok(digest) => digest,
+                notko::Outcome::Err(bad) => panic!("{bad}"),
+            },
+        }
+    };
+    let (kept, other) = ("ab".repeat(32), "cd".repeat(32));
+    let cases = [
+        ("no table", None, false, BEFORE),
+        ("its own row", Some(row(BEFORE, &kept)), false, BEFORE),
+        (
+            "the next commit's row",
+            Some(row(NOW_AT, &other)),
+            false,
+            BEFORE,
+        ),
+        (
+            "another file of its commit",
+            Some(row(BEFORE, &other)),
+            false,
+            "here",
+        ),
+        ("none is taken", None, true, "here"),
+    ];
+    for (why, row, off, ran) in cases {
+        let f = Fixture::new();
+        f.had(&f.root, dev(), Row {
+            toolchain: Some(""),
+            from: EngineFrom::Built,
+            key: Some(&kept),
+            ..ROW
+        });
+        let mut at = f.pin_at(dev(), false);
+        at.built = Table {
+            present: row.is_some(),
+            row,
+            off,
+            file: String::new(),
+        };
+        assert_eq!(f.have(&at), ran, "{why}");
     }
 }
 
@@ -321,7 +441,7 @@ fn an_engine_that_is_gone_does_not_stand_in() {
 fn nothing_stands_in_where_no_build_may_be_started() {
     let f = Fixture::new();
     f.had(&f.root, dev(), ROW);
-    let ran = f.run_with(dev(), false, |_, _, _, _, _| panic!("a build was started"));
+    let ran = f.run_with(dev(), false, |_, _, _, _| panic!("a build was started"));
     assert_eq!(ran, "here");
 }
 
@@ -369,7 +489,7 @@ fn a_fresh_worktree_takes_the_engine_another_checkout_had_for_the_very_pin() {
 // one of another pin, or sets something building with no commit to build.
 #[test]
 fn with_no_remote_only_an_engine_of_the_very_pin_stands_in() {
-    let start = |_: &Apart, _: &Tool, _: &Path, _: &str, _: BuildLock| panic!("nothing to build");
+    let start = |_: &Apart, _: &Tool, _: &Path, _: BuildLock| panic!("nothing to build");
     let f = Fixture::new();
     f.had(&f.root, dev(), ROW);
     let at = f.pin_at(dev(), false);

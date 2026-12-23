@@ -29,6 +29,7 @@ fn row(key: &'static str, commit: &'static str, now: u64) -> Recording<'static> 
             from: "source",
             untracked: true,
         },
+        wanted: now * 1000,
         now,
     }
 }

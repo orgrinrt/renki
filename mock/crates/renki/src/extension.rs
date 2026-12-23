@@ -754,7 +754,10 @@ impl Backend for Git {
             ));
         };
 
-        eprintln!("fetching the tool `{}` ({rev}) ...", descriptor.name);
+        crate::say::to_stderr(&format!(
+            "fetching the tool `{}` ({rev}) ...",
+            descriptor.name
+        ));
 
         let run = |args: &[&str]| -> Result<(), String> {
             let status = Command::new("git")

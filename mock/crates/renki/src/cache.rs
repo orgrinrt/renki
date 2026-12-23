@@ -315,7 +315,9 @@ impl BuildLock {
         match file.try_lock() {
             Ok(()) => {},
             Err(std::fs::TryLockError::WouldBlock) => {
-                eprintln!("{short}: another launcher is building ({key}), waiting for it ...");
+                crate::say::to_stderr(&format!(
+                    "{short}: another launcher is building ({key}), waiting for it ..."
+                ));
                 file.lock()
                     .map_err(|e| format!("could not lock {}: {e}", path.display()))?;
             },
@@ -458,10 +460,10 @@ pub(crate) fn ensure_built_in(
         return Ok(bin);
     }
 
-    eprintln!(
+    crate::say::to_stderr(&format!(
         "{}: building the engine for this pin (once per version) ...",
         tool.short
-    );
+    ));
     crate::extension::build_with_cargo(
         &build_plan(tool, resolved, &root, dir)?,
         &root,

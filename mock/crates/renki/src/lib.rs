@@ -11,8 +11,9 @@
 //! a shared per-version cache, and execs it with an absolute working directory
 //! so the shell's cwd never matters.
 //!
-//! The point is that a repo's tooling cannot drift from what the repo asked
-//! for. A launcher installed from a git branch also keeps itself current; one
+//! The point is that a repo's tooling is what the repo asked for. While an engine
+//! it asked for is being built the one it had before runs, and says so. A launcher
+//! installed from a git branch also keeps itself current; one
 //! installed from a registry, a tag or a revision is pinned to what was asked
 //! for and stays there.
 //!
@@ -245,7 +246,7 @@ pub fn run_without_sanitizing(tool: &Tool) -> ExitCode {
     match outcome(tool, &raw) {
         Ok(()) => ExitCode::SUCCESS, // unreachable when the exec succeeds
         Err(e) => {
-            eprintln!("{}: {e}", tool.short);
+            crate::say::to_stderr(&format!("{}: {e}", tool.short));
             ExitCode::FAILURE
         },
     }
@@ -503,6 +504,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         return cache::exec_engine(tool, &bin, &workdir, &extra, args, &envs).map(|_never| ());
     }
 
+    let wanted = now_millis();
     let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir, &files.pin)?;
     let asking = Asking::new(&ask::ThisProcess, ask::ASK_DEADLINE);
     let in_a_build_script = nested::inside_a_build_script(nested::process_var);
@@ -511,7 +513,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         state_root: &state_root,
         untracked:  at.untracked.is_some(),
         able:       tool.pin_query.is_some() && !in_a_build_script,
-        now:        now_secs(),
+        now:        std::time::SystemTime::now(),
         start:      Apart::start,
     };
     let means = Means {
@@ -540,6 +542,7 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         pin: &at.pin,
         source,
         untracked: at.untracked.is_some(),
+        wanted,
         args,
         envs: &envs,
         say: &err,
@@ -568,6 +571,19 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Unix milliseconds now, for what has to be told apart within a second.
+fn now_millis() -> u64 {
+    millis(std::time::SystemTime::now())
+}
+
+/// `at` in unix milliseconds, 0 before the epoch as [`now_secs`] is.
+fn millis(at: std::time::SystemTime) -> u64 {
+    at.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| u64::try_from(d.as_millis()).ok())
         .unwrap_or(0)
 }
 

@@ -29,6 +29,7 @@ fn every_field_written_reads_back_as_written_whatever_its_text_holds() {
         key_rev:    "abc",
         toolchain:  "nightly-2026-05-28",
         engine:     Engine::default(),
+        wanted:     5,
         now:        100,
     });
     let dir = tempfile::tempdir().unwrap();
@@ -61,8 +62,8 @@ fn every_field_written_reads_back_as_written_whatever_its_text_holds() {
         "{text}"
     );
     assert_eq!(
-        (c.root_exact, c.last_seen),
-        (rc.root_exact, rc.last_seen),
+        (c.root_exact, c.last_seen, c.wanted),
+        (rc.root_exact, rc.last_seen, 5),
         "{text}"
     );
     assert_eq!(

@@ -241,11 +241,11 @@ pub(crate) fn build(
         .map_err(|e| format!("could not create {}: {e}", root.display()))?;
     touch(&root);
 
-    eprintln!(
+    crate::say::to_stderr(&format!(
         "{}: building the engine from {} (scratch, not cached by revision)",
         tool.short,
         source.display()
-    );
+    ));
     // The same backend the pinned build uses, with a one-attempt plan. The
     // intermediates go to the repository's build directory, which is what makes
     // an unchanged rebuild cheap, and the target inside the scratch root goes

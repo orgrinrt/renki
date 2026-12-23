@@ -122,3 +122,46 @@ fn a_directory_in_no_repository_has_none() {
     let dir = tempfile::tempdir().expect("temporary directory");
     assert_eq!(Checkouts::of(dir.path()), None);
 }
+
+// Fails if the git directory of a submodule, or one kept elsewhere, is taken for the main checkout, so
+// an engine of a linked worktree compiles inside it.
+#[test]
+fn a_git_directory_kept_elsewhere_is_no_checkout() {
+    let (_dir, top) = with_a_worktree();
+    git(&top, &[
+        "clone",
+        "-q",
+        "--separate-git-dir",
+        "elsewhere",
+        "main",
+        "apart",
+    ]);
+    let allowed = "protocol.file.allow=always";
+    git(&top, &["init", "-q", "super"]);
+    git(&top.join("super"), &[
+        "-c",
+        allowed,
+        "submodule",
+        "add",
+        "-q",
+        "../main",
+        "sub",
+    ]);
+    for checkout in ["apart", "super/sub"] {
+        let tree = format!("of-{}", checkout.replace('/', "-"));
+        let root = top.join(&tree);
+        git(&top.join(checkout), &[
+            "worktree",
+            "add",
+            "-q",
+            root.to_str().unwrap(),
+        ]);
+        let checkouts = Checkouts::of(&root).expect("a checkout git knows");
+        assert_eq!(
+            checkouts.in_the_main(root.join("target")),
+            None,
+            "{checkout}"
+        );
+        assert_eq!(checkouts.others().count(), 0, "{checkout}");
+    }
+}

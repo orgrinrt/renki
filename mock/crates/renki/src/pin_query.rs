@@ -259,7 +259,8 @@ pub(crate) fn checked(
 }
 
 /// What the words after the query's name ask.
-enum Asked<'a> {
+#[derive(Debug, Clone, Copy)]
+enum Asked {
     /// None: what the pin stands at.
     Shown,
     /// `check`: the same, the remote asked now.
@@ -268,8 +269,6 @@ enum Asked<'a> {
     Updated,
     /// `build`: the pin's own engine had.
     Built,
-    /// `build` and the text of a lock: the engine of that resolution had.
-    BuiltAt(&'a str),
 }
 
 /// What `<short> pin`, `pin check`, `pin update` or `pin build` is asked, and its answer on the
@@ -282,9 +281,9 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         Some(["check"]) => Asked::Checked,
         Some(["update"]) => Asked::Updated,
         Some([pin_build::VERB]) => Asked::Built,
-        Some([pin_build::VERB, text]) => Asked::BuiltAt(text),
         // The launcher that starts the build of a run reads nothing of the repository.
-        Some([pin_build::VERB, text, apart::LEAVE]) => return apart::leave(tool, text),
+        Some([pin_build::VERB, apart::LEAVE]) => return apart::leave(tool),
+        Some([pin_build::VERB, apart::WANTED]) => return have_the_wanted(tool),
         _ => {
             return Err(format!(
                 "{} {name} takes no argument, `check`, `update` or `{}`",
@@ -294,65 +293,83 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         },
     };
     let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
-    let found = discover::locate_config(tool, &root)?;
+    having(tool, &root, &crate::say::stderr(), |having| {
+        answered(asked, having)
+    })
+}
+
+/// The build a run started apart: what its checkout wants had. The files of the repository are read
+/// for each, inside what makes a failure of it, so one that does not read is left as one.
+fn have_the_wanted(tool: &Tool) -> Result<(), String> {
+    let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
+    let err = crate::say::stderr();
+    apart::Apart::of(&cache::cache_root(tool)?, &root).have_the_wanted(&err, |want| {
+        having(tool, &root, &err, |having| {
+            having.wanted(want, &ASKING, cache::ensure_built)
+        })
+    })
+}
+
+/// How a query asks the remote.
+const ASKING: Asking<'static, ThisProcess> = Asking::new(&ThisProcess, ASK_DEADLINE);
+
+/// Read the pin of the checkout at `root` and hand `with` where its engine is had.
+fn having<S: Say>(
+    tool: &Tool,
+    root: &Path,
+    say: &S,
+    with: impl FnOnce(&Having<'_, S>) -> Result<(), String>,
+) -> Result<(), String> {
+    let found = discover::locate_config(tool, root)?;
     let files = match &found {
         Some((config_path, _)) => crate::run_files::PinFiles::read(tool, config_path),
         None => crate::run_files::PinFiles::none(tool),
     };
-    let (located, workdir) = files.located(tool, &root, found);
+    let (located, workdir) = files.located(tool, root, found);
     let (at, source) =
-        crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir, &files)?;
-    let cache_root = cache::cache_root(tool)?;
-    let state_root = cache::state_root(tool)?;
-    let err = crate::say::stderr();
-    let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
-    let having = Having {
+        crate::pin_source::resolve_pin(tool, located.as_ref(), root, &workdir, &files)?;
+    with(&Having {
         tool,
         at: &at,
         source,
-        cache_root: &cache_root,
-        state_root: &state_root,
-        root: &root,
+        cache_root: &cache::cache_root(tool)?,
+        state_root: &cache::state_root(tool)?,
+        root,
         workdir: &workdir,
-        say: &err,
+        say,
+    })
+}
+
+/// Answer what a person asks of the pin `having` is for.
+fn answered(asked: Asked, having: &Having<'_, impl Say>) -> Result<(), String> {
+    let Having {
+        tool,
+        at,
+        cache_root,
+        state_root,
+        root,
+        say,
+        ..
+    } = *having;
+    let places = Places {
+        cache_root,
+        state_root,
+        root,
     };
     let text = match asked {
         Asked::Built => {
-            err.say(&having.waited_for(&asking, cache::ensure_built)?);
+            say.say(&having.waited_for(&ASKING, cache::ensure_built)?);
             return Ok(());
-        },
-        Asked::BuiltAt(text) => {
-            return having.handed(text, crate::now_secs(), cache::ensure_built);
         },
         Asked::Updated => {
-            let line = crate::pin_update::updated(
-                tool,
-                &at,
-                &cache_root,
-                &root,
-                &asking,
-                &err,
-                cache::ensure_built,
-            )?;
-            err.say(&line);
+            let build = cache::ensure_built;
+            say.say(&crate::pin_update::updated(
+                tool, at, cache_root, root, &ASKING, say, build,
+            )?);
             return Ok(());
         },
-        Asked::Checked => {
-            let places = Places {
-                cache_root: &cache_root,
-                state_root: &state_root,
-                root:       &root,
-            };
-            checked(tool, &at, &places, crate::now_secs(), ASK_DEADLINE, &err)?
-        },
-        Asked::Shown => {
-            let places = Places {
-                cache_root: &cache_root,
-                state_root: &state_root,
-                root:       &root,
-            };
-            shown(tool, &at, &places, ASK_DEADLINE, &err)?
-        },
+        Asked::Checked => checked(tool, at, &places, crate::now_secs(), ASK_DEADLINE, say)?,
+        Asked::Shown => shown(tool, at, &places, ASK_DEADLINE, say)?,
     };
     std::io::stdout()
         .write_all(text.as_bytes())

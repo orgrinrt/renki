@@ -145,23 +145,9 @@ pub(crate) fn had<B: Build, U: Unkept>(
         format!("{short}: {lock} does not read: {line}; `{short} pin update` writes it again")
     })?;
     if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
-        return run.have(l, &mut build, unkept).map_err(|e| {
-            // Only a full commit is asked for: a rev pin's short rev is not one.
-            let lost = e.is_refused()
-                && l.commit().commit().is_some_and(|c| {
-                    remote::lacks_commit(sources, &pin.url, c, cache_root, deadline)
-                });
-            let refused = e.into_message();
-            if !lost {
-                return refused;
-            }
-            format!(
-                "{refused}\n{short}: {lock} holds {}, which {} does not have, so it cannot be \
-                 built; `{short} pin update` resolves {form} {value} again",
-                l.commit(),
-                pin.url
-            )
-        });
+        return run
+            .have(l, &mut build, unkept)
+            .map_err(|e| refused(tool, at, l, cache_root, asking, e));
     }
 
     let answer = match asked(tool, pin, cache_root, sources, deadline) {
@@ -194,6 +180,37 @@ pub(crate) fn had<B: Build, U: Unkept>(
         written,
     ));
     Ok(Had::Pinned(built))
+}
+
+/// Why the build of the commit `l`, the lock of `at`, came to nothing, and where the remote no
+/// longer has that commit, how the pin is resolved again.
+pub(crate) fn refused(
+    tool: &Tool,
+    at: &PinAt,
+    l: &Locked,
+    cache_root: &Path,
+    asking: &Asking<'_, impl SshSources>,
+    e: BuildError,
+) -> String {
+    let (pin, short) = (&at.pin, tool.short);
+    // Only a full commit is asked for: a rev pin's short rev is not one.
+    let lost = e.is_refused()
+        && l.commit().commit().is_some_and(|c| {
+            remote::lacks_commit(asking.sources, &pin.url, c, cache_root, asking.deadline)
+        });
+    let refused = e.into_message();
+    if !lost {
+        return refused;
+    }
+    format!(
+        "{refused}\n{short}: {} holds {}, which {} does not have, so it cannot be built; \
+         `{short} pin update` resolves {} {} again",
+        at.lock.display(),
+        l.commit(),
+        pin.url,
+        pin.reference.form(),
+        pin.reference.value()
+    )
 }
 
 /// [`had`] that waits for the pin's own engine, as a run does where nothing may

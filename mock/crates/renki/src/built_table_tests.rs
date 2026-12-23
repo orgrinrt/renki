@@ -415,3 +415,30 @@ fn the_variable_switches_the_table_off_only_when_set_to_something() {
     assert!(!is_off_in(&T, var(Some(""))));
     assert!(!is_off_in(&T, var(None)));
 }
+
+// Fails if a switched off table lets a kept file run, or a row lets another file of its commit run, or
+// keeps out its own or one of another commit.
+#[test]
+fn a_table_keeps_out_a_file_it_says_is_not_to_run() {
+    let commit = "1".repeat(40);
+    let digest = "ab".repeat(32);
+    let row = Row {
+        rev:    crate::test_fixtures::full(&commit),
+        url:    "https://example.invalid/engine".into(),
+        sha256: match Sha256::parse(&digest) {
+            Outcome::Ok(digest) => digest,
+            Outcome::Err(bad) => panic!("{bad}"),
+        },
+    };
+    let mut table = Table {
+        present: true,
+        row: Some(row),
+        ..Table::default()
+    };
+    assert!(!table.keeps_out(&commit, &digest));
+    assert!(table.keeps_out(&commit, &"cd".repeat(32)));
+    assert!(!table.keeps_out(&"2".repeat(40), &"cd".repeat(32)));
+    table.off = true;
+    assert!(table.keeps_out(&commit, &digest));
+    assert!(!Table::default().keeps_out(&commit, &digest));
+}

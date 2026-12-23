@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MPL-2.0     https://mozilla.org/MPL/2.0        contact@hiisi.digital
 //--------------------------------------------------------------------------------------------------
 
-//! A build that runs apart from the run that wanted it: the lock that lets one
-//! be started for one commit, the log and the mark of a failure, and the start.
+//! A build that runs apart from the run that wanted it: what a checkout wants,
+//! the lock that keeps it to one build at a time, the log a failure leaves, and
+//! the start.
 //!
 //! The build is this launcher started again on `pin build`. It is started
 //! through one more launcher, which leaves the terminal, starts it and ends, so
@@ -12,104 +13,196 @@
 //! of the run's descriptors.
 
 use std::ffi::{OsStr, c_int};
+use std::fs::{File, OpenOptions};
+use std::io::Read as _;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-use crate::cache::BuildLock;
+use crate::cache::{self, BuildLock};
+use crate::checkouts::whole;
+use crate::hash::Fnv;
 use crate::tool::Tool;
 
-/// How long after a failure no run starts the same build again.
-pub(crate) const AGAIN_AFTER: u64 = 60 * 60;
+/// How long after a failure no run has the same commit built again.
+pub(crate) const AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 
 /// How long what a build left is kept.
 const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The word after the resolution that tells the launcher to leave the terminal
-/// and start the build in place of building.
+/// The word after `pin build` that tells the launcher to leave the terminal and
+/// start the build in place of building.
 pub(crate) const LEAVE: &str = "apart";
+
+/// The word after `pin build` that tells the launcher to have what its checkout
+/// wants.
+pub(crate) const WANTED: &str = "wanted";
 
 /// What a cargo hands its children to share its jobs by. It may be gone while a
 /// build it had no part in runs.
 const JOB_VARS: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
-/// Where the builds apart of one key keep their lock, log and mark.
+/// The build apart of one checkout: where it keeps its lock, what is wanted of
+/// it, and its log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Apart {
-    dir: PathBuf,
-    key: String,
+    dir:      PathBuf,
+    checkout: String,
+}
+
+/// An engine a run of a checkout wants and has not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Want {
+    /// The key of its build from git.
+    pub(crate) key:  String,
+    /// Its resolution, as the text of a lock.
+    pub(crate) text: String,
+    /// When it was asked for, in unix milliseconds.
+    pub(crate) at:   u64,
+}
+
+impl Want {
+    /// Whether `other` is the same engine, whenever it was asked for.
+    pub(crate) fn is(&self, other: &Want) -> bool {
+        self.key == other.key && self.text == other.text
+    }
 }
 
 impl Apart {
-    /// The builds apart of `key`, the key of a git build.
-    pub(crate) fn of(cache_root: &Path, key: &str) -> Apart {
+    /// The build apart of the checkout at `root`.
+    pub(crate) fn of(cache_root: &Path, root: &Path) -> Apart {
+        let mut named = Fnv::new();
+        named.write_bytes(whole(root).as_os_str().as_bytes());
         Apart {
-            dir: apart_dir(cache_root),
-            key: key.to_owned(),
+            dir:      apart_dir(cache_root),
+            checkout: named.hex(),
         }
     }
 
-    /// Take the lock that lets a build be started, `None` where one is under way.
+    /// Take the lock that lets the build be started, `None` where it is under way.
     pub(crate) fn take(&self) -> Result<Option<BuildLock>, String> {
-        BuildLock::try_take(&self.dir, &self.key)
+        BuildLock::try_take(&self.dir, &self.checkout)
     }
 
-    /// The file the build writes to.
+    fn file(&self, what: &str) -> PathBuf {
+        self.dir.join(format!("{}.{what}", self.checkout))
+    }
+
+    /// The file the build writes to while it runs.
     pub(crate) fn log(&self) -> PathBuf {
-        self.dir.join(format!("{}.log", self.key))
+        self.file("log")
     }
 
-    fn mark(&self) -> PathBuf {
-        self.dir.join(format!("{}.failed", self.key))
+    /// Write down that the checkout wants the engine of `key`, whose resolution is
+    /// `text`: to a scratch file renamed over what it wanted before.
+    pub(crate) fn want(&self, key: &str, text: &str) -> Result<(), String> {
+        let wanted = self.file("wanted");
+        let scratch = self.file(&format!("wanted.{}", std::process::id()));
+        std::fs::create_dir_all(&self.dir)
+            .and_then(|()| std::fs::write(&scratch, format!("{key}\n{text}")))
+            .and_then(|()| std::fs::rename(&scratch, &wanted))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&scratch);
+                format!("{} could not be written: {e}", wanted.display())
+            })
     }
 
-    /// Whether a build failed so lately at `now` that none is started again. A
-    /// mark from after `now` is a clock set back, and is no mark.
-    pub(crate) fn failed_lately(&self, now: u64) -> bool {
-        std::fs::read_to_string(self.mark())
-            .ok()
-            .and_then(|text| text.trim().parse::<u64>().ok())
-            .is_some_and(|then| then <= now && now - then < AGAIN_AFTER)
+    /// What the checkout wants now.
+    pub(crate) fn wanted(&self) -> Result<Want, String> {
+        let wanted = self.file("wanted");
+        let unread = |e: std::io::Error| format!("{} could not be read: {e}", wanted.display());
+        // The time and the text of one file, whatever is renamed over it meanwhile.
+        let mut file = File::open(&wanted).map_err(unread)?;
+        let at = file
+            .metadata()
+            .and_then(|m| m.modified())
+            .map_err(unread)
+            .map(crate::millis)?;
+        let mut written = String::new();
+        file.read_to_string(&mut written).map_err(unread)?;
+        let (key, text) = written
+            .split_once('\n')
+            .ok_or_else(|| format!("{} names no key", wanted.display()))?;
+        Ok(Want {
+            key: key.to_owned(),
+            text: text.to_owned(),
+            at,
+        })
     }
 
-    /// Say that a build failed at `now`. Best-effort: a mark that cannot be
-    /// written costs a build on the next run.
-    pub(crate) fn failed(&self, now: u64) {
-        let _ = std::fs::create_dir_all(&self.dir);
-        let _ = std::fs::write(self.mark(), now.to_string());
+    /// The failure of the build of `key`, of any checkout.
+    pub(crate) fn failure(&self, key: &str) -> Failure {
+        Failure {
+            log: failed_dir(&self.dir).join(format!("{key}.log")),
+        }
     }
 
-    /// Forget what an earlier build left: its mark and its log.
-    pub(crate) fn forget(&self) {
-        let _ = std::fs::remove_file(self.mark());
-        let _ = std::fs::remove_file(self.log());
-    }
-
-    /// Start the build of `text`, a lock's, in `root`, holding `held` until it ends.
-    pub(crate) fn start(
+    /// Have what the checkout wants by `have`, and then what a run asked for
+    /// meanwhile, until nothing more is. One that fails leaves its log as the
+    /// failure of its key, whatever ends it but a kill, and `say` is where the
+    /// reason goes, which is that log.
+    pub(crate) fn have_the_wanted(
         &self,
-        tool: &Tool,
-        root: &Path,
-        text: &str,
-        held: BuildLock,
+        say: &impl crate::say::Say,
+        mut have: impl FnMut(&Want) -> Result<(), String>,
     ) -> Result<(), String> {
+        let mut want = self.wanted()?;
+        loop {
+            let attempt = Attempt::at(self, &want.key);
+            match have(&want) {
+                Ok(()) => attempt.came_to_something(),
+                Err(why) => {
+                    say.say(&why);
+                    drop(attempt);
+                },
+            }
+            let now = self.wanted()?;
+            if now.is(&want) {
+                let _ = std::fs::remove_file(self.log());
+                return Ok(());
+            }
+            // The build writes at the end of the file, so an empty one starts over.
+            let _ = OpenOptions::new()
+                .write(true)
+                .open(self.log())
+                .and_then(|log| log.set_len(0));
+            want = now;
+        }
+    }
+
+    /// Start the build of what the checkout at `root` wants, holding `held` until it
+    /// ends.
+    pub(crate) fn start(&self, tool: &Tool, root: &Path, held: BuildLock) -> Result<(), String> {
         let Some(verb) = tool.pin_query else {
             return Err("this tool answers no question of its pin".to_owned());
         };
-        self.forget();
-        let log = std::fs::File::create(self.log())
-            .map_err(|e| format!("{} could not be written: {e}", self.log().display()))?;
-        let said = log
-            .try_clone()
-            .map_err(|e| format!("{} could not be written: {e}", self.log().display()))?;
+        let unwritten = |e| format!("{} could not be written: {e}", self.log().display());
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.log())
+            .map_err(unwritten)?;
+        log.set_len(0).map_err(unwritten)?;
+        let said = log.try_clone().map_err(unwritten)?;
         let mut launcher = this_launcher()?;
         launcher
-            .args([verb, crate::pin_build::VERB, text, LEAVE])
+            .args([verb, crate::pin_build::VERB, LEAVE])
             .current_dir(root)
             .env(tool.root_env(), root)
             .stdin(held.hand_on()?)
             .stdout(said)
             .stderr(log);
+        // A relative one names another place from the root than it does here.
+        for (var, dir) in [
+            (tool.cache_env(), cache::cache_root(tool)?),
+            (tool.state_env(), cache::state_root(tool)?),
+            (tool.config_env(), cache::config_root(tool)?),
+        ] {
+            let whole = std::path::absolute(&dir)
+                .map_err(|e| format!("could not resolve {}: {e}", dir.display()))?;
+            launcher.env(var, whole);
+        }
         for var in JOB_VARS {
             launcher.env_remove(var);
         }
@@ -127,8 +220,80 @@ impl Apart {
     }
 }
 
+/// The failure of the build of one key: the log it left, whose time is when it
+/// failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failure {
+    log: PathBuf,
+}
+
+impl Failure {
+    pub(crate) fn log(&self) -> &Path {
+        &self.log
+    }
+
+    /// Whether it was so lately at `now` that no build is started again. One from
+    /// after `now` is a clock set back, and is none.
+    pub(crate) fn is_recent(&self, now: SystemTime) -> bool {
+        std::fs::metadata(&self.log)
+            .and_then(|m| m.modified())
+            .is_ok_and(|then| now.duration_since(then).is_ok_and(|age| age < AGAIN_AFTER))
+    }
+
+    /// Keep `log` as what the failure left. The file is made before anything is
+    /// written to it, so it is there on a full disk too. Best-effort: where it
+    /// cannot be made the next run starts the build again.
+    pub(crate) fn keep(&self, log: &Path) {
+        if let Some(dir) = self.log.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = File::create(&self.log);
+        let _ = std::fs::copy(log, &self.log);
+    }
+
+    fn forget(&self) {
+        let _ = std::fs::remove_file(&self.log);
+    }
+}
+
+/// A build under way, which is a failure where it goes before it came to
+/// something: refused, or unwound by a panic.
+struct Attempt<'a> {
+    apart:   &'a Apart,
+    failure: Failure,
+    failed:  bool,
+}
+
+impl<'a> Attempt<'a> {
+    fn at(apart: &'a Apart, key: &str) -> Attempt<'a> {
+        let failure = apart.failure(key);
+        failure.forget();
+        Attempt {
+            apart,
+            failure,
+            failed: true,
+        }
+    }
+
+    fn came_to_something(mut self) {
+        self.failed = false;
+    }
+}
+
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        if self.failed {
+            self.failure.keep(&self.apart.log());
+        }
+    }
+}
+
 fn apart_dir(cache_root: &Path) -> PathBuf {
     cache_root.join("apart")
+}
+
+fn failed_dir(apart: &Path) -> PathBuf {
+    apart.join("failed")
 }
 
 /// The file this launcher runs from.
@@ -139,16 +304,16 @@ fn this_launcher() -> Result<Command, String> {
 }
 
 /// The part of the launcher started by [`Apart::start`]: leave the terminal,
-/// start the build of `text` with the three descriptors this one was given and
-/// no other, and return without waiting for it.
-pub(crate) fn leave(tool: &Tool, text: &str) -> Result<(), String> {
+/// start the build with the three descriptors this one was given and no other,
+/// and return without waiting for it.
+pub(crate) fn leave(tool: &Tool) -> Result<(), String> {
     // A process that already leads a group cannot leave it; it was started by a run, which makes
     // none, so a refusal leaves the build in the run's and is worth no failure.
     setsid();
     close_the_rest_on_exec();
     let verb = tool.pin_query.unwrap_or_default();
     this_launcher()?
-        .args([verb, crate::pin_build::VERB, text])
+        .args([verb, crate::pin_build::VERB, WANTED])
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -188,37 +353,41 @@ fn close_the_rest_on_exec() {
     }
 }
 
-/// Remove the logs and marks written more than a day before `now`, each only
-/// where the lock of its key is free, so one of a build under way stays. The
+/// Remove what was written more than a day before `now`: a failure's log, and
+/// what a checkout wanted and its log where no build of it is under way. The
 /// locks stay, as the build locks do. Best-effort.
 pub(crate) fn sweep(cache_root: &Path, now: SystemTime) {
     let dir = apart_dir(cache_root);
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let left = matches!(
-            path.extension().and_then(OsStr::to_str),
-            Some("log" | "failed")
-        );
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|written| now.duration_since(written).ok())
-            .is_some_and(|age| age > KEPT);
-        let Some(key) = path
-            .file_stem()
-            .and_then(OsStr::to_str)
-            .filter(|_| left && old)
-        else {
-            continue;
-        };
-        if let Ok(Some(_held)) = BuildLock::try_take(&dir, key) {
+    for (path, _) in old_files(&failed_dir(&dir), now) {
+        let _ = std::fs::remove_file(&path);
+    }
+    for (path, checkout) in old_files(&dir, now) {
+        if path.extension() != Some(OsStr::new("lock"))
+            && let Ok(Some(_held)) = BuildLock::try_take(&dir, &checkout)
+        {
             let _ = std::fs::remove_file(&path);
         }
     }
+}
+
+/// The files in `dir` written more than [`KEPT`] before `now`, each with its name
+/// up to the first dot.
+fn old_files(dir: &Path, now: SystemTime) -> impl Iterator<Item = (PathBuf, String)> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(move |entry| {
+            entry.metadata().is_ok_and(|m| {
+                m.is_file()
+                    && m.modified()
+                        .is_ok_and(|then| now.duration_since(then).is_ok_and(|age| age > KEPT))
+            })
+        })
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            Some((entry.path(), name.split('.').next()?.to_owned()))
+        })
 }
 
 #[cfg(test)]

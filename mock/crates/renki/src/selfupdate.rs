@@ -79,10 +79,10 @@ pub(crate) fn maybe_self_update(tool: &Tool, state_root: &Path) {
     if head == src.rev {
         return; // already current.
     }
-    eprintln!(
+    crate::say::to_stderr(&format!(
         "{}: newer launcher on {}, updating ...",
         tool.short, src.branch
-    );
+    ));
     if let Ok(true) = reinstall(tool, &src.url, &src.branch) {
         // Replace this process with the freshly-installed binary, same argv. On
         // success this never returns; on failure it falls through and the
@@ -276,10 +276,10 @@ fn reexec(tool: &Tool, exe: &Path) {
     use std::os::unix::process::CommandExt;
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let err = std::process::Command::new(exe).args(&args).exec();
-    eprintln!(
+    crate::say::to_stderr(&format!(
         "{}: could not re-exec updated launcher ({err}); continuing",
         tool.short
-    );
+    ));
 }
 
 #[cfg(test)]

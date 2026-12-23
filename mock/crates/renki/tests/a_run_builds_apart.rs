@@ -110,7 +110,12 @@ impl World {
         );
         self.write(
             "remote/src/main.rs",
-            &format!("fn main() {{ println!(\"{word}\"); }}\n{more}\n"),
+            // It stays while a test has it stay, for a minute at the most.
+            &format!(
+                "fn main() {{\n    println!(\"{word}\");\n    let stay = std::env::var(\"CARGO_HOME\").unwrap() + \"/stay\";\n    \
+                 for _ in 0..600 {{\n        if !std::path::Path::new(&stay).exists() {{ return; }}\n        \
+                 std::thread::sleep(std::time::Duration::from_millis(100));\n    }}\n}}\n{more}\n"
+            ),
         );
         self.write(
             "remote/build.rs",
@@ -283,8 +288,18 @@ fn a_run_goes_on_with_the_engine_before_until_the_pins_is_built() {
     assert_eq!(after, lock);
 }
 
-// Fails if the build stays in the run's process group, where a key pressed in the terminal ends it, is
-// left a child of the engine, or keeps a pipe the run was given.
+/// Parent, group, session and terminal of the process `pid`, none where it is gone.
+#[cfg(target_os = "linux")]
+fn stat(pid: u32) -> Option<[i64; 4]> {
+    // `<pid> (<name>) <state> <parent> <group> <session> <terminal>`
+    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let mut fields = text.rsplit_once(") ")?.1.split(' ').skip(1);
+    let mut next = || fields.next()?.parse().ok();
+    Some([next()?, next()?, next()?, next()?])
+}
+
+// Fails if the build stays in the run's session, where a key pressed in the terminal ends it, is left a
+// child of the engine the run became, or keeps a pipe the run was given.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_build_holds_nothing_of_the_run() {
@@ -292,6 +307,7 @@ fn the_build_holds_nothing_of_the_run() {
     w.engine("two", "");
     w.pull();
     w.hold();
+    w.write("home/stay", "");
     // Descriptor 3 is a pipe this test reads, as a shell's `3>&1` makes one.
     let mut run = w
         .command("sh")
@@ -303,6 +319,25 @@ fn the_build_holds_nothing_of_the_run() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    // The run is the engine by now, and the build of the next is under way beside it.
+    w.until("the build", || w.running_as("build-script-build") == 1);
+    w.until("the engine", || {
+        std::fs::read_link(format!("/proc/{}/exe", run.id()))
+            .is_ok_and(|exe| exe.ends_with("bin/widget-engine"))
+    });
+    let [_, _, ours, _] = stat(std::process::id()).unwrap();
+    let beside: Vec<u32> = w
+        .running()
+        .into_iter()
+        .filter(|pid| *pid != run.id())
+        .collect();
+    assert!(!beside.is_empty());
+    for [parent, _, session, terminal] in beside.into_iter().filter_map(stat) {
+        assert_ne!(parent, i64::from(run.id()), "a child of the engine");
+        assert_ne!(session, ours, "in the run's own session");
+        assert_eq!(terminal, 0, "on a terminal");
+    }
+    std::fs::remove_file(w.path("home/stay")).unwrap();
     let mut rest = String::new();
     run.stdout
         .take()
@@ -310,29 +345,7 @@ fn the_build_holds_nothing_of_the_run() {
         .read_to_string(&mut rest)
         .unwrap();
     assert!(run.wait().unwrap().success());
-    w.until("the build", || !w.running().is_empty());
-    let us = std::process::id();
-    for pid in w.running() {
-        // `<pid> (<name>) <state> <parent> <group> <session> <terminal>`
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        let Some((_, fields)) = stat.rsplit_once(") ") else {
-            continue;
-        };
-        let fields: Vec<i64> = fields
-            .split(' ')
-            .skip(1)
-            .take(4)
-            .map(|f| f.parse().unwrap())
-            .collect();
-        let ours = std::fs::read_to_string(format!("/proc/{us}/stat")).unwrap();
-        let ours = ours.rsplit_once(") ").unwrap().1.split(' ').nth(3).unwrap();
-        assert_ne!(
-            fields[2].to_string(),
-            ours,
-            "in the run's own session: {stat}"
-        );
-        assert_eq!(fields[3], 0, "on a terminal: {stat}");
-    }
+    assert!(!w.running().is_empty(), "the pipe was held to the end");
     w.release();
     w.settle();
 }
@@ -396,7 +409,7 @@ fn the_verb_that_waits_has_the_pins_engine() {
 }
 
 // Fails if a fresh worktree waits for a build of its own, or its engine compiles into a directory
-// inside it.
+// inside it, or is taken away by a run of another checkout before it is run.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_fresh_worktree_runs_at_once_and_builds_in_the_main_checkout() {
@@ -408,15 +421,110 @@ fn a_fresh_worktree_runs_at_once_and_builds_in_the_main_checkout() {
     let run = || {
         let out = w.widget(&[]).current_dir(w.path("tree")).output().unwrap();
         assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        let said = String::from_utf8(out.stderr).unwrap();
+        let printed = String::from_utf8(out.stdout).unwrap();
+        (printed.trim().to_owned(), said.contains("being built"))
     };
-    assert_eq!(run(), "one");
+    assert_eq!(run(), ("one".to_owned(), true));
     w.settle();
     assert!(
         !w.path("tree/widget.lock").exists(),
         "locked before it was had"
     );
-    assert_eq!(run(), "two");
+    // A run of the main checkout, whose lock is at `one`, takes away what no checkout has.
+    assert_eq!(w.run(&[]).0, "one");
+    assert_eq!(run(), ("two".to_owned(), false));
     assert!(w.path("tree/widget.lock").is_file());
     assert!(!w.path("tree/target").exists());
+}
+
+// Fails if a machine's override that follows a branch waits for the build of a head that moved, or
+// never comes to run it.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_override_that_follows_a_branch_goes_on_with_the_head_before() {
+    let mut w = World::new();
+    w.write("repo/widget.local.toml", "widget_branch = \"dev\"\n");
+    assert_eq!(w.run(&[]).0, "one");
+    w.engine("two", "");
+    w.hold();
+    let (printed, said) = w.run(&[]);
+    assert_eq!(printed, "one");
+    assert!(said.contains("which is being built"), "{said}");
+    w.release();
+    w.settle();
+    assert_eq!(w.run(&[]).0, "two");
+}
+
+// Fails if each head of a branch that moves while one is built is built too, or if the last is not, or
+// if a checkout has more than one build at a time.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_branch_that_moves_while_it_is_built_is_built_at_its_last_head() {
+    let mut w = World::new();
+    w.hold();
+    let launcher = launcher().to_str().unwrap();
+    for (word, more) in [
+        ("two", ""),
+        ("three", "compile_error!(\"nobody asks for it any more\");"),
+        ("four", ""),
+    ] {
+        w.engine(word, more);
+        w.pull();
+        assert_eq!(w.run(&[]).0, "one");
+        w.until("one build", || w.running_as(launcher) == 1);
+    }
+    w.release();
+    w.settle();
+    let (printed, said) = w.run(&[]);
+    assert_eq!(printed, "four");
+    assert!(!said.contains("building"), "{said}");
+    let failed = std::fs::read_dir(w.path("cache/apart/failed")).map_or(0, Iterator::count);
+    assert_eq!(failed, 0, "the head between was built");
+}
+
+// Fails if a relative cache or state names one place to the run and another to the build.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_run_below_the_root_with_a_relative_cache_comes_to_run_what_was_built() {
+    let mut w = World::new();
+    w.engine("two", "");
+    w.pull();
+    std::fs::create_dir(w.path("repo/below")).unwrap();
+    let run = || {
+        let out = w
+            .widget(&[])
+            .current_dir(w.path("repo/below"))
+            .env("WIDGET_CACHE", "../../cache")
+            .env("WIDGET_STATE", "../../state")
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    assert_eq!(run(), "one");
+    w.until("the engine", || run() == "two");
+}
+
+// Fails if a line that cannot be written, as to a log on a full disk, ends the launcher where it is said,
+// so nothing after it is done. cargo is refused by the same disk, and that is answered as a refusal.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_line_that_cannot_be_written_ends_nothing() {
+    let mut w = World::new();
+    w.engine("two", "");
+    w.pull();
+    let full = std::fs::File::options()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let ended = w
+        .widget(&["pin", "build"])
+        .stdin(Stdio::null())
+        .stderr(full)
+        .status()
+        .unwrap();
+    assert_eq!(ended.code(), Some(1), "{ended}");
+    assert!(
+        w.path("cache/builds").is_dir() && w.run(&["pin", "build"]).1.contains("has its engine")
+    );
 }

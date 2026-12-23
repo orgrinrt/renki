@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 /// The checkouts of the repository a root is in, and the root's place in its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Checkouts {
-    /// The main checkout, none where the repository is bare.
+    /// The main checkout, none where the repository is bare or git does not name it.
     main:   Option<PathBuf>,
     /// The linked worktrees, in git's order.
     linked: Vec<PathBuf>,
@@ -54,7 +54,9 @@ impl Checkouts {
         });
         let (first, bare) = entries.next()?;
         let linked: Vec<PathBuf> = entries.map(|(path, _)| path).collect();
-        let main = (!bare).then_some(first);
+        // For a submodule, and where the git directory is kept elsewhere, git names that
+        // directory, which has no `.git` in it as every checkout has.
+        let main = (!bare && first.join(".git").exists()).then_some(first);
         // A worktree may be inside another checkout, so the deepest one the root is in is its own.
         let own = main
             .iter()
@@ -81,7 +83,7 @@ impl Checkouts {
     }
 
     /// `path`, or where it is inside a linked worktree, the same place in the
-    /// main checkout, which a bare repository has not.
+    /// main checkout, none where there is none that is known.
     pub(crate) fn in_the_main(&self, path: PathBuf) -> Option<PathBuf> {
         if self.main.as_ref() == Some(&self.own) {
             return Some(path);
