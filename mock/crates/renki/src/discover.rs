@@ -28,13 +28,19 @@ pub(crate) struct Located {
 /// The repo root.
 ///
 /// The tool's root environment variable wins when set and pointing at a
-/// directory, read from the working directory where it is relative, so the root
-/// is whole and every path said of it is. Otherwise the anchor decides. `None`
-/// when neither resolves.
+/// directory. A relative one is followed on disk from the working directory, so
+/// the root is whole, every path said of it is, and one checkout has the one
+/// spelling the walk gives it. Otherwise the anchor decides. `None` when neither
+/// resolves.
 pub(crate) fn repo_root(tool: &Tool) -> Option<PathBuf> {
-    let from_env = std::env::var_os(tool.root_env());
+    let from_env = named_root(tool);
     let cwd = std::env::current_dir().ok()?;
     repo_root_with(tool, from_env, &cwd)
+}
+
+/// What the tool's root environment variable holds, none where it is empty.
+fn named_root(tool: &Tool) -> Option<std::ffi::OsString> {
+    std::env::var_os(tool.root_env()).filter(|value| !value.is_empty())
 }
 
 /// Pure core of [`repo_root`]: the override and the starting directory are
@@ -45,10 +51,17 @@ fn repo_root_with(
     from_env: Option<std::ffi::OsString>,
     cwd: &Path,
 ) -> Option<PathBuf> {
-    if let Some(r) = from_env {
-        let p = cwd.join(r);
-        if p.is_dir() {
-            return Some(p);
+    // An empty value joined to a directory is that directory, so it is no name.
+    if let Some(named) = from_env.map(PathBuf::from)
+        && !named.as_os_str().is_empty()
+    {
+        let whole = if named.is_absolute() {
+            Some(named)
+        } else {
+            cwd.join(named).canonicalize().ok()
+        };
+        if let Some(root) = whole.filter(|p| p.is_dir()) {
+            return Some(root);
         }
     }
     // A marker is whatever the tool named and may be a directory, `.git`
@@ -201,7 +214,7 @@ fn ordered_subdirs(root: &Path, skip: &[&str]) -> Vec<PathBuf> {
 
 /// Why the root walk found nothing, as a message an operator can act on.
 pub(crate) fn no_root(tool: &Tool) -> String {
-    no_root_with(tool, std::env::var_os(tool.root_env()))
+    no_root_with(tool, named_root(tool))
 }
 
 /// Pure core of [`no_root`]. The override is passed in so both arms are

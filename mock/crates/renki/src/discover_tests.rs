@@ -42,16 +42,39 @@ fn the_env_override_wins_when_it_is_a_directory() {
     assert_eq!(got.as_deref(), Some(d.path()));
 }
 
-// Fails if a root the variable names from the working directory is kept as it was written, so a
-// path said of it begins nowhere, or is looked for from another directory.
+// Fails if a root the variable names from the working directory is kept as it was written, looked
+// for from another directory, or spelled another way than the walk from inside it spells it.
 #[test]
-fn a_root_named_from_the_working_directory_is_made_whole() {
+fn a_root_named_from_the_working_directory_is_spelled_as_the_walk_spells_it() {
     let d = tempfile::tempdir().unwrap();
-    fs::create_dir_all(d.path().join("here")).unwrap();
-    fs::create_dir_all(d.path().join("repo")).unwrap();
-    let here = d.path().join("here");
-    let got = repo_root_with(&REPO, Some("../repo".into()), &here);
-    assert_eq!(got.as_deref(), Some(here.join("../repo").as_path()));
+    let top = d.path().canonicalize().unwrap();
+    fs::create_dir_all(top.join("here")).unwrap();
+    fs::create_dir_all(top.join("repo/.git")).unwrap();
+    let named = repo_root_with(&REPO, Some("../repo".into()), &top.join("here"));
+    assert_eq!(named.as_deref(), Some(top.join("repo").as_path()));
+    assert_eq!(named, repo_root_with(&REPO, None, &top.join("repo")));
+}
+
+// Fails if an empty variable makes the working directory the root in place of the walk's.
+#[test]
+fn an_empty_variable_names_no_root() {
+    let d = tempfile::tempdir().unwrap();
+    fs::create_dir_all(d.path().join(".git")).unwrap();
+    fs::create_dir_all(d.path().join("sub")).unwrap();
+    let got = repo_root_with(&REPO, Some("".into()), &d.path().join("sub"));
+    assert_eq!(got.as_deref(), Some(d.path()));
+}
+
+// Fails if a whole path the variable names is followed through a link, which changes where
+// everything of that root is said and recorded.
+#[test]
+fn a_whole_path_the_variable_names_stays_as_it_is_written() {
+    let d = tempfile::tempdir().unwrap();
+    fs::create_dir(d.path().join("real")).unwrap();
+    let link = d.path().join("link");
+    std::os::unix::fs::symlink(d.path().join("real"), &link).unwrap();
+    let got = repo_root_with(&REPO, Some(link.clone().into_os_string()), Path::new("/"));
+    assert_eq!(got, Some(link));
 }
 
 #[test]
