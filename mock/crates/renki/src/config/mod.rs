@@ -34,8 +34,14 @@ use crate::tool::{RepoFile, Tool};
 /// repository carries, on purpose: the same tool's configuration at two
 /// scopes, and a reader who knows one knows where to look for the other.
 pub(crate) fn user_file(tool: &Tool) -> Result<PathBuf, String> {
-    let root = crate::cache::config_root(tool)?;
-    Ok(root.join(tool.config_file))
+    user_file_in(tool, &crate::cache::config_root(tool)?)
+}
+
+/// [`user_file`] under `root`, the directory as the variable or the table gives it: the whole
+/// path, so it is one file wherever it is said and whoever is handed it.
+fn user_file_in(tool: &Tool, root: &Path) -> Result<PathBuf, String> {
+    std::path::absolute(root.join(tool.config_file))
+        .map_err(|e| format!("could not resolve {}: {e}", root.display()))
 }
 
 /// The two documents' texts. A file that is not there is `Isnt`.

@@ -101,7 +101,8 @@ impl Reference {
 
     /// The version key's text read as a `VersionPin`: a bare full version is
     /// that version, a requirement a range. Text that is neither stays a
-    /// version, which its resolution refuses by the requirement's line.
+    /// version, which the read of a repository's file refuses, and the resolution of any
+    /// other pin does.
     pub(crate) fn of_version_key(text: String) -> Reference {
         match renki_config::VersionPin::parse(&text) {
             Outcome::Ok(renki_config::VersionPin::Within(_)) => Reference::Range(text),
@@ -239,6 +240,26 @@ fn held_text(stack: &Stack<'_, Toml>, key: &'static str) -> Option<(String, Opti
                 .then(|| layer.label().to_owned());
             Some((s.to_owned(), untracked))
         },
+        _ => None,
+    }
+}
+
+/// Why the text of the version key `header` took its pin from is neither a version nor a
+/// requirement, after the file of the layer of `stack` it stands in; none where it is one,
+/// or the pin is of another form.
+pub(crate) fn no_version(
+    keys: &PinKeys,
+    header: &Header,
+    stack: &Stack<'_, Toml>,
+) -> Option<(String, String)> {
+    let Some(Reference::Version(text)) = &header.pin else {
+        return None;
+    };
+    let Outcome::Err(bad) = renki_config::VersionPin::parse(text) else {
+        return None;
+    };
+    match stacked(stack, keys.version) {
+        Outcome::Ok(Maybe::Is((layer, _))) => Some((layer.label().to_owned(), bad.to_string())),
         _ => None,
     }
 }

@@ -65,6 +65,26 @@ fn an_empty_variable_names_no_root() {
     assert_eq!(got.as_deref(), Some(d.path()));
 }
 
+// Fails if the refusal says that an empty variable is set to nothing, where it is as good as unset.
+#[test]
+fn an_empty_variable_is_said_to_be_unset() {
+    let said = no_root_with(&REPO, Some("".into()));
+    assert!(said.contains("WIDGET_ROOT is unset"), "{said}");
+}
+
+// Fails if a relative name is made whole by its text alone, so a `..` after a link names another place
+// than the file system does.
+#[test]
+fn a_relative_root_through_a_link_is_the_place_on_disk() {
+    let d = tempfile::tempdir().unwrap();
+    let top = d.path().canonicalize().unwrap();
+    fs::create_dir_all(top.join("far/inner")).unwrap();
+    fs::create_dir_all(top.join("here")).unwrap();
+    std::os::unix::fs::symlink(top.join("far/inner"), top.join("here/link")).unwrap();
+    let got = repo_root_with(&REPO, Some("link/..".into()), &top.join("here"));
+    assert_eq!(got, Some(top.join("far")));
+}
+
 // Fails if a whole path the variable names is followed through a link, which changes where
 // everything of that root is said and recorded.
 #[test]

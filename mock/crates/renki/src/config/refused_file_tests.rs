@@ -198,3 +198,93 @@ fn a_callers_own_file_is_refused_with_the_reads_line_alone() {
     let path: &Path = &two.at("repo", "t.toml");
     starts(crate::with_manifest(path, |_| Ok(())), "t.toml:1: ");
 }
+
+// Fails if a version key whose text is no version is refused with no file, by the base's path where a
+// layer holds it, in another way by a query than by a run, or is taken for a pin that is missing.
+#[test]
+fn a_version_that_is_none_is_said_with_the_layer_holding_it() {
+    fn legacy(_: &Path) -> Option<crate::manifest::Pin> {
+        panic!("a pin that is there was taken for a missing one")
+    }
+    const OLD: Tool = Tool {
+        hooks: crate::tool::Hooks {
+            legacy_pin: Some(legacy),
+            ..crate::tool::Hooks::NONE
+        },
+        ..T
+    };
+    for layer in ["t.toml", "t.work.toml"] {
+        let two = Two::new();
+        two.file("repo", layer, "t_version = \"not a req\"\n");
+        let (cli, user, config) = two.asked(&[]);
+        let root = two.dir.path().join("repo");
+        let line = format!(
+            "the repository's {} holds no version under \"t_version\": \"not a req\" is no version \
+             requirement: ",
+            two.at("repo", layer).display()
+        );
+        let run = RunFiles::read(&T, &cli, &user, Some(&config)).expect("the settings are sound");
+        for files in [run.pin, PinFiles::read(&T, &config)] {
+            let found = Some((config.clone(), root.clone()));
+            let (located, workdir) = files.located(&T, &root, found);
+            let pin =
+                crate::pin_source::resolve_pin(&OLD, located.as_ref(), &root, &workdir, &files);
+            starts(pin.map(|_| ()), &line);
+        }
+    }
+    // The controls: a version, a requirement, and a text beside a pin of another form.
+    for text in [
+        "t_version = \"1.2.3\"\n",
+        "t_version = \"^1\"\n",
+        "t_version = \"not a req\"\nt_branch = \"dev\"\n",
+    ] {
+        let two = Two::new();
+        two.file("repo", "t.toml", text);
+        let (config, root) = (two.at("repo", "t.toml"), two.dir.path().join("repo"));
+        let files = PinFiles::read(&T, &config);
+        let (located, workdir) = files.located(&T, &root, Some((config, root.clone())));
+        let pin = crate::pin_source::resolve_pin(&T, located.as_ref(), &root, &workdir, &files);
+        assert!(pin.is_ok(), "{text}");
+    }
+}
+
+// Fails if a value the environment gave is refused with a file it is not in.
+#[test]
+fn a_refused_value_of_the_environment_is_said_with_no_file() {
+    let two = Two::new();
+    let env = vec![("T_CFG_LOUD".to_owned(), "very".to_owned())];
+    let (cli, _) = Cli::take_with(env, Vec::new()).expect("no flags");
+    let (user, repo) = (two.at("home", "t.toml"), two.at("repo", "t.toml"));
+    let refused = RunFiles::read(&T, &cli, &user, Some(&repo));
+    starts(refused.map(|_| ()), "setting loud from env: ");
+}
+
+// Fails if a file whose path is not text is refused without whose it is. A directory of that name can
+// be made only where the file system holds any bytes.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_at_a_path_that_is_not_text_is_said_with_whose_it_is() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let two = Two::new();
+    let there = two.dir.path().join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    std::fs::create_dir(&there).expect("fixture made");
+    let file = there.join("t.toml");
+    std::fs::write(&file, "").expect("fixture written");
+    let files = PinFiles::read(&T, &file);
+    starts(files.header.map(|_| ()), "the repository's ");
+}
+
+// Fails if the person's file under a relative directory is said by the relative path, or by one from
+// another directory than the run's.
+#[test]
+fn the_persons_file_is_whole_whatever_its_directory_is_written_as() {
+    let here = std::env::current_dir().expect("a working directory");
+    assert_eq!(
+        user_file_in(&T, Path::new("conf/../mine")),
+        Ok(here.join("conf/../mine/t.toml"))
+    );
+    assert_eq!(
+        user_file_in(&T, Path::new("/etc/t")),
+        Ok(PathBuf::from("/etc/t/t.toml"))
+    );
+}

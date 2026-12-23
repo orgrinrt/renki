@@ -38,9 +38,17 @@ pub(crate) fn repo_root(tool: &Tool) -> Option<PathBuf> {
     repo_root_with(tool, from_env, &cwd)
 }
 
-/// What the tool's root environment variable holds, none where it is empty.
+/// What the tool's root environment variable holds.
 fn named_root(tool: &Tool) -> Option<std::ffi::OsString> {
-    std::env::var_os(tool.root_env()).filter(|value| !value.is_empty())
+    std::env::var_os(tool.root_env())
+}
+
+/// The name `from_env` holds, none where it is empty: joined to a directory an empty one is that
+/// directory, so it names nothing.
+fn named(from_env: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    from_env
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Pure core of [`repo_root`]: the override and the starting directory are
@@ -51,10 +59,7 @@ fn repo_root_with(
     from_env: Option<std::ffi::OsString>,
     cwd: &Path,
 ) -> Option<PathBuf> {
-    // An empty value joined to a directory is that directory, so it is no name.
-    if let Some(named) = from_env.map(PathBuf::from)
-        && !named.as_os_str().is_empty()
-    {
+    if let Some(named) = named(from_env) {
         let whole = if named.is_absolute() {
             Some(named)
         } else {
@@ -232,12 +237,12 @@ fn no_root_with(tool: &Tool, from_env: Option<std::ffi::OsString>) -> String {
         Anchor::ConfigFile => tool.config_file.to_string(),
     };
     let env = tool.root_env();
-    match from_env {
+    match named(from_env) {
         Some(v) => {
             format!(
                 "no {what} found in this directory or any above it. {env} is set to {}, which is \
              not a directory, so it was ignored",
-                Path::new(&v).display()
+                v.display()
             )
         },
         None => format!("no {what} found in this directory or any above it, and {env} is unset"),

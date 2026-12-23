@@ -21,36 +21,51 @@ use crate::discover::Located;
 use crate::manifest::Header;
 use crate::tool::Tool;
 
-/// What a run takes of the repository's file for the pin: its header and its
-/// table of built files, each read or the reason it is not.
+/// What a run takes of the repository's file for the pin: its header, its table of
+/// built files, and that its version is one, each read or the reason it is not.
 #[derive(Debug)]
 pub(crate) struct PinFiles {
-    pub(crate) header: Result<Header, String>,
-    pub(crate) built:  Result<Table, String>,
+    pub(crate) header:  Result<Header, String>,
+    pub(crate) built:   Result<Table, String>,
+    /// Whether the pin's text is a version or a requirement, where it is of the version key.
+    pub(crate) version: Result<(), String>,
 }
 
 impl PinFiles {
-    /// The files of the stack the repository's file at `path` was read into,
-    /// already checked.
-    pub(crate) fn of_stack(tool: &Tool, path: &Path, stack: Stack<'_, Toml>) -> PinFiles {
+    /// The files of the stack the repository's file `base` was read into, already
+    /// checked.
+    pub(crate) fn of_stack(tool: &Tool, base: Base<'_>, stack: Stack<'_, Toml>) -> PinFiles {
+        let header = Header::parse(tool, &stack);
+        let version = match crate::manifest::no_version(&tool.pin_keys, &header, &stack) {
+            None => Ok(()),
+            Some((layer, bad)) => {
+                Err(format!(
+                    "{} holds no version under {:?}: {bad}",
+                    base.layer(&layer),
+                    tool.pin_keys.version
+                ))
+            },
+        };
         PinFiles {
-            header: Ok(Header::parse(tool, &stack)),
-            built:  Table::of_stack(tool, path, stack, crate::target::TARGET),
+            header: Ok(header),
+            built: Table::of_stack(tool, base.path(), stack, crate::target::TARGET),
+            version,
         }
     }
 
     /// The files of the repository's file at `path`, read here; a file that
     /// cannot be read is each of them refused by the reason.
     pub(crate) fn read(tool: &Tool, path: &Path) -> PinFiles {
-        crate::read::with_base(Base::repositorys(path), |stack| {
-            Ok(Self::of_stack(tool, path, stack))
-        })
-        .unwrap_or_else(|why| {
-            PinFiles {
-                header: Err(why.clone()),
-                built:  Err(why),
-            }
-        })
+        let base = Base::repositorys(path);
+        crate::read::with_base(base, |stack| Ok(Self::of_stack(tool, base, stack))).unwrap_or_else(
+            |why| {
+                PinFiles {
+                    header:  Err(why.clone()),
+                    built:   Err(why.clone()),
+                    version: Err(why),
+                }
+            },
+        )
     }
 
     /// The config [`crate::discover::locate_config`] found, if any, as the
@@ -80,8 +95,9 @@ impl PinFiles {
     /// The files of a repository that has no file: no pin, no table.
     pub(crate) fn none(tool: &Tool) -> PinFiles {
         PinFiles {
-            header: Ok(Header::default()),
-            built:  Ok(Table::none(tool)),
+            header:  Ok(Header::default()),
+            built:   Ok(Table::none(tool)),
+            version: Ok(()),
         }
     }
 }
@@ -112,8 +128,8 @@ impl RunFiles {
                 (repositorys, of_repo),
                 (persons, of_user),
             )?;
-            let pin = match repo {
-                Some(path) => PinFiles::of_stack(tool, path, of_repo),
+            let pin = match repositorys {
+                Some(base) => PinFiles::of_stack(tool, base, of_repo),
                 None => PinFiles::none(tool),
             };
             Ok(RunFiles {
