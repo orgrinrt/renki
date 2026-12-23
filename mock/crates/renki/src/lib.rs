@@ -100,6 +100,7 @@ compile_error!(
      rather than a different import."
 );
 
+mod apart;
 mod args;
 mod ask;
 mod build_dir;
@@ -107,6 +108,7 @@ mod build_scratch;
 mod built_route;
 mod built_table;
 mod cache;
+mod checkouts;
 mod command;
 pub mod config;
 mod digest;
@@ -124,6 +126,7 @@ mod look;
 mod manifest;
 mod nested;
 mod pin;
+mod pin_build;
 mod pin_query;
 mod pin_source;
 mod pin_update;
@@ -136,6 +139,7 @@ mod revision;
 mod run_files;
 mod say;
 mod selfupdate;
+mod stand_in;
 mod start;
 mod target;
 #[cfg(test)]
@@ -151,6 +155,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::apart::Apart;
 use crate::args::{is_the_locate_query, normalize_args};
 pub use crate::command::{Command, Invocation};
 pub use crate::env::{GIT_REPO_ENV, sanitize_git_env};
@@ -159,9 +164,10 @@ pub use crate::manifest::{Header, Pin, Reference, package_name};
 pub use crate::pin::Resolved;
 use crate::pin_source::{PinSource, resolve_pin};
 pub use crate::read::with_manifest;
-use crate::resolution::{Asking, resolved_and_built};
+use crate::resolution::{Asking, Had, resolved_and_built};
 pub use crate::revision::Revision;
 use crate::say::Say as _;
+use crate::stand_in::StandsIn;
 pub use crate::target::TARGET;
 pub use crate::tool::{
     Anchor,
@@ -498,42 +504,67 @@ fn dispatch(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     }
 
     let (at, source) = resolve_pin(tool, located.as_ref(), &root, &workdir, &files.pin)?;
-    let built = resolved_and_built(
+    let asking = Asking::new(&ask::ThisProcess, ask::ASK_DEADLINE);
+    let in_a_build_script = nested::inside_a_build_script(nested::process_var);
+    // An engine had before runs in place of one that is not kept, and that one is built apart.
+    let unkept = StandsIn {
+        state_root: &state_root,
+        untracked:  at.untracked.is_some(),
+        able:       tool.pin_query.is_some() && !in_a_build_script,
+        now:        now_secs(),
+        start:      Apart::start,
+    };
+    let had = resolution::had(
         tool,
         &at,
         &cache_root,
         &root,
-        &Asking::new(&ask::ThisProcess, ask::ASK_DEADLINE),
+        &asking,
         &err,
         cache::ensure_built,
+        &unkept,
     )?;
     // Told of a newer engine at most once a day, after this one is had and before it runs.
     if let Some(line) = follow::daily(
         tool,
         &at,
         &state_root,
-        nested::inside_a_build_script(nested::process_var),
+        in_a_build_script,
         &ask::ThisProcess,
         now_secs(),
         ask::ASK_DEADLINE,
     ) {
         err.say(&line);
     }
-    handover::run(
-        &handover::Handover {
-            tool,
-            cache_root: &cache_root,
-            state_root: &state_root,
-            root: &root,
-            workdir: &workdir,
-            pin: &at.pin,
-            source,
-            args,
-            envs: &envs,
-            say: &err,
+    let handover = handover::Handover {
+        tool,
+        cache_root: &cache_root,
+        state_root: &state_root,
+        root: &root,
+        workdir: &workdir,
+        pin: &at.pin,
+        source,
+        untracked: at.untracked.is_some(),
+        args,
+        envs: &envs,
+        say: &err,
+    };
+    let built = match had {
+        Had::Pinned(built) => built,
+        Had::StandIn(engine) => {
+            let handover::Gone = handover::run_standing_in(&handover, engine)?;
+            resolved_and_built(
+                tool,
+                &at,
+                &cache_root,
+                &root,
+                &asking,
+                &err,
+                cache::ensure_built,
+            )?
         },
-        built,
-    )
+    };
+    handover::run(&handover, built)
 }
 
 /// Unix seconds now, or 0 if the clock is before the epoch, which is impossible

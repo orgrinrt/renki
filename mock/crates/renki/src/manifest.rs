@@ -88,6 +88,20 @@ impl Reference {
         }
     }
 
+    /// The reference [`Reference::form`] names `form`, holding `value`, or none
+    /// where it names no form so.
+    pub(crate) fn of_form(form: &str, value: &str) -> Option<Reference> {
+        let make: fn(String) -> Reference = match form {
+            "version" => Reference::Version,
+            "range" => Reference::Range,
+            "rev" => Reference::Rev,
+            "tag" => Reference::Tag,
+            "branch" => Reference::Branch,
+            _ => return None,
+        };
+        Some(make(value.to_owned()))
+    }
+
     /// The pin's text as the file wrote it.
     pub(crate) fn value(&self) -> &str {
         match self {

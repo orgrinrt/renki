@@ -171,13 +171,21 @@ fn the_collectors_pass_sweeps_a_killed_reads_scratch() {
         &T,
         &cache,
         &state,
-        &repo,
-        &repo,
-        &pin,
-        crate::PinSource::Config,
-        &resolved,
-        "",
-        SOURCE_KEY,
+        &crate::registry::Ran {
+            root:      &repo,
+            workdir:   &repo,
+            pin:       &pin,
+            source:    crate::PinSource::Config,
+            untracked: false,
+            built:     &crate::resolution::Built {
+                resolved,
+                toolchain: String::new(),
+                key: SOURCE_KEY.into(),
+                bin: cache.join("builds").join(SOURCE_KEY).join("bin/engine"),
+                from: crate::start::EngineFrom::Source,
+            },
+        },
+        crate::registry::Registry::record,
         &crate::say::stderr(),
     );
     assert!(!killed.exists());

@@ -123,6 +123,7 @@ fn record_upserts_consumer_and_build() {
         key:        "k1",
         key_rev:    "rev1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        100,
     });
     r.record(&Recording {
@@ -136,6 +137,7 @@ fn record_upserts_consumer_and_build() {
         key:        "k1",
         key_rev:    "rev1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        200,
     });
     assert_eq!(r.consumers.len(), 1);
@@ -159,6 +161,7 @@ fn record_repin_leaves_old_build_orphaned() {
         key:        "old",
         key_rev:    "r1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        100,
     });
     // same repo re-pins to a new key: consumer moves, old build stays.
@@ -173,6 +176,7 @@ fn record_repin_leaves_old_build_orphaned() {
         key:        "new",
         key_rev:    "r2",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        200,
     });
     assert_eq!(r.consumers.len(), 1);
@@ -194,6 +198,7 @@ fn roundtrips_through_toml() {
         key:        "k",
         key_rev:    "abc",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        100,
     });
     let dir = tempfile::tempdir().unwrap();
@@ -238,6 +243,7 @@ fn gc_removes_orphan_build_but_keeps_pinned() {
         key:        PINNED,
         key_rev:    "r",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1000,
     });
     // an orphan build with no consumer at all.
@@ -323,6 +329,7 @@ fn gc_evicts_build_whose_consumers_are_all_stale() {
         key:        STALE_KEY,
         key_rev:    "r",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1,
     });
     let now = RETENTION_SECS + 1000;
@@ -353,6 +360,7 @@ fn gc_protects_current_key_even_if_stale() {
         key:        CURRENT_KEY,
         key_rev:    "r",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1,
     });
     let now = RETENTION_SECS + 1000;
@@ -382,6 +390,7 @@ fn gc_drops_consumer_whose_root_is_gone() {
         key:        "k",
         key_rev:    "r",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1000,
     });
     let removed = r.gc(root, "protect-nothing", RETENTION, 2000);
@@ -490,6 +499,7 @@ fn a_root_that_could_not_be_written_exactly_is_not_dropped_for_being_absent() {
         key:        KEY,
         key_rev:    "rev1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1000,
     });
 
@@ -521,6 +531,7 @@ fn a_root_that_could_not_be_written_exactly_is_not_dropped_for_being_absent() {
         key:        KEY,
         key_rev:    "rev1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1000,
     });
     let removed = r.gc(root, "another-key", RETENTION, 2000);
@@ -550,6 +561,7 @@ fn an_exempt_row_still_ages_out_through_the_retention_window() {
         key:        KEY,
         key_rev:    "rev1",
         toolchain:  "tc",
+        engine:     Engine::default(),
         now:        1000,
     });
 
@@ -585,3 +597,7 @@ mod written;
 // A registry the previous release wrote.
 #[path = "registry_tests/older.rs"]
 mod older;
+
+// An engine that stands in, as a row holds it and a run on it moves it.
+#[path = "registry_tests/standing_in.rs"]
+mod standing_in;

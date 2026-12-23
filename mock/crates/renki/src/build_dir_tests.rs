@@ -196,3 +196,14 @@ fn a_template_that_does_not_name_the_workspace_is_handed_on_for_cargo_to_expand(
         Some(PathBuf::from("{cargo-cache-home}/build"))
     );
 }
+
+// Fails if a template cargo is to expand is asked of git as a path, or if a directory of a root in no
+// repository is changed.
+#[test]
+fn a_directory_that_is_in_no_worktree_stays_as_it_was_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    for dir in ["{cargo-cache-home}/build", "/elsewhere/target"] {
+        let dir = PathBuf::from(dir);
+        assert_eq!(of_the_repository(tmp.path(), dir.clone()), Some(dir));
+    }
+}

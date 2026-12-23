@@ -293,6 +293,7 @@ fn a_record_from_the_future_does_not_hold_the_ask_back() {
         of:            Asked::new(&at.pin, Some(&Revision::as_written(&f.locked_commit(&at)))),
         asked:         NOW + 10 * DAY,
         answered:      true,
+        known:         Some(NOW),
         newer_inside:  String::new(),
         newer_outside: String::new(),
         newer_head:    None,
@@ -397,6 +398,7 @@ fn a_record_reads_back_and_garbage_is_no_record() {
         of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
         asked:         42,
         answered:      true,
+        known:         Some(NOW),
         newer_inside:  "0.4.2".into(),
         newer_outside: String::new(),
         newer_head:    None,
@@ -430,6 +432,7 @@ fn an_ask_is_due_with_no_record_and_a_day_after_the_last() {
         of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
         asked:         NOW,
         answered:      false,
+        known:         None,
         newer_inside:  String::new(),
         newer_outside: String::new(),
         newer_head:    None,
@@ -452,6 +455,7 @@ fn a_record_of_a_newer_head_that_is_no_commit_is_no_record() {
         of:            Asked::new(&pin(), Some(&Revision::as_written("c0ffee"))),
         asked:         NOW,
         answered:      true,
+        known:         Some(NOW),
         newer_inside:  String::new(),
         newer_outside: String::new(),
         newer_head:    Some(crate::test_fixtures::full(&"a".repeat(40))),
@@ -463,4 +467,42 @@ fn a_record_of_a_newer_head_that_is_no_commit_is_no_record() {
     // The control: an empty one is nothing newer.
     held.newer_head = None;
     assert_eq!(Record::parse(&held.render()), Some(held));
+}
+
+// Fails if an ask that is not answered takes away the newer version one before it found, says that
+// one again, or is written as though it had answered.
+#[test]
+fn a_failed_ask_keeps_what_the_last_answered_one_found() {
+    let f = Fixture::new();
+    let at = f.range_locked();
+    f.release("0.4.2");
+    assert!(f.daily(&at, NOW).is_some(), "found and said");
+    std::fs::rename(&at.pin.url, format!("{}-gone", at.pin.url)).unwrap();
+    assert_eq!(f.daily(&at, NOW + DAY), None);
+    let held = f.record(&at).unwrap();
+    assert_eq!((held.asked, held.answered), (NOW + DAY, false));
+    assert_eq!(
+        (held.known, held.newer_inside.as_str()),
+        (Some(NOW), "0.4.2")
+    );
+    // An answered one writes all of it anew.
+    std::fs::rename(format!("{}-gone", at.pin.url), &at.pin.url).unwrap();
+    f.release("0.4.3");
+    assert!(f.daily(&at, NOW + 2 * DAY).is_some());
+    let held = f.record(&at).unwrap();
+    assert_eq!((held.answered, held.known), (true, Some(NOW + 2 * DAY)));
+    assert_eq!(held.newer_inside, "0.4.3");
+}
+
+// Fails if a record of the release before, which has no line for when it was known, is read as none,
+// or as known where its ask was not answered.
+#[test]
+fn a_record_from_before_was_known_when_it_was_asked_where_it_was_answered() {
+    for (answered, known) in [("yes", Some(5)), ("no", None)] {
+        let text = format!(
+            "form=branch\nvalue=dev\nurl=u\ncommit=\nasked=5\nanswered={answered}\nnewer_inside=\n\
+             newer_outside=\nnewer_head=\n"
+        );
+        assert_eq!(Record::parse(&text).map(|r| r.known), Some(known));
+    }
 }

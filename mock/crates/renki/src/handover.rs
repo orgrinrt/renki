@@ -8,13 +8,15 @@
 //! removed under its lock and the commit built from source and run in its place.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::cache::{self, BuildLock, builds_dir};
 use crate::pin::{Pin, Resolved};
 use crate::pin_source::PinSource;
+use crate::registry::{Ran, Recording, Registry, record_and_collect};
 use crate::resolution::{Build, Built, message_forgetting_a_refusal};
 use crate::say::Say;
+use crate::stand_in::StandIn;
 use crate::start::{self, EngineFrom, Told};
 use crate::target::TARGET;
 use crate::tool::Tool;
@@ -51,6 +53,8 @@ pub(crate) struct Handover<'a, S> {
     pub(crate) workdir:    &'a Path,
     pub(crate) pin:        &'a Pin,
     pub(crate) source:     PinSource,
+    /// Whether a layer git does not track holds the pin.
+    pub(crate) untracked:  bool,
     pub(crate) args:       &'a [OsString],
     pub(crate) envs:       &'a [(String, OsString)],
     pub(crate) say:        &'a S,
@@ -87,19 +91,13 @@ pub(crate) fn run_with(
         pin,
         ..
     } = *h;
-    let Built {
-        resolved,
-        mut toolchain,
-        mut key,
-        mut bin,
-        mut from,
-    } = built;
+    let mut built = built;
 
     // Record this repo and build in the registry, remove on every run the builds
     // no repository resolves to any more, and at most once a day those every
     // repository resolving to has left idle past the retention. Best-effort
     // throughout: the registry is a cache, never a reason to fail a run.
-    record(h, &resolved, &toolchain, &key);
+    record(h, &built);
 
     // A concurrent launcher's collection pass protects only its own resolved
     // key, so it could have evicted this build between the run's build and its
@@ -108,77 +106,130 @@ pub(crate) fn run_with(
     // again, its commit is built from source, and the registry is told of that
     // build in place of the file's.
     for _ in 0 .. EVICTION_RETRIES {
-        if bin.is_file() {
+        if built.bin.is_file() {
             break;
         }
-        if from == EngineFrom::Built {
-            (key, bin, toolchain) = from_source(h, &resolved, &mut build)?;
-            from = EngineFrom::Source;
-            record(h, &resolved, &toolchain, &key);
+        if built.from == EngineFrom::Built {
+            built = from_source(h, built.resolved, &mut build)?;
+            record(h, &built);
             continue;
         }
-        bin = build(tool, cache_root, &key, &resolved, root)
-            .map_err(|e| message_forgetting_a_refusal(e, pin, cache_root, &resolved))?;
+        built.bin = build(tool, cache_root, &built.key, &built.resolved, root)
+            .map_err(|e| message_forgetting_a_refusal(e, pin, cache_root, &built.resolved))?;
     }
-    if !bin.is_file() {
-        return Err(eviction_exhausted(&bin));
+    if !built.bin.is_file() {
+        return Err(eviction_exhausted(&built.bin));
     }
 
-    let extra = tool
-        .hooks
-        .engine_args
-        .map(|f| f(&resolved))
-        .unwrap_or_default();
-    let err = exec(&bin, &extra, &Told::of(from, &resolved));
-    let the_files = from == EngineFrom::Built
-        && err
-            .raw_os_error()
-            .is_some_and(|errno| start::is_the_files(errno, bin.is_file(), start::THIS));
-    if !the_files {
-        return Err(failed(&bin, &err));
+    let extra = extra_args(h, &built);
+    let err = exec(&built.bin, &extra, &Told::of(built.from, &built.resolved));
+    if !is_the_files(&built, &err) {
+        return Err(failed(&built.bin, &err));
     }
-    let commit = resolved.commit_text();
-    remove(h, &key);
+    let commit = built.resolved.commit_text();
+    remove(h, &built.key);
     h.say.say(&format!(
         "{}: the built engine for {TARGET} at {commit} could not be run here ({err}); removed, \
          and building {commit} from source",
         tool.short
     ));
-    let (key, bin, toolchain) = from_source(h, &resolved, &mut build)?;
-    record(h, &resolved, &toolchain, &key);
-    let err = exec(&bin, &extra, &Told::of(EngineFrom::Source, &resolved));
-    Err(failed(&bin, &err))
+    let built = from_source(h, built.resolved, &mut build)?;
+    record(h, &built);
+    let err = exec(&built.bin, &extra, &Told::of(built.from, &built.resolved));
+    Err(failed(&built.bin, &err))
+}
+
+/// The engine standing in is gone, and the run is to have the pin's own.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Gone;
+
+/// Record the run and `exec` the engine standing in for the pin's. Returns with
+/// [`Gone`] where a collection pass took it or, for a built file, where it cannot
+/// be run here, and with why where the `exec` failed otherwise.
+pub(crate) fn run_standing_in(h: &Handover<'_, impl Say>, engine: StandIn) -> Result<Gone, String> {
+    run_standing_in_with(h, engine, |bin, extra, told| {
+        start::exec(h.tool, bin, h.workdir, extra, h.args, h.envs, Some(told))
+    })
+}
+
+/// [`run_standing_in`] with the `exec` handed in, so a test starts nothing.
+pub(crate) fn run_standing_in_with(
+    h: &Handover<'_, impl Say>,
+    StandIn(built): StandIn,
+    exec: impl FnOnce(&Path, &[String], &Told) -> std::io::Error,
+) -> Result<Gone, String> {
+    // The row is of the pin the engine was had for, not of the one it stands in for.
+    tell(h, &built.resolved.pin, &built, Registry::seen);
+    if !built.bin.is_file() {
+        return Ok(Gone);
+    }
+    let extra = extra_args(h, &built);
+    let err = exec(&built.bin, &extra, &Told::of(built.from, &built.resolved));
+    if is_the_files(&built, &err) {
+        remove(h, &built.key);
+        return Ok(Gone);
+    }
+    if built.bin.is_file() { Err(failed(&built.bin, &err)) } else { Ok(Gone) }
+}
+
+/// What the tool adds to the arguments of `built`.
+// lint:allow(trait-first-signatures) reason: the arguments a tool's hook gives, at the launcher's std boundary. FIXME: an iterator once the callers take one.
+fn extra_args(h: &Handover<'_, impl Say>, built: &Built) -> Vec<String> {
+    h.tool
+        .hooks
+        .engine_args
+        .map(|f| f(&built.resolved))
+        .unwrap_or_default()
+}
+
+/// Whether `err` of a failed start is the built file's own.
+fn is_the_files(built: &Built, err: &std::io::Error) -> bool {
+    built.from == EngineFrom::Built
+        && err
+            .raw_os_error()
+            .is_some_and(|errno| start::is_the_files(errno, built.bin.is_file(), start::THIS))
 }
 
 /// Tell the registry which build this run resolved to.
-fn record(h: &Handover<'_, impl Say>, resolved: &Resolved, toolchain: &str, key: &str) {
-    crate::registry::record_and_collect(
-        h.tool,
-        h.cache_root,
-        h.state_root,
-        h.root,
-        h.workdir,
-        h.pin,
-        h.source,
+fn record(h: &Handover<'_, impl Say>, built: &Built) {
+    tell(h, h.pin, built, Registry::record);
+}
+
+/// Tell the registry of a run on `built`, had for `pin`, by `how`.
+fn tell(
+    h: &Handover<'_, impl Say>,
+    pin: &Pin,
+    built: &Built,
+    how: fn(&mut Registry, &Recording<'_>),
+) {
+    let ran = Ran {
+        root: h.root,
+        workdir: h.workdir,
+        pin,
+        source: h.source,
+        untracked: h.untracked,
+        built,
+    };
+    record_and_collect(h.tool, h.cache_root, h.state_root, &ran, how, h.say);
+}
+
+/// The commit of `resolved` built from source.
+fn from_source(
+    h: &Handover<'_, impl Say>,
+    resolved: Resolved,
+    build: &mut impl Build,
+) -> Result<Built, String> {
+    let toolchain = cache::rustc_fingerprint(Some(h.root));
+    let key = cache::compute_key(&h.pin.url, &resolved.key_rev, &toolchain);
+    let bin = build(h.tool, h.cache_root, &key, &resolved, h.root)
+        .map_err(|e| message_forgetting_a_refusal(e, h.pin, h.cache_root, &resolved))?;
+    Ok(Built {
         resolved,
         toolchain,
         key,
-        h.say,
-    );
-}
-
-/// The commit of `resolved` built from source, and the key and engine of it with
-/// the toolchain the key was made from.
-fn from_source(
-    h: &Handover<'_, impl Say>,
-    resolved: &Resolved,
-    build: &mut impl Build,
-) -> Result<(String, PathBuf, String), String> {
-    let toolchain = cache::rustc_fingerprint(Some(h.root));
-    let key = cache::compute_key(&h.pin.url, &resolved.key_rev, &toolchain);
-    let bin = build(h.tool, h.cache_root, &key, resolved, h.root)
-        .map_err(|e| message_forgetting_a_refusal(e, h.pin, h.cache_root, resolved))?;
-    Ok((key, bin, toolchain))
+        bin,
+        from: EngineFrom::Source,
+    })
 }
 
 /// Remove the directory of the built file kept as `key`, under its lock.

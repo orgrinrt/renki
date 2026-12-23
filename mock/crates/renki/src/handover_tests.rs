@@ -7,6 +7,7 @@
 //! here is removed and the commit built from source, and every other failure leaves it.
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 
 use super::*;
 use crate::manifest::Reference;
@@ -107,6 +108,7 @@ impl Fixture {
             workdir:    &root,
             pin:        &self.pin,
             source:     PinSource::Config,
+            untracked:  false,
             args:       &[],
             envs:       &self.envs,
             say:        &self.said,
@@ -293,6 +295,7 @@ fn run_started(f: &Fixture, body: &[u8]) -> Result<(), String> {
         workdir:    &root,
         pin:        &f.pin,
         source:     PinSource::Config,
+        untracked:  false,
         args:       &[],
         envs:       &[],
         say:        &f.said,
@@ -358,4 +361,65 @@ fn a_bad_loader_removes_the_file_on_linux() {
     f.run(EngineFrom::Built, &[80, 13]).unwrap_err();
     assert!(!f.kept().exists());
     assert_eq!(f.built.get(), 1);
+}
+
+/// A run on an engine standing in, whose `exec` fails with `errno`, and what it was told.
+fn standing_in(f: &Fixture, from: EngineFrom, errno: i32) -> (Result<Gone, String>, Option<Told>) {
+    let (cache, state, root) = (
+        f.cache(),
+        f.dir.path().join("state"),
+        f.dir.path().join("repo"),
+    );
+    let now = Pin {
+        url:       "u".into(),
+        reference: Reference::Branch("dev".into()),
+    };
+    let h = Handover {
+        tool:       &T,
+        cache_root: &cache,
+        state_root: &state,
+        root:       &root,
+        workdir:    &root,
+        pin:        &now,
+        source:     PinSource::Config,
+        untracked:  false,
+        args:       &[],
+        envs:       &[],
+        say:        &f.said,
+    };
+    let mut told = None;
+    let answer = run_standing_in_with(&h, StandIn(f.built(from)), |_, _, t| {
+        told = Some(t.clone());
+        std::io::Error::from_raw_os_error(errno)
+    });
+    (answer, told)
+}
+
+// Fails if an engine standing in is told the pin's commit in place of its own, is recorded as had for
+// the pin it stands in for, or if a failure of the machine's is taken for the engine being gone.
+#[test]
+fn an_engine_standing_in_is_told_and_recorded_as_what_it_is() {
+    let f = Fixture::new();
+    let (answer, told) = standing_in(&f, EngineFrom::Source, 13);
+    assert!(answer.unwrap_err().starts_with("failed to exec "));
+    let told = told.expect("it was started");
+    assert_eq!(told.commit.as_ref().map(|c| c.as_str()), Some(COMMIT));
+    let row = f.registry().consumers.remove(0);
+    assert_eq!(
+        (row.pin_form.as_str(), row.pin_value.as_str()),
+        ("rev", COMMIT)
+    );
+    assert_eq!((row.key.as_str(), row.commit.as_str()), (KEY, COMMIT));
+}
+
+// Fails if a run is refused where the engine standing in was collected, or is a built file this
+// machine does not run, in place of having the pin's own.
+#[test]
+fn an_engine_standing_in_that_cannot_be_started_is_gone() {
+    let f = Fixture::new();
+    let (answer, _) = standing_in(&f, EngineFrom::Built, 8);
+    assert_eq!(answer, Ok(Gone));
+    assert!(!f.kept().exists(), "a file this machine does not run goes");
+    let (answer, told) = standing_in(&f, EngineFrom::Source, 2);
+    assert_eq!((answer, told), (Ok(Gone), None), "it is not there to start");
 }

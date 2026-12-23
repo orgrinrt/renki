@@ -8,6 +8,7 @@
 //! registry's build first where the tool takes one, then the git build; and
 //! the lock written once the engine is had.
 
+use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use crate::pin::{self, Pin, Reference, Resolved};
 use crate::remote::{self, Answer, Unanswered};
 use crate::retry::BuildError;
 use crate::say::Say;
+use crate::stand_in::{Unkept, Wait};
 use crate::start::EngineFrom;
 use crate::tool::Tool;
 
@@ -41,6 +43,22 @@ pub(crate) struct Built {
     pub(crate) key:       String,
     pub(crate) bin:       PathBuf,
     pub(crate) from:      EngineFrom,
+}
+
+/// What a resolution comes to: the pin's own engine, or what stands in for it,
+/// which is a type with no value where nothing may.
+#[derive(Debug)]
+pub(crate) enum Had<E> {
+    Pinned(Built),
+    StandIn(E),
+}
+
+impl Had<Infallible> {
+    /// The pin's own engine, the one value there is where nothing stands in.
+    pub(crate) fn pinned(self) -> Built {
+        let Had::Pinned(built) = self;
+        built
+    }
 }
 
 /// The build a run takes as a function: `cache::ensure_built` in a run, a test's own in a test.
@@ -74,7 +92,7 @@ impl<'a, S> Asking<'a, S> {
 /// A build that was refused forgets the branch resolution it was built from, so the next run of
 /// a branch that follows its head asks the remote for the tip (`pin::forget_resolution`). A
 /// build that could not start says nothing about the revision and forgets nothing.
-pub(crate) fn resolved_and_built(
+pub(crate) fn had<U: Unkept>(
     tool: &Tool,
     at: &PinAt,
     cache_root: &Path,
@@ -82,7 +100,8 @@ pub(crate) fn resolved_and_built(
     asking: &Asking<'_, impl SshSources>,
     say: &impl Say,
     mut build: impl Build,
-) -> Result<Built, String> {
+    unkept: &U,
+) -> Result<Had<U::Engine>, String> {
     let (sources, deadline) = (asking.sources, asking.deadline);
     let (pin, short, lock) = (&at.pin, tool.short, at.lock.display().to_string());
     let (form, value) = (pin.reference.form(), pin.reference.value());
@@ -99,15 +118,17 @@ pub(crate) fn resolved_and_built(
             "{short}: running the pin {form} {value} from {file}, which git does not track; {lock} \
              is left as it is"
         ));
-        let resolved = match asked(tool, pin, cache_root, sources, deadline) {
-            Ok(answer) => pin::of_answer(tool, pin, &answer),
+        let answer = match asked(tool, pin, cache_root, sources, deadline) {
+            Ok(answer) => answer,
             Err(Unanswered::NotThere(line)) => return Err(line),
             Err(Unanswered::Unasked(why)) => {
-                return run.have_from_before(&why, &mut build).unwrap_or(Err(why));
+                return run
+                    .have_from_before(&why, &mut build, unkept)
+                    .unwrap_or(Err(why));
             },
         };
         return run
-            .have(resolved, &mut build)
+            .have(&locked_at(pin, answer), &mut build, unkept)
             .map_err(BuildError::into_message);
     }
 
@@ -115,8 +136,7 @@ pub(crate) fn resolved_and_built(
         format!("{short}: {lock} does not read: {line}; `{short} pin update` writes it again")
     })?;
     if let Some(l) = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url)) {
-        let resolved = pin::of_lock(tool, pin, l);
-        return run.have(resolved, &mut build).map_err(|e| {
+        return run.have(l, &mut build, unkept).map_err(|e| {
             // Only a full commit is asked for: a rev pin's short rev is not one.
             let lost = e.is_refused()
                 && l.commit().commit().is_some_and(|c| {
@@ -139,23 +159,22 @@ pub(crate) fn resolved_and_built(
         Ok(answer) => answer,
         Err(Unanswered::NotThere(line)) => return Err(line),
         Err(Unanswered::Unasked(why)) => {
-            if let Some(built) = run.have_from_before(&why, &mut build) {
-                return built;
+            if let Some(had) = run.have_from_before(&why, &mut build, unkept) {
+                return had;
             }
             return Err(unasked(tool, pin, &lock, held.as_ref(), &why));
         },
     };
-    let built = run
-        .have(pin::of_answer(tool, pin, &answer), &mut build)
-        .map_err(BuildError::into_message)?;
+    let locked = locked_at(pin, answer);
+    let built = match run
+        .have(&locked, &mut build, unkept)
+        .map_err(BuildError::into_message)?
+    {
+        Had::Pinned(built) => built,
+        // The lock is written for the pin's own engine and for no other.
+        standing_in => return Ok(standing_in),
+    };
     let label = built.resolved.label().to_string();
-    let locked = Locked::new(
-        pin.reference.clone(),
-        &pin.url,
-        answer.commit,
-        answer.tag,
-        answer.version,
-    );
     let written = locked.write(&at.lock, short);
     say.say(&wrote(
         short,
@@ -165,7 +184,32 @@ pub(crate) fn resolved_and_built(
         &label,
         written,
     ));
-    Ok(built)
+    Ok(Had::Pinned(built))
+}
+
+/// [`had`] that waits for the pin's own engine, as a run does where nothing may
+/// stand in for it.
+pub(crate) fn resolved_and_built(
+    tool: &Tool,
+    at: &PinAt,
+    cache_root: &Path,
+    root: &Path,
+    asking: &Asking<'_, impl SshSources>,
+    say: &impl Say,
+    build: impl Build,
+) -> Result<Built, String> {
+    had(tool, at, cache_root, root, asking, say, build, &Wait).map(Had::pinned)
+}
+
+/// What the remote answered for `pin`, as the lock of it.
+pub(crate) fn locked_at(pin: &Pin, answer: Answer) -> Locked {
+    Locked::new(
+        pin.reference.clone(),
+        &pin.url,
+        answer.commit,
+        answer.tag,
+        answer.version,
+    )
 }
 
 /// The refusal of a pin whose remote could not be asked and that has nothing to run from, `held`
@@ -260,10 +304,14 @@ pub(crate) struct Run<'r, S> {
 }
 
 impl<S: Say> Run<'_, S> {
-    /// The cache's builds directory, the cache root made absolute.
+    /// The cache root made absolute.
+    pub(crate) fn cache(&self) -> PathBuf {
+        std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into())
+    }
+
+    /// The cache's builds directory, under the absolute root.
     pub(crate) fn builds(&self) -> PathBuf {
-        let at = std::path::absolute(self.cache_root).unwrap_or_else(|_| self.cache_root.into());
-        crate::cache::builds_dir(&at)
+        crate::cache::builds_dir(&self.cache())
     }
 
     /// The builds from source of this run, whose keys are made with the toolchain, asked for
@@ -277,22 +325,49 @@ impl<S: Say> Run<'_, S> {
         }
     }
 
-    /// Where the remote could not be asked: a branch's last resolution built as any is, or
-    /// the engine an earlier launcher kept for a tag or a version pin, saying which.
-    fn have_from_before(&self, why: &str, build: &mut impl Build) -> Option<Result<Built, String>> {
+    /// Where the remote could not be asked: a branch's last resolution had as any is, the
+    /// engine an earlier launcher kept for a tag or a version pin, saying which, or else what
+    /// `unkept` lets stand in.
+    fn have_from_before<U: Unkept>(
+        &self,
+        why: &str,
+        build: &mut impl Build,
+        unkept: &U,
+    ) -> Option<Result<Had<U::Engine>, String>> {
+        let had = match &self.pin.reference {
+            Reference::Branch(b) => self.have_last_resolved(b, why, build, unkept),
+            _ => self.have_from_before_locks().map(|b| Ok(Had::Pinned(b))),
+        };
+        had.or_else(|| unkept.unasked(self, why).map(|e| Ok(Had::StandIn(e))))
+    }
+
+    /// The engine of the head `branch` was last resolved to, where one was recorded.
+    fn have_last_resolved<U: Unkept>(
+        &self,
+        branch: &str,
+        why: &str,
+        build: &mut impl Build,
+        unkept: &U,
+    ) -> Option<Result<Had<U::Engine>, String>> {
+        let head = pin::last_resolution(self.cache_root, &self.pin.url, branch)?;
+        self.say.say(why);
+        self.say.say(&format!(
+            "using the last known revision for {branch}: {head}"
+        ));
+        let locked = locked_at(self.pin, Answer {
+            commit:  head.into(),
+            tag:     None,
+            version: None,
+        });
+        Some(
+            self.have(&locked, build, unkept)
+                .map_err(BuildError::into_message),
+        )
+    }
+
+    /// The engine an earlier launcher kept for a tag or a version pin, where one is.
+    fn have_from_before_locks(&self) -> Option<Built> {
         let (tool, pin) = (self.tool, self.pin);
-        if let Reference::Branch(b) = &pin.reference {
-            let head = pin::last_resolution(self.cache_root, &pin.url, b)?;
-            self.say.say(why);
-            self.say
-                .say(&format!("using the last known revision for {b}: {head}"));
-            let resolved = pin::of_answer(tool, pin, &Answer {
-                commit:  head.into(),
-                tag:     None,
-                version: None,
-            });
-            return Some(self.have(resolved, build).map_err(BuildError::into_message));
-        }
         let resolved = pin::kept_from_before(pin)?;
         let source = self.source();
         let (key, install_root, bin) = source.kept(&resolved.key_rev);
@@ -312,13 +387,13 @@ impl<S: Say> Run<'_, S> {
             pin.reference.form(),
             pin.reference.value()
         ));
-        Some(Ok(Built {
+        Some(Built {
             resolved,
             toolchain: source.toolchain,
             key,
             bin,
             from,
-        }))
+        })
     }
 }
 
@@ -331,6 +406,25 @@ pub(crate) struct FromSource<'r, S> {
 }
 
 impl<S: Say> FromSource<'_, S> {
+    /// The toolchain the keys are made with.
+    pub(crate) fn toolchain(&self) -> &str {
+        &self.toolchain
+    }
+
+    /// The key of the build from git of `resolved`.
+    pub(crate) fn key(&self, resolved: &Resolved) -> String {
+        self.kept(&resolved.key_rev).0
+    }
+
+    /// Every key a build of `resolved` from source may be under: the registry's
+    /// where the tool takes one, and the one from git.
+    pub(crate) fn keys(&self, resolved: &Resolved) -> impl Iterator<Item = String> {
+        let registry = resolved
+            .registry_build(self.run.tool)
+            .map(|(key_rev, _)| self.kept(&key_rev).0);
+        registry.into_iter().chain([self.key(resolved)])
+    }
+
     /// The source build's engine kept for `resolved`, where one is: the registry's build where
     /// cargo's record names a registry source, else the git build's.
     pub(crate) fn kept_engine(&self, resolved: &Resolved) -> Option<PathBuf> {

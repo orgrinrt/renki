@@ -36,7 +36,6 @@ use serde::Deserialize;
 
 use crate::PinSource;
 use crate::manifest::{Pin, Reference};
-use crate::pin::Resolved;
 use crate::say::Say;
 use crate::tool::Tool;
 
@@ -120,6 +119,19 @@ pub(crate) struct Consumer {
     pub pin_value:  String,
     /// The build key this consumer last resolved to.
     pub key:        String,
+    /// The commit of the engine under that key, or the rev as written, empty
+    /// for one that has none and in a row from before this was recorded.
+    #[serde(default)]
+    pub commit:     String,
+    /// What that engine was told it is, empty as the commit is.
+    #[serde(default)]
+    pub label:      String,
+    /// Where it came from, by the word an engine is told, empty as the commit is.
+    #[serde(default)]
+    pub from:       String,
+    /// Whether a layer git does not track held the pin it was had for.
+    #[serde(default)]
+    pub untracked:  bool,
     /// Whether [`Consumer::root`] is the repo root exactly, rather than its
     /// lossy rendering.
     ///
@@ -219,47 +231,59 @@ impl Registry {
             form,
             pin_value,
             key,
-            key_rev,
-            toolchain,
+            engine,
             now,
+            ..
         } = *r;
+        let row = Consumer {
+            root: root.to_string(),
+            name: name.to_string(),
+            workdir: workdir.to_string(),
+            engine_url: engine_url.to_string(),
+            pin_form: form.as_str().to_string(),
+            pin_value: pin_value.to_string(),
+            key: key.to_string(),
+            commit: engine.commit.to_string(),
+            label: engine.label.to_string(),
+            from: engine.from.to_string(),
+            untracked: engine.untracked,
+            root_exact,
+            last_seen: now,
+        };
         match self.consumers.iter_mut().find(|c| c.root == root) {
-            Some(c) => {
-                c.name = name.to_string();
-                c.workdir = workdir.to_string();
-                c.engine_url = engine_url.to_string();
-                c.pin_form = form.as_str().to_string();
-                c.pin_value = pin_value.to_string();
-                c.key = key.to_string();
-                c.root_exact = root_exact;
-                c.last_seen = now;
-            },
+            Some(c) => *c = row,
+            None => self.consumers.push(row),
+        }
+        self.build(r);
+    }
+
+    /// Upsert the build `r` resolved to alone, stamping its time.
+    fn build(&mut self, r: &Recording<'_>) {
+        match self.builds.iter_mut().find(|b| b.key == r.key) {
+            Some(b) => b.last_used = r.now,
             None => {
-                self.consumers.push(Consumer {
-                    root: root.to_string(),
-                    name: name.to_string(),
-                    workdir: workdir.to_string(),
-                    engine_url: engine_url.to_string(),
-                    pin_form: form.as_str().to_string(),
-                    pin_value: pin_value.to_string(),
-                    key: key.to_string(),
-                    root_exact,
-                    last_seen: now,
+                self.builds.push(Build {
+                    key:        r.key.to_string(),
+                    engine_url: r.engine_url.to_string(),
+                    key_rev:    r.key_rev.to_string(),
+                    toolchain:  r.toolchain.to_string(),
+                    built_at:   r.now,
+                    last_used:  r.now,
                 })
             },
         }
-        match self.builds.iter_mut().find(|b| b.key == key) {
-            Some(b) => b.last_used = now,
-            None => {
-                self.builds.push(Build {
-                    key:        key.to_string(),
-                    engine_url: engine_url.to_string(),
-                    key_rev:    key_rev.to_string(),
-                    toolchain:  toolchain.to_string(),
-                    built_at:   now,
-                    last_used:  now,
-                })
+    }
+
+    /// Record a run of `r.root` on an engine standing in for the pin's: the time
+    /// of its row is moved and the engine it names is left, since a build may
+    /// have recorded a newer one meanwhile. A root with no row gets one of `r`.
+    pub(crate) fn seen(&mut self, r: &Recording<'_>) {
+        match self.consumers.iter_mut().find(|c| c.root == r.root) {
+            Some(c) => {
+                c.last_seen = r.now;
+                self.build(r);
             },
+            None => self.record(r),
         }
     }
 
@@ -390,8 +414,96 @@ pub(crate) struct Recording<'a> {
     pub key_rev:    &'a str,
     /// The toolchain identity folded into the key.
     pub toolchain:  &'a str,
+    /// What the engine under the key is.
+    pub engine:     Engine<'a>,
     /// Unix seconds of this run.
     pub now:        u64,
+}
+
+/// What a consumer's engine is, for a later run it may stand in on.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Engine<'a> {
+    /// Its commit, or the rev as written, empty where it has none.
+    pub commit:    &'a str,
+    /// What it was told it is.
+    pub label:     &'a str,
+    /// Where it came from, by the word an engine is told.
+    pub from:      &'a str,
+    /// Whether a layer git does not track held the pin.
+    pub untracked: bool,
+}
+
+/// One run or one build as it is told to the registry: where, for which pin, and
+/// the engine it had.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ran<'a> {
+    pub root:      &'a Path,
+    pub workdir:   &'a Path,
+    pub pin:       &'a Pin,
+    pub source:    PinSource,
+    /// Whether a layer git does not track held the pin.
+    pub untracked: bool,
+    pub built:     &'a crate::resolution::Built,
+}
+
+impl Ran<'_> {
+    /// Hand the row of it at `now` to `with`.
+    fn row<R>(&self, now: u64, with: impl FnOnce(&Recording<'_>) -> R) -> R {
+        let built = self.built;
+        let (form, value) = pin_form_and_value(self.pin, self.source);
+        with(&Recording {
+            root: &self.root.display().to_string(),
+            root_exact: self.root.to_str().is_some(),
+            name: self.root.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+            workdir: &self.workdir.display().to_string(),
+            engine_url: &self.pin.url,
+            form,
+            pin_value: &value,
+            key: &built.key,
+            key_rev: &built.resolved.key_rev,
+            toolchain: &built.toolchain,
+            engine: Engine {
+                commit:    built.resolved.commit_text(),
+                label:     built.resolved.label(),
+                from:      built.from.as_str(),
+                untracked: self.untracked,
+            },
+            now,
+        })
+    }
+}
+
+/// The key the row of `root` names now, none where it has no row.
+pub(crate) fn key_of(state_root: &Path, root: &Path) -> Option<String> {
+    let root = root.display().to_string();
+    Registry::load(&registry_path(state_root))
+        .consumers
+        .into_iter()
+        .find(|c| c.root == root)
+        .map(|c| c.key)
+}
+
+/// Record the engine a build of `ran` had, which no run has run yet, so it
+/// stands in for the next where the pin has moved on. Only while the row of the
+/// root still names `before`, what it named when the build started: a run since
+/// then had an engine of its own, which stays, and the build is left to the
+/// next pass as one no consumer names. Collects nothing: a run on the engine
+/// before may be about to start it. Best-effort, as every recording is.
+pub(crate) fn had_apart(state_root: &Path, ran: &Ran<'_>, before: Option<&str>) {
+    let Ok(_held) = crate::cache::BuildLock::hold(state_root, "registry") else {
+        return;
+    };
+    let path = registry_path(state_root);
+    let mut reg = Registry::load(&path);
+    ran.row(crate::now_secs(), |row| {
+        let now = reg.consumers.iter().find(|c| c.root == row.root);
+        if now.map(|c| c.key.as_str()) == before {
+            reg.record(row);
+        } else {
+            reg.build(row);
+        }
+    });
+    reg.save(&path);
 }
 
 /// Whether `key` is a key this crate wrote: the 16 lowercase hex characters
@@ -428,23 +540,19 @@ pub(crate) fn pin_form_and_value(pin: &Pin, source: PinSource) -> (PinForm, Stri
     (form, value)
 }
 
-/// Record this repo and its resolved build, then run a throttled collection
-/// pass protecting the just-resolved key. Every step is best-effort; a registry
-/// failure never blocks the exec.
-#[allow(clippy::too_many_arguments)]
+/// Tell the registry of the run `ran` by `tell`, [`Registry::record`] for one on
+/// the pin's engine and [`Registry::seen`] for one on an engine standing in, then
+/// run a throttled collection pass protecting the key of the engine it runs.
+/// Every step is best-effort; a registry failure never blocks the exec.
 pub(crate) fn record_and_collect(
     tool: &Tool,
     cache_root: &Path,
     state_root: &Path,
-    root: &Path,
-    workdir: &Path,
-    pin: &Pin,
-    source: PinSource,
-    resolved: &Resolved,
-    toolchain: &str,
-    key: &str,
+    ran: &Ran<'_>,
+    tell: fn(&mut Registry, &Recording<'_>),
     say: &impl Say,
 ) {
+    let key = ran.built.key.as_str();
     let path = registry_path(state_root);
     // From the load to the save, one launcher at a time: two that interleave
     // would save over each other's rows, and the removal below would delete a
@@ -455,25 +563,7 @@ pub(crate) fn record_and_collect(
     };
     let mut reg = Registry::load(&path);
     let now = crate::now_secs();
-    let name = root
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_string();
-    let (form, value) = pin_form_and_value(pin, source);
-    reg.record(&Recording {
-        root: &root.display().to_string(),
-        root_exact: root.to_str().is_some(),
-        name: &name,
-        workdir: &workdir.display().to_string(),
-        engine_url: &pin.url,
-        form,
-        pin_value: &value,
-        key,
-        key_rev: &resolved.key_rev,
-        toolchain,
-        now,
-    });
+    ran.row(now, |row| tell(&mut reg, row));
     // Every run: a build this or any repository moved off goes now, so a pin that
     // moved three times in a day does not hold three engines until the daily pass.
     let superseded = reg.drop_unresolved(cache_root, key);
@@ -498,6 +588,7 @@ pub(crate) fn record_and_collect(
         crate::engine::sweep(cache_root);
         crate::pin::sweep_branch_resolutions(cache_root, tool.cache_retention);
         crate::build_scratch::sweep(cache_root);
+        crate::apart::sweep(cache_root, std::time::SystemTime::now());
         // And the tool cache, which nothing else reaches. A tool has no
         // registry row to evict on, because it is named by a workspace's own
         // configuration rather than resolved through a pin, so it ages out on

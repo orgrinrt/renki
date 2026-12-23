@@ -28,6 +28,10 @@ impl Registry {
                 .text("pin_form", &c.pin_form)
                 .text("pin_value", &c.pin_value)
                 .text("key", &c.key)
+                .text("commit", &c.commit)
+                .text("label", &c.label)
+                .text("from", &c.from)
+                .flag("untracked", c.untracked)
                 .flag("root_exact", c.root_exact)
                 .int("last_seen", c.last_seen);
         }

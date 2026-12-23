@@ -288,7 +288,11 @@ pub(crate) fn compute_key(url: &str, key_rev: &str, toolchain: &str) -> String {
 /// without this two launchers resolving one key compile the engine twice. The
 /// lock is the operating system's, so it goes when its holder does and a
 /// killed build leaves nothing to detect as stale.
-pub(crate) struct BuildLock(std::fs::File);
+pub(crate) struct BuildLock {
+    file: std::fs::File,
+    /// Whether the lock goes with this value, or was handed on with its file.
+    ours: bool,
+}
 
 impl BuildLock {
     /// The lock file for `key`, created if it is not there yet, and its path.
@@ -319,7 +323,7 @@ impl BuildLock {
                 return Err(format!("could not lock {}: {e}", path.display()));
             },
         }
-        Ok(Self(file))
+        Ok(Self::held(file))
     }
 
     /// Take the lock on `<dir>/<name>.lock`, waiting for its holder without a word.
@@ -330,7 +334,7 @@ impl BuildLock {
         let (file, path) = Self::open(dir, name)?;
         file.lock()
             .map_err(|e| format!("could not lock {}: {e}", path.display()))?;
-        Ok(Self(file))
+        Ok(Self::held(file))
     }
 
     /// Take the lock if nobody holds it, and say so with `None` if somebody
@@ -340,7 +344,7 @@ impl BuildLock {
     pub(crate) fn try_take(builds: &Path, key: &str) -> Result<Option<Self>, String> {
         let (file, path) = Self::open(builds, key)?;
         match file.try_lock() {
-            Ok(()) => Ok(Some(Self(file))),
+            Ok(()) => Ok(Some(Self::held(file))),
             Err(std::fs::TryLockError::WouldBlock) => Ok(None),
             Err(std::fs::TryLockError::Error(e)) => {
                 Err(format!("could not lock {}: {e}", path.display()))
@@ -349,9 +353,45 @@ impl BuildLock {
     }
 }
 
+impl BuildLock {
+    /// The lock `file` holds.
+    const fn held(file: std::fs::File) -> Self {
+        BuildLock {
+            file,
+            ours: true,
+        }
+    }
+
+    /// The locked file, for a process started with it to hold the lock on. The
+    /// lock is on the open file and stays while anything has it open, so this
+    /// value lets go of it without unlocking.
+    pub(crate) fn hand_on(mut self) -> Result<std::fs::File, String> {
+        let file = self
+            .file
+            .try_clone()
+            .map_err(|e| format!("could not hand the lock on: {e}"))?;
+        self.ours = false;
+        Ok(file)
+    }
+}
+
 impl Drop for BuildLock {
     fn drop(&mut self) {
-        let _ = self.0.unlock();
+        if self.ours {
+            let _ = self.file.unlock();
+        }
+    }
+}
+
+/// Remove what a refused build of `key` left where it left no engine: its
+/// directory, under its lock. Best-effort, and a key being built is left.
+pub(crate) fn drop_unbuilt(tool: &Tool, cache_root: &Path, key: &str) {
+    let builds = builds_dir(cache_root);
+    let root = builds.join(key);
+    if let Ok(Some(_held)) = BuildLock::try_take(&builds, key)
+        && !root.join("bin").join(tool.engine_bin_name()).is_file()
+    {
+        let _ = std::fs::remove_dir_all(root);
     }
 }
 

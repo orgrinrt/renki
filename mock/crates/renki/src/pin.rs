@@ -115,6 +115,19 @@ impl Resolved {
         }
     }
 
+    /// The resolution of `pin` an engine was had for before, from what was
+    /// recorded of it. It is run and never built, so it holds no attempt.
+    pub(crate) fn had(pin: Pin, key_rev: &str, commit: Revision, label: &str) -> Resolved {
+        Resolved {
+            pin,
+            key_rev: key_rev.to_string(),
+            attempts: Vec::new(),
+            commit: Some(commit),
+            label: label.to_string(),
+            registry: None,
+        }
+    }
+
     /// The registry's build of this resolution where the tool takes one first:
     /// the revision part of its key, `v:<v>`, and the build, `--version =<v>`
     /// labelled with the version.

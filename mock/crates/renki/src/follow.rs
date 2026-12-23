@@ -68,6 +68,9 @@ pub(crate) struct Record {
     pub(crate) asked:         u64,
     /// Whether the remote answered.
     pub(crate) answered:      bool,
+    /// When the last ask that was answered ran, in unix seconds: this one, or
+    /// one before it whose findings this one keeps. None where none ever was.
+    pub(crate) known:         Option<u64>,
     /// The highest newer version the pin's requirement matches, or empty.
     pub(crate) newer_inside:  String,
     /// The highest newer version it does not match, or empty.
@@ -81,7 +84,7 @@ impl Record {
     pub(crate) fn render(&self) -> String {
         format!(
             "form={}\nvalue={}\nurl={}\ncommit={}\nasked={}\nanswered={}\nnewer_inside={}\n\
-             newer_outside={}\nnewer_head={}\n",
+             newer_outside={}\nnewer_head={}\nknown={}\n",
             self.of.form,
             self.of.value,
             self.of.url,
@@ -90,8 +93,15 @@ impl Record {
             if self.answered { "yes" } else { "no" },
             self.newer_inside,
             self.newer_outside,
-            self.newer_head.as_ref().map_or("", Commit::as_str)
+            self.newer_head.as_ref().map_or("", Commit::as_str),
+            self.known_text()
         )
+    }
+
+    /// When the last answered ask ran, as a line writes it.
+    pub(crate) fn known_text(&self) -> String {
+        self.known
+            .map_or_else(|| "never".to_string(), |then| then.to_string())
     }
 
     /// The record `text` holds, or `None` where it is not one this writes.
@@ -124,10 +134,17 @@ impl Record {
                 }
             },
         };
+        // An earlier launcher writes no such line, and knew what it found when it asked.
+        let known = match value("known") {
+            Some("never") => None,
+            Some(then) => Some(then.parse().ok()?),
+            None => answered.then_some(asked),
+        };
         Some(Record {
             of,
             asked,
             answered,
+            known,
             newer_inside,
             newer_outside,
             newer_head,
@@ -192,20 +209,24 @@ pub(crate) struct Standing<'a> {
 
 /// Ask the remote now what is newer than `standing` for `pin`, inside `deadline`. `None` for a
 /// pin that follows nothing. A remote that cannot be asked, or a lock holding no version to
-/// compare, is a record that was not answered. A branch head is read as a [`Commit`] before it
+/// compare, is a record that was not answered, and it keeps what `before`, the record held of
+/// the same pin and commit, knew. A branch head is read as a [`Commit`] before it
 /// is kept: one that is none is the line a run refuses such an answer by, and no record.
 pub(crate) fn ask(
     tool: &Tool,
     pin: &Pin,
     standing: &Standing<'_>,
+    before: Option<Record>,
     sources: &impl SshSources,
     now: u64,
     deadline: Duration,
 ) -> Result<Option<Record>, String> {
+    let of = Asked::new(pin, standing.commit);
     let mut record = Record {
-        of:            Asked::new(pin, standing.commit),
+        of:            of.clone(),
         asked:         now,
         answered:      false,
+        known:         None,
         newer_inside:  String::new(),
         newer_outside: String::new(),
         newer_head:    None,
@@ -249,7 +270,20 @@ pub(crate) fn ask(
         },
         Reference::Tag(_) | Reference::Rev(_) => return Ok(None),
     }
-    Ok(Some(record))
+    if record.answered {
+        record.known = Some(now);
+        return Ok(Some(record));
+    }
+    Ok(Some(match before.filter(|b| b.of == of) {
+        Some(before) => {
+            Record {
+                asked: now,
+                answered: false,
+                ..before
+            }
+        },
+        None => record,
+    }))
 }
 
 /// The one line a run says of `record`, or `None` where nothing newer was found. A version
@@ -300,10 +334,8 @@ pub(crate) fn daily(
         .flatten()
         .filter(|l| l.is_of(&pin.reference, &pin.url))?;
     let path = record_path(state_root, &at.lock)?;
-    if !Record::due(
-        held(state_root, &at.lock, pin, Some(locked.commit())).as_ref(),
-        now,
-    ) {
+    let before = held(state_root, &at.lock, pin, Some(locked.commit()));
+    if !Record::due(before.as_ref(), now) {
         return None;
     }
     let standing = Standing {
@@ -311,13 +343,17 @@ pub(crate) fn daily(
         version: locked.version(),
     };
     // An answer that is no commit is said and leaves no record.
-    let record = match ask(tool, pin, &standing, sources, now, deadline) {
+    let record = match ask(tool, pin, &standing, before, sources, now, deadline) {
         Ok(Some(record)) => record,
         Ok(None) => return None,
         Err(line) => return Some(line),
     };
     // A record that cannot be written costs the ask again on the next run, and says nothing.
     let _ = write(&path, &record);
+    // What a failed ask keeps was said the day it was found.
+    if !record.answered {
+        return None;
+    }
     notice(tool, pin, &at.lock, &record)
 }
 

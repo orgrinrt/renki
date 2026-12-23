@@ -21,11 +21,12 @@ use crate::ask::{ASK_DEADLINE, ThisProcess};
 use crate::follow::{self, Record, Standing};
 use crate::lock::Locked;
 use crate::pin::{self, Reference, Resolved};
+use crate::pin_build::{self, Having};
 use crate::remote::Unanswered;
 use crate::resolution::{Asking, PinAt, Run, unasked};
 use crate::say::Say;
 use crate::tool::Tool;
-use crate::{cache, discover};
+use crate::{apart, cache, discover};
 
 /// Whether `args` is this query for `tool`.
 pub(crate) fn is_the_pin_query(tool: &Tool, args: &[OsString]) -> bool {
@@ -129,6 +130,7 @@ fn lines(at: &PinAt, stand: &Stand, record: Option<&Record>) -> String {
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     let record = record.filter(|_| follows);
+    let known = record.map_or_else(|| "never".to_string(), Record::known_text);
     let (asked, answered, inside, outside, head) = match record {
         Some(r) => {
             (
@@ -144,7 +146,7 @@ fn lines(at: &PinAt, stand: &Stand, record: Option<&Record>) -> String {
     format!(
         "form={}\nvalue={}\nurl={}\ncommit={}\ntag={}\nversion={}\nfrom={}\ntarget={}\nbuilt={}\n\
          engine={engine}\nfollows={}\nasked={asked}\nanswered={answered}\nnewer_inside={inside}\n\
-         newer_outside={outside}\nnewer_head={head}\n",
+         newer_outside={outside}\nnewer_head={head}\nknown={known}\n",
         pin.reference.form(),
         pin.reference.value(),
         pin.url,
@@ -227,12 +229,21 @@ pub(crate) fn checked(
         commit:  stand.resolved.commit.as_ref(),
         version: stand.version.as_deref(),
     };
+    let before = follow::held(state_root, &at.lock, &at.pin, standing.commit);
     // An answer that is no commit is said and leaves no record.
-    let record =
-        follow::ask(tool, &at.pin, &standing, &ThisProcess, now, deadline).unwrap_or_else(|line| {
-            say.say(&line);
-            None
-        });
+    let record = follow::ask(
+        tool,
+        &at.pin,
+        &standing,
+        before,
+        &ThisProcess,
+        now,
+        deadline,
+    )
+    .unwrap_or_else(|line| {
+        say.say(&line);
+        None
+    });
     if let Some(r) = &record {
         let written = follow::record_path(state_root, &at.lock)
             .ok_or_else(|| "the lock's directory is not there".to_string())
@@ -247,16 +258,41 @@ pub(crate) fn checked(
     Ok(lines(at, &stand, record.as_ref()))
 }
 
-/// What `<short> pin`, `pin check` or `pin update` is asked, and its answer on the terminal.
+/// What the words after the query's name ask.
+enum Asked<'a> {
+    /// None: what the pin stands at.
+    Shown,
+    /// `check`: the same, the remote asked now.
+    Checked,
+    /// `update`: the lock moved.
+    Updated,
+    /// `build`: the pin's own engine had.
+    Built,
+    /// `build` and the text of a lock: the engine of that resolution had.
+    BuiltAt(&'a str),
+}
+
+/// What `<short> pin`, `pin check`, `pin update` or `pin build` is asked, and its answer on the
+/// terminal.
 pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
     let name = tool.pin_query.unwrap_or_default();
-    let verb = args.get(1).map(|a| a.to_str());
-    if !matches!(verb, None | Some(Some("check" | "update"))) || args.len() > 2 {
-        return Err(format!(
-            "{} {name} takes no argument, `check` or `update`",
-            tool.short
-        ));
-    }
+    let words: Option<Vec<&str>> = args[1 ..].iter().map(|a| a.to_str()).collect();
+    let asked = match words.as_deref() {
+        Some([]) => Asked::Shown,
+        Some(["check"]) => Asked::Checked,
+        Some(["update"]) => Asked::Updated,
+        Some([pin_build::VERB]) => Asked::Built,
+        Some([pin_build::VERB, text]) => Asked::BuiltAt(text),
+        // The launcher that starts the build of a run reads nothing of the repository.
+        Some([pin_build::VERB, text, apart::LEAVE]) => return apart::leave(tool, text),
+        _ => {
+            return Err(format!(
+                "{} {name} takes no argument, `check`, `update` or `{}`",
+                tool.short,
+                pin_build::VERB
+            ));
+        },
+    };
     let root = discover::repo_root(tool).ok_or_else(|| discover::no_root(tool))?;
     let found = discover::locate_config(tool, &root)?;
     let files = match &found {
@@ -264,13 +300,31 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
         None => crate::run_files::PinFiles::none(tool),
     };
     let (located, workdir) = files.located(tool, &root, found);
-    let (at, _) = crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir, &files)?;
+    let (at, source) =
+        crate::pin_source::resolve_pin(tool, located.as_ref(), &root, &workdir, &files)?;
     let cache_root = cache::cache_root(tool)?;
     let state_root = cache::state_root(tool)?;
     let err = crate::say::stderr();
-    let text = match verb {
-        Some(Some("update")) => {
-            let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
+    let asking = Asking::new(&ThisProcess, ASK_DEADLINE);
+    let having = Having {
+        tool,
+        at: &at,
+        source,
+        cache_root: &cache_root,
+        state_root: &state_root,
+        root: &root,
+        workdir: &workdir,
+        say: &err,
+    };
+    let text = match asked {
+        Asked::Built => {
+            err.say(&having.waited_for(&asking, cache::ensure_built)?);
+            return Ok(());
+        },
+        Asked::BuiltAt(text) => {
+            return having.handed(text, crate::now_secs(), cache::ensure_built);
+        },
+        Asked::Updated => {
             let line = crate::pin_update::updated(
                 tool,
                 &at,
@@ -283,7 +337,7 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
             err.say(&line);
             return Ok(());
         },
-        Some(Some("check")) => {
+        Asked::Checked => {
             let places = Places {
                 cache_root: &cache_root,
                 state_root: &state_root,
@@ -291,7 +345,7 @@ pub(crate) fn answer(tool: &Tool, args: &[OsString]) -> Result<(), String> {
             };
             checked(tool, &at, &places, crate::now_secs(), ASK_DEADLINE, &err)?
         },
-        _ => {
+        Asked::Shown => {
             let places = Places {
                 cache_root: &cache_root,
                 state_root: &state_root,

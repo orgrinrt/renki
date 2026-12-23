@@ -21,11 +21,13 @@ use renki_config::Address;
 use crate::built_table::{Row, Table};
 use crate::cache::BuildLock;
 use crate::extension::{BuiltPlan, Refusal, place_built};
+use crate::lock::Locked;
 use crate::pin::Resolved;
-use crate::resolution::{Build, Built, Run};
+use crate::resolution::{Build, Built, Had, Run};
 use crate::retry::BuildError;
 use crate::revision::Revision;
 use crate::say::Say;
+use crate::stand_in::{Unkept, Wanted};
 use crate::start::EngineFrom;
 use crate::target::TARGET;
 
@@ -146,38 +148,49 @@ impl<S: Say> Run<'_, S> {
         self.source().kept_engine(resolved)
     }
 
-    /// The engine for `resolved`, in the order of the cases above. Where a row
-    /// is not taken or its file is not placed, the build of the commit from
-    /// source, which is refused as it always was.
-    pub(crate) fn have(
+    /// The engine for the resolution `locked` holds, in the order of the cases
+    /// above. Where none is kept, what `unkept` lets stand in for it, and else,
+    /// where a row is not taken or its file is not placed, the build of the commit
+    /// from source, which is refused as it always was.
+    pub(crate) fn have<U: Unkept>(
         &self,
-        resolved: Resolved,
+        locked: &Locked,
         build: &mut impl Build,
-    ) -> Result<Built, BuildError> {
+        unkept: &U,
+    ) -> Result<Had<U::Engine>, BuildError> {
+        let resolved = crate::pin::of_lock(self.tool, self.pin, locked);
         let (short, commit) = (self.tool.short, resolved.commit_text().to_string());
         let standing = standing(self.built, resolved.commit.as_ref());
         if let Standing::Taken(row) = standing {
             let (key, _, bin) = self.built_at(row);
             if bin.is_file() {
-                return Ok(built(resolved, key, bin));
+                return Ok(Had::Pinned(built(resolved, key, bin)));
             }
         }
         let source = self.source();
         if source.kept_engine(&resolved).is_some() {
-            return source.have(resolved, build);
+            return source.have(resolved, build).map(Had::Pinned);
+        }
+        let wanted = Wanted {
+            locked,
+            key: &source.key(&resolved),
+            toolchain: source.toolchain(),
+        };
+        if let Some(engine) = unkept.unkept(self, &wanted) {
+            return Ok(Had::StandIn(engine));
         }
         if let Some(line) = standing.why_not(short, &self.built.file, &commit) {
             self.say.say(&line);
         } else if let Standing::Taken(row) = standing {
             match self.placed(row, &commit) {
-                Ok((key, bin)) => return Ok(built(resolved, key, bin)),
+                Ok((key, bin)) => return Ok(Had::Pinned(built(resolved, key, bin))),
                 Err(refusal) => {
                     self.say
                         .say(&refused_line(short, &row.url, &refusal, &commit));
                 },
             }
         }
-        source.have(resolved, build)
+        source.have(resolved, build).map(Had::Pinned)
     }
 
     /// The file of `row` read, checked and placed under its key, held under the

@@ -14,8 +14,9 @@ use crate::ask::SshSources;
 use crate::lock::Locked;
 use crate::pin;
 use crate::remote::Unanswered;
-use crate::resolution::{Asking, Build, PinAt, Run, asked, wrote};
+use crate::resolution::{Asking, Build, PinAt, Run, asked, locked_at, wrote};
 use crate::say::Say;
+use crate::stand_in::Wait;
 use crate::tool::Tool;
 
 /// The label a lock names its engine by: its tag where it has one, else its commit.
@@ -65,10 +66,10 @@ pub(crate) fn updated(
             ));
         },
     };
-    let resolved = pin::of_answer(tool, pin, &answer);
+    let locked = locked_at(pin, answer);
     let same = held.as_ref().filter(|l| l.is_of(&pin.reference, &pin.url));
     if let Some(l) = same
-        && *l.commit() == answer.commit
+        && l.commit() == locked.commit()
     {
         return Ok(format!(
             "{short}: {lock} already holds the newest of {form} {value}, {} at {}",
@@ -84,8 +85,9 @@ pub(crate) fn updated(
         built: &at.built,
         say,
     };
-    let new_label = resolved.label().to_string();
-    let built = run.have(resolved, &mut build).map_err(|e| {
+    let new_label = pin::of_lock(tool, pin, &locked).label().to_string();
+    // The lock moves to the engine it names, so nothing stands in for it.
+    let had = run.have(&locked, &mut build, &Wait).map_err(|e| {
         let still = match &held {
             Some(l) => format!("{lock} still holds {} at {}", label(l), l.commit()),
             None => "no lock was written".to_string(),
@@ -93,17 +95,11 @@ pub(crate) fn updated(
         format!(
             "{}\n{short}: {new_label} at {} did not build, so {still}",
             e.into_message(),
-            answer.commit
+            locked.commit()
         )
     })?;
+    let built = had.pinned();
     let new_label = built.resolved.label();
-    let locked = Locked::new(
-        pin.reference.clone(),
-        &pin.url,
-        answer.commit.clone(),
-        answer.tag,
-        answer.version,
-    );
     let written = locked.write(&at.lock, short);
     if written.is_ok()
         && let Some(l) = same
@@ -112,7 +108,7 @@ pub(crate) fn updated(
             "{short}: {lock} moved from {} at {} to {new_label} at {}",
             label(l),
             l.commit(),
-            answer.commit
+            locked.commit()
         ));
     }
     let failed = written.is_err();

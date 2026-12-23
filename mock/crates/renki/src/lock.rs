@@ -188,13 +188,8 @@ impl Locked {
         let need = |key: &'static str| get(key).ok_or(BadLock::Missing(key));
         let form = need("form")?;
         let value = need("value")?;
-        let reference = match form.as_str() {
-            "version" => Reference::Version(value.clone()),
-            "range" => Reference::Range(value.clone()),
-            "rev" => Reference::Rev(value.clone()),
-            "tag" => Reference::Tag(value.clone()),
-            "branch" => Reference::Branch(value.clone()),
-            _ => return Err(BadLock::Form(form)),
+        let Some(reference) = Reference::of_form(&form, &value) else {
+            return Err(BadLock::Form(form));
         };
         let form = reference.form();
         let url = need("url")?;

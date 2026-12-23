@@ -54,6 +54,13 @@ impl EngineFrom {
             EngineFrom::Registry => "registry",
         }
     }
+
+    /// The origin [`EngineFrom::as_str`] spells `word`, or none.
+    pub(crate) fn of(word: &str) -> Option<EngineFrom> {
+        [EngineFrom::Built, EngineFrom::Source, EngineFrom::Registry]
+            .into_iter()
+            .find(|from| from.as_str() == word)
+    }
 }
 
 /// What the engine is told of itself: where it came from, the commit it runs

@@ -28,6 +28,7 @@ fn every_field_written_reads_back_as_written_whatever_its_text_holds() {
         key:        "k1",
         key_rev:    "abc",
         toolchain:  "nightly-2026-05-28",
+        engine:     Engine::default(),
         now:        100,
     });
     let dir = tempfile::tempdir().unwrap();

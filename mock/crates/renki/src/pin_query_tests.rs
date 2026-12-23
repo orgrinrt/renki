@@ -436,9 +436,9 @@ fn check_on_a_branch_prints_the_head_past_the_lock() {
 }
 
 // Fails if the query is taken for `pin` where the tool named none or another word, or `pin
-// check` and `pin update` are not taken, or a word after them is let through.
+// check`, `pin update` and `pin build` are not taken, or a word that is none of theirs is let through.
 #[test]
-fn the_query_is_the_name_the_tool_gives_and_takes_check_and_update_only() {
+fn the_query_is_the_name_the_tool_gives_and_takes_its_own_words_only() {
     let args = |v: &[&str]| -> Vec<OsString> { v.iter().map(OsString::from).collect() };
     assert!(is_the_pin_query(&T, &args(&["pin"])));
     assert!(is_the_pin_query(&T, &args(&["pin", "check"])));
@@ -456,10 +456,12 @@ fn the_query_is_the_name_the_tool_gives_and_takes_check_and_update_only() {
         ..T
     };
     assert!(!is_the_pin_query(&none, &args(&["pin"])));
-    for bad in [&["pin", "bogus"][..], &["pin", "check", "x"], &["pin", "update", "x"]] {
+    for bad in [&["pin", "bogus"][..], &["pin", "check", "x"], &["pin", "update", "x"], &[
+        "pin", "build", "x", "y",
+    ]] {
         let err = answer(&T, &args(bad)).unwrap_err();
         assert!(
-            err.contains("takes no argument, `check` or `update`"),
+            err.contains("takes no argument, `check`, `update` or `build`"),
             "{err}"
         );
     }

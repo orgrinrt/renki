@@ -28,13 +28,31 @@ use notko::Maybe;
 use renki_config::{Literal, Store};
 use renki_manifest::Toml;
 
-/// The build directory cargo would use in `root`, `None` where nothing is configured, and
-/// an error naming the file where a configuration file does not parse.
+use crate::checkouts::Checkouts;
+
+/// The build directory cargo would use in `root`, the main checkout's where `root` is in a
+/// linked worktree, `None` where nothing is configured, and an error naming the file where a
+/// configuration file does not parse.
 pub(crate) fn build_dir(root: &Path) -> Result<Option<PathBuf>, String> {
     let home = std::env::var_os("CARGO_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")));
-    resolve(root, home.as_deref(), |name| std::env::var_os(name))
+    let read = resolve(root, home.as_deref(), |name| std::env::var_os(name))?;
+    Ok(read.and_then(|dir| of_the_repository(root, dir)))
+}
+
+/// `dir`, or where it is inside the linked worktree `root` is in, the same place
+/// in the main checkout, so a repository has one build directory however many
+/// worktrees it has. `None` where it is inside one of a bare repository, which
+/// has no main checkout. A template cargo expands is no path yet and stays.
+pub(crate) fn of_the_repository(root: &Path, dir: PathBuf) -> Option<PathBuf> {
+    if !dir.is_absolute() {
+        return Some(dir);
+    }
+    match Checkouts::of(root) {
+        Some(checkouts) => checkouts.in_the_main(dir),
+        None => Some(dir),
+    }
 }
 
 /// [`build_dir`] on its inputs, so a test hands in the variables and the cargo home.

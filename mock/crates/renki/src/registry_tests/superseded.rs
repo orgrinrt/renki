@@ -34,7 +34,7 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
         url:       "u".into(),
         reference: Reference::Branch("dev".into()),
     };
-    let resolved = Resolved {
+    let resolved = crate::pin::Resolved {
         pin:      pin.clone(),
         key_rev:  rev.into(),
         attempts: vec![],
@@ -42,17 +42,26 @@ fn run(cache_root: &Path, state_root: &Path, repo: &Path, rev: &str, key: &str) 
         label:    String::new(),
         registry: None,
     };
+    let built = crate::resolution::Built {
+        resolved,
+        toolchain: "tc".into(),
+        key: key.into(),
+        bin: cache_root.join("builds").join(key).join("bin/engine"),
+        from: crate::start::EngineFrom::Source,
+    };
     record_and_collect(
         &T,
         cache_root,
         state_root,
-        repo,
-        repo,
-        &pin,
-        PinSource::Config,
-        &resolved,
-        "tc",
-        key,
+        &Ran {
+            root:      repo,
+            workdir:   repo,
+            pin:       &pin,
+            source:    PinSource::Config,
+            untracked: false,
+            built:     &built,
+        },
+        Registry::record,
         &crate::say::stderr(),
     );
 }
