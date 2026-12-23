@@ -262,6 +262,15 @@ three is a different key, and a key's build lands once at
 A built file is kept in the same directory under the same kind of lock, named
 by its digest instead, as "An engine read as a built file" below says.
 
+An engine is in that place only once it is known to be the key's. A run looks
+there before it takes any lock, and an install may put another revision's binary
+down before it is found out, as "A new revision builds from its own sources"
+says. So cargo installs into `installing` inside the key's directory, and what a
+finished and checked install made is moved from there, cargo's record of it
+first and the binary last, by a rename. A build under way, killed or refused has
+nothing in the engine's place, and what it left in `installing` is written over
+by the next. The `--engine` scratch build goes the same way.
+
 `cargo install --root` locks its install root only for the final move of the
 finished binary, so the compile itself would run once per launcher that
 resolved the key. `ensure_built` therefore holds an exclusive lock on
@@ -452,7 +461,9 @@ What is left of it:
   again after. A commit that moved on is another key and is started at once;
 - killed: the lock is free and nothing says it failed, so the next run starts it
   again, and cargo goes on from what the key's target and the build directory
-  hold;
+  hold. No run takes what it was making for an engine, killed or under way,
+  since an engine is in its place only once it is checked, as "One build per
+  key" says;
 - not started: the third line says why.
 
 The daily pass removes what is left under `<cache>/apart` a day after it was
@@ -553,7 +564,8 @@ build directory's lock while another build holds it, as the install does.
 
 A clean that exits non-zero is its own error, `failed_clean`, with the clean's
 standard error: the attempt does not run again, and any binary the install
-left, which may be another revision's, is removed. A forgetting that did not
+left, which may be another revision's and is in `installing` alone, is removed.
+A forgetting that did not
 reach the units is not left silent either. The run after it must compile every
 path unit; one that comes back fresh again means this cargo kept the old
 revision's compile, whether that run succeeded or failed. Any binary it left is
