@@ -21,6 +21,13 @@ use crate::tool::Tool;
 /// started in the directory the person is in. The variable is not set, and one
 /// that is set to something else keeps the refusal.
 ///
+/// Outside every repository is where no root is found. Under [`Anchor::Marker`]
+/// any repository is a root, another tool's too, so there these verbs are refused
+/// for having no pin; [`Anchor::ConfigFile`] finds the tool's own alone.
+///
+/// [`Anchor::Marker`]: crate::Anchor::Marker
+/// [`Anchor::ConfigFile`]: crate::Anchor::ConfigFile
+///
 /// For a verb asked about the directory it is run in, a search or a look at a
 /// file. One about a repository would act on the one the person named from a
 /// place that has nothing to do with it, so it is left out of `verbs`.
@@ -75,18 +82,20 @@ pub(crate) fn root(tool: &Tool, cli: &Cli, args: &[OsString]) -> Result<PathBuf,
     if discover::root_is_named(tool) {
         return Err(refused());
     }
+    // No root is found from a directory that is gone, which may have been in a repository.
+    std::env::current_dir().map_err(|e| format!("the working directory cannot be read: {e}"))?;
     let settings = resolve_files(tool, cli, &user_file(tool)?, None)?;
     let setting = settings
         .iter()
         .find(|setting| setting.key() == outside.setting)
         .ok_or_else(refused)?;
-    let home = std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from);
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home.filter(|home| home.is_absolute());
     named(tool, setting, verb, home.as_deref())
 }
 
-/// The root `setting` names for a run of `verb`, the person's home being `home`.
+/// The root `setting` names for a run of `verb`, the person's home being `home`: the
+/// one spelling the walk gives that checkout, since the registry knows it by that.
 fn named(
     tool: &Tool,
     setting: &ResolvedSetting,
@@ -105,7 +114,7 @@ fn named(
     let root = match text.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => {
             home.ok_or_else(|| {
-                format!("{is}, and HOME is not set, so there is no home for ~ to be")
+                format!("{is}, and HOME names no whole path, so there is no home for ~ to be")
             })?
             .join(rest.trim_start_matches('/'))
         },
@@ -116,8 +125,8 @@ fn named(
             "{is}, which is relative; it has to be a whole path or begin with ~/"
         ));
     }
-    match discover::locate_config(tool, &root)? {
-        Some(_) => Ok(root),
+    match discover::locate_config(tool, &root).map_err(|why| format!("{is}: {why}"))? {
+        Some(_) => root.canonicalize().map_err(|why| format!("{is}: {why}")),
         None => Err(format!("{is}, and there is no {} in it", tool.config_file)),
     }
 }

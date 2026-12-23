@@ -270,29 +270,22 @@ impl Reinstall<'_> {
     }
 }
 
-/// Replace this process with `exe`, started as this one was. On success `exec`
+/// Replace this process with `exe`, started as this one was: with its arguments and
+/// under its name, by which a launcher takes the tool's word off them, so one reached
+/// as `cargo <tool>` does not hand the word on to the engine. On success `exec`
 /// never returns; on failure it returns and the caller continues with this process.
 fn reexec(tool: &Tool, exe: &Path) {
     use std::os::unix::process::CommandExt;
-    let err = again(exe, std::env::args_os()).exec();
-    crate::say::to_stderr(&format!(
-        "{}: could not re-exec updated launcher ({err}); continuing",
-        tool.short
-    ));
-}
-
-/// The start of `exe` with `words`, the name a process was started by first: a
-/// launcher takes the tool's word off its arguments by that name, so without it one
-/// reached as `cargo <tool>` would hand the word on to the engine.
-fn again(exe: &Path, words: impl IntoIterator<Item = std::ffi::OsString>) -> Command {
-    use std::os::unix::process::CommandExt;
-    let mut words = words.into_iter();
+    let mut words = std::env::args_os();
     let mut command = Command::new(exe);
     if let Some(name) = words.next() {
         command.arg0(name);
     }
-    command.args(words);
-    command
+    let err = command.args(words).exec();
+    crate::say::to_stderr(&format!(
+        "{}: could not re-exec updated launcher ({err}); continuing",
+        tool.short
+    ));
 }
 
 #[cfg(test)]

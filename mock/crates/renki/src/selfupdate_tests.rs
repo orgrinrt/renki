@@ -291,17 +291,50 @@ fn a_build_script_skips_the_check_as_the_opt_out_does() {
     assert!(!skipped_for_this_run(&SKIPPING, |_: &str| None));
 }
 
+/// What names the file the replaced launcher leaves, in the test that starts one.
+const REPLACED: &str = "RENKI_TEST_REPLACED";
+
 // Fails if a launcher that updated itself is started again as its path, so the tool's word of a
-// `cargo <tool>` is handed on to the engine, or without an argument or a byte of one.
-#[cfg(target_os = "linux")]
+// `cargo <tool>` is handed on to the engine, or without its arguments: the test binary is started as
+// `cargo-t` to run the test below, which puts itself in its own place.
 #[test]
 fn a_launcher_is_started_again_as_it_was_started() {
-    use std::os::unix::ffi::OsStringExt as _;
-    let words = [b"cargo-t".to_vec(), b"/proc/self/cmdline".to_vec(), b"/dev/null".to_vec()]
-        .map(std::ffi::OsString::from_vec);
-    let out = again(Path::new("/bin/cat"), words).output().unwrap();
-    assert_eq!(out.stdout, b"cargo-t\0/proc/self/cmdline\0/dev/null\0");
-    // And one started with nothing at all, not even a name, is started as its path.
-    let bare = again(Path::new("/bin/true"), []).output().unwrap();
-    assert!(bare.status.success());
+    use std::os::unix::process::CommandExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .arg0("cargo-t")
+        .args([
+            "--exact",
+            "selfupdate::tests::the_launcher_that_is_replaced",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(REPLACED, dir.path().join("replaced"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        said.contains("replaced, and started as cargo-t\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_launcher_that_is_replaced() {
+    const T: Tool = Tool {
+        short: "t",
+        ..Tool::CONVENTIONS
+    };
+    let Some(replaced) = std::env::var_os(REPLACED) else {
+        return;
+    };
+    if Path::new(&replaced).exists() {
+        let name = std::env::args().next().unwrap_or_default();
+        println!("replaced, and started as {name}");
+        return;
+    }
+    std::fs::write(&replaced, "").unwrap();
+    reexec(&T, &std::env::current_exe().unwrap());
+    panic!("it was not replaced");
 }

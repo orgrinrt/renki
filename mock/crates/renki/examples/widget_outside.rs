@@ -6,8 +6,10 @@
 //! A launcher two of whose engine's verbs run outside every repository, with the
 //! engine of the one the person names in `outside.repo`.
 
+use std::path::Path;
+
 use renki::config::Toml;
-use renki::{Outside, Tool, pin_keys};
+use renki::{Hooks, Outside, Tool, pin_keys};
 use renki_config::{Declared, Setting, Text, User};
 
 const REPO: &str = "outside.repo";
@@ -18,6 +20,14 @@ const SETTINGS: &[Declared<'static, Toml>] = &[Setting::<Text, User>::new(
     "The repository whose engine runs `search` and `read` outside every one.",
 )
 .row()];
+
+/// A check of the repository before every run of it, wherever that is started from.
+fn refuse_a_stale_one(root: &Path) -> Result<(), String> {
+    if root.join("stale").exists() {
+        return Err("this repository is stale".to_owned());
+    }
+    Ok(())
+}
 
 const TOOL: Tool = Tool {
     short: "widget",
@@ -32,6 +42,10 @@ const TOOL: Tool = Tool {
         setting: REPO,
         verbs:   &["search", "read"],
     }),
+    hooks: Hooks {
+        verify_repo_state: Some(refuse_a_stale_one),
+        ..Hooks::NONE
+    },
     ..Tool::CONVENTIONS
 };
 

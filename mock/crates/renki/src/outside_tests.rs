@@ -52,17 +52,28 @@ fn home() -> tempfile::TempDir {
     home
 }
 
-// Fails if a whole path or one from the home names another root than it says, or if the config one
-// directory down, where a marker anchor finds it, is not found.
+// Fails if a whole path or one from the home names another root than it says, or is spelled as it was
+// written, with its slash or through its link, so one checkout is two, or if the config one directory
+// down, where a marker anchor finds it, is not found.
 #[test]
 fn a_whole_path_and_one_from_the_home_name_the_root() {
     let home = home();
-    let at = home.path();
+    let at = &home.path().canonicalize().unwrap();
     let repo = at.join("repo");
     assert_eq!(of(&T, repo.to_str().unwrap(), None).as_deref(), Ok(&*repo));
-    assert_eq!(of(&T, "~/repo", Some(at)).as_deref(), Ok(&*repo));
+    // As text, since two paths that differ by a slash are equal as paths.
+    let text = |value: &str| {
+        of(&T, value, Some(at)).map(|root| root.into_os_string().into_string().unwrap())
+    };
+    let plain = repo.to_str().unwrap();
+    std::os::unix::fs::symlink(&repo, at.join("link")).unwrap();
+    let slashed = format!("{plain}/");
+    for value in [plain, &slashed, "~/repo", "~/repo/", "~//repo", "~/link", "~/bare/../repo"] {
+        assert_eq!(text(value).as_deref(), Ok(plain), "{value}");
+    }
+    std::fs::remove_file(at.join("link")).unwrap();
+    assert_eq!(text("~").as_deref(), Ok(at.to_str().unwrap()));
     // `repo` is an immediate directory of the home, so the home holds its config as a root does.
-    assert_eq!(of(&T, "~", Some(at)).as_deref(), Ok(at));
     const CONFIG: Tool = Tool {
         anchor: Anchor::ConfigFile,
         ..T
@@ -102,8 +113,8 @@ fn a_value_that_names_no_repository_is_refused_by_the_settings_name() {
         (
             "~/repo",
             None,
-            "outside.repo is \"~/repo\" from user, and HOME is not set, so there is no home for ~ \
-             to be"
+            "outside.repo is \"~/repo\" from user, and HOME names no whole path, so there is no home \
+             for ~ to be"
                 .to_owned(),
         ),
         (
@@ -119,6 +130,18 @@ fn a_value_that_names_no_repository_is_refused_by_the_settings_name() {
     ] {
         assert_eq!(of(&T, value, home), Err(said));
     }
+}
+
+// Fails if two configs in the root the setting names are refused with nothing of the setting, which is
+// all that says where that root came from.
+#[test]
+fn a_root_of_two_configs_is_refused_with_the_setting() {
+    let home = home();
+    let at = home.path();
+    std::fs::write(at.join("bare/t.toml"), "").expect("fixture written");
+    let refused = of(&T, "~", Some(at)).unwrap_err();
+    let with = "outside.repo is \"~\" from user: found more than one t.toml in this repo";
+    assert!(refused.starts_with(with), "{refused}");
 }
 
 // Fails if a verb is looked for past the first argument, or by a part of its name.
