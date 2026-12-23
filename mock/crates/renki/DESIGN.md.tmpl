@@ -230,21 +230,31 @@ ever.
 It is tried where a run finds no root and the root's variable is empty or unset,
 for a run whose first argument is one of the verbs. A variable that names
 something that is no directory was meant to name the root, so that run is refused
-as ever and not taken to another repository. `locate`, `config`, `pin` and a
-tool's own commands never fall back: they are asked about this place, and an
-answer about another one would be wrong.
+as ever and not taken to another repository. Nor does a run fall back whose working
+directory is gone: it may have been in a repository, and is refused for that.
+`locate`, `config`, `pin` and a tool's own commands never fall back: they are asked
+about this place, and an answer about another one would be wrong.
+
+With a marker for an anchor any repository is a root, one of another tool's
+included, so in a clone that has never heard of the tool a verb finds a root and no
+pin and is refused as every run there is. A tool whose verbs are to run there too
+takes `Anchor::ConfigFile`.
 
 The setting is resolved as every setting is, from the flag, its variable, the
 person's file and the default, there being no repository's file. Its value is
 read as a path, `~` alone or before a `/` being the person's home. It names the
-root where it is whole and a config file of the tool's is found from it as from
-any root. Else the run is refused, with the setting's name:
+root where it is whole and one config file of the tool's is found from it as from
+any root, and the root is then followed on disk, so the checkout has the one
+spelling the walk gives it, whatever link or slash the setting was written with.
+Else the run is refused, with the setting's name:
 
 ```
 <short>: no <anchor> found in this directory or any above it, and <setting> names no repository to run `<verb>` with; `<short> config set <setting> <path>` names one
 <short>: <setting> is "<value>" from <source>, which is relative; it has to be a whole path or begin with ~/
-<short>: <setting> is "<value>" from <source>, and HOME is not set, so there is no home for ~ to be
+<short>: <setting> is "<value>" from <source>, and HOME names no whole path, so there is no home for ~ to be
 <short>: <setting> is "<value>" from <source>, and there is no <config file> in it
+<short>: <setting> is "<value>" from <source>: <why its config is not found, as of any root>
+<short>: the working directory cannot be read: <why>
 ```
 
 With the root found so, the run is what it is where the variable names that root:
@@ -252,6 +262,9 @@ its config, its hooks, its pin and lock, its settings and its engine. No variabl
 is set for it. The engine is told the working directory of that repository as in
 every run and is started in the directory the person is in, so it can tell the
 two apart.
+
+A line said on the way that names a command, `<short> pin build` or `<short> pin
+update`, names one to be run in that repository.
 
 `Tool::defect` refuses the declaration where it could never do anything or could
 do it from a place it must not: no verbs; an empty verb; a verb the launcher
