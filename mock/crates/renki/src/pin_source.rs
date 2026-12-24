@@ -52,6 +52,7 @@ pub(crate) fn resolve_pin(
             Some(_) => files.built.clone()?,
             None => Table::none(tool),
         };
+        files.version.clone()?;
         return Ok((
             PinAt {
                 pin,

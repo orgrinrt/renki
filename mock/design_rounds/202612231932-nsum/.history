@@ -1,0 +1,50 @@
+9af4e9d chore: lock src changelist 202612231932-nsum
+46d609d fix: say a version that is none with the file it stands in
+c89b374 docs: write the src changelist of a version that is none
+8319fa5 chore: lock doc changelist 202612231932-nsum
+c36da63 docs: say where a version that is none stands
+5335950 docs: open a round on a version that is none
+402b120 chore: close design round 202612231759-s4xy
+61caa32 chore: lock src changelist 202612231759-s4xy
+3bfac63 fix: follow a relative root on disk and take an empty one for none
+e5cf070 chore: lock doc changelist 202612231759-s4xy
+9cbc973 docs: follow a root named from the working directory on disk
+16f9129 chore: unlock design round, deprecate its locked design
+ca95720 fix: say a file that does not read alike in every query and run
+338e01d chore: lock doc changelist 202612231759-s4xy
+de96dc3 docs: say what a refused built row names and make a named root whole
+616511f chore: unlock design round, deprecate its locked design
+814362f test: record the whole run of refusals that name their file whole
+90b26d4 fix: name a refused manifest by whose it is and its whole path
+1f3294a docs: write the src changelist of refusals that name their file whole
+715f387 chore: lock doc changelist 202612231759-s4xy
+7f353ab docs: say every refusal of either file with whose it is and its path
+0a800eb docs: open a round on refusals that name their file whole
+b08c3b9 feat: list every layer a config read took, ask rustc only when needed
+d470584 Merge remote-tracking branch 'origin/dev' into work/renki-built-file-and-markers
+eec6eb4 chore: close design round 202612221635-rnbf
+191e2bf chore: lock src changelist 202612221635-rnbf
+3ae3f3b test: say which answer each counted query gave
+1b182b1 fix: say whose file a config query could not read, and look once
+1bc0828 chore: lock the corrected doc changelist 202612221635-rnbf
+4b4a574 docs: say whose file a config query could not read
+f4d0469 research: a mark left before exec cannot tell a start from a death
+b711b67 fix: name the layers a config query read and ask for no toolchain early
+fd559fe chore: lock doc changelist 202612221635-rnbf
+b533541 docs: say which layers the query names and when the toolchain is asked
+d1a1ea0 docs: open a round on the layers named and the toolchain asked for
+97652b5 chore: move the lint pack pin and take out markers that silence nothing
+54c56ff test: record the whole run at the end of the round
+4e611f3 chore: close design round 202612221603-djz4
+3b62d79 chore: lock src changelist 202612221603-djz4
+e1585dd test: hold the whole table of tails, and correct the topic
+48dd7c2 fix: take out the lint markers that silence nothing
+ff861bc chore: lock doc changelist 202612221603-djz4
+97664c9 docs: say where a lint marker stands, and a tail as a type
+f2dffb4 docs: open a round on the lint markers that silence nothing
+7ad1047 feat: carry a commit as a value and read a program by its file type
+eafab44 chore: close design round 202612221344-qvvy
+010a0b1 chore: lock src changelist 202612221344-qvvy
+88db639 test: record the whole run at the end of the round
+b288439 chore: lock the doc changelist with the walk corrected
+c6ca574 docs: say what a step of the misplaced walk holds
