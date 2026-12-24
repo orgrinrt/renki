@@ -2,18 +2,129 @@
   "version": 2,
   "flavour": "",
   "member": "renki",
-  "green": null,
+  "green": {
+    "full": "201b2302d23320e2fd1c5d233cb873b29bd8ceb7c9c1bbfef6729e0e941b7aa9",
+    "own": {
+      "renki": "3a7bef52abd3af216a1893a1643d0f4a4b02d166b6e75016452316740603ffe1",
+      "renki-config": "69150491905264e1f49543275587345e581cfd08671b33a1830e1d921bac35cf",
+      "renki-dirs": "7faecc7de0c881eee85c0219c87d6a320bb027e4fd1553edb42ada289b38a9d6",
+      "renki-manifest": "7924647cb21c70f1e4ce0fc8b2d29c007e1f2baf49039b9aa4cbcf2c37a7b8db",
+      "renki-manifest-serde": "982f48aedce28b927e334063596654357d5745cc199bb3ef35fade252704fd21"
+    }
+  },
   "tests": {
-    "renki::a_run_builds_apart": {
-      "a_commit_that_does_not_build_leaves_the_engine_before_running": {
-        "secs": 7.0,
+    "renki": {
+      "cache::tests::a_new_revision::going_back_to_an_earlier_revision_runs_that_revisions_sources": {
+        "secs": 5.1,
         "passed": true,
-        "passed_at": "e5a273768e97520de24a1a3f15f182d33f71a86bd880ed8a21f9ec7990117cf1"
+        "passed_at": "654c5977a4fbf6d4412003cf48bff66681cde5b72ed4847b404e28c07951a1fc"
+      },
+      "cache::tests::a_new_revision_shapes::a_moved_pin_of_a_root_package_that_fails_on_two_stale_leaves_runs_its_own_sources": {
+        "secs": 5.6,
+        "passed": true,
+        "passed_at": "654c5977a4fbf6d4412003cf48bff66681cde5b72ed4847b404e28c07951a1fc"
+      },
+      "cache::tests::a_new_revision_shapes::a_moved_pin_of_a_root_package_with_a_path_dependency_runs_its_own_sources": {
+        "secs": 5.2,
+        "passed": true,
+        "passed_at": "654c5977a4fbf6d4412003cf48bff66681cde5b72ed4847b404e28c07951a1fc"
+      },
+      "cache::tests::a_new_revision_shapes::a_revision_that_fails_for_its_own_reasons_is_refused_after_one_forgetting": {
+        "secs": 5.9,
+        "passed": true,
+        "passed_at": "654c5977a4fbf6d4412003cf48bff66681cde5b72ed4847b404e28c07951a1fc"
+      }
+    },
+    "renki::a_run_builds_apart": {
+      "a_branch_that_moves_while_it_is_built_is_built_at_its_last_head": {
+        "secs": 46.8,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_commit_that_does_not_build_leaves_the_engine_before_running": {
+        "secs": 53.3,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_fresh_worktree_runs_at_once_and_builds_in_the_main_checkout": {
+        "secs": 29.9,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_killed_build_is_started_again_and_leaves_no_engine": {
+        "secs": 30.4,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_line_that_cannot_be_written_ends_nothing": {
+        "secs": 34.0,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_remote_that_does_not_answer_leaves_the_engine_there_was": {
+        "secs": 20.4,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_run_below_the_root_with_a_relative_cache_comes_to_run_what_was_built": {
+        "secs": 22.7,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "a_run_goes_on_with_the_engine_before_until_the_pins_is_built": {
+        "secs": 29.6,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "an_engine_a_run_had_since_the_build_was_asked_for_stays": {
+        "secs": 29.3,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "an_override_that_follows_a_branch_goes_on_with_the_head_before": {
+        "secs": 22.9,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "the_build_holds_nothing_of_the_run": {
+        "secs": 21.3,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "the_verb_that_waits_has_the_pins_engine": {
+        "secs": 12.8,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      },
+      "what_a_build_script_is_told_to_run_builds_the_engine_it_waits_for": {
+        "secs": 11.5,
+        "passed": true,
+        "passed_at": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013"
+      }
+    },
+    "renki::a_verb_outside_every_repository": {
+      "a_home_that_is_no_whole_path_is_none": {
+        "secs": 7.2,
+        "passed": true,
+        "passed_at": "2a5771f523bdbb04a4d403183264682480178e1257c8c0430b7e73d03a033a98"
+      }
+    },
+    "renki::what_must_not_compile": {
+      "a_lock_a_revision_and_a_commit_take_no_text_of_a_consumers": {
+        "secs": 6.6,
+        "passed": true,
+        "passed_at": "3988c6be566d0ef82daf68637f8548c48a3dfd28bc365ad4967394d481d4f698"
       }
     }
   },
   "bins": {
-    "renki::a_run_builds_apart": "e5a273768e97520de24a1a3f15f182d33f71a86bd880ed8a21f9ec7990117cf1",
-    "renki::a_verb_outside_every_repository": "486e4a45d7bde182f1099e8667f8a5ca8a01f6649965d21da4b88ba10e74a2b1"
+    "renki": "654c5977a4fbf6d4412003cf48bff66681cde5b72ed4847b404e28c07951a1fc",
+    "renki::a_manifest_is_read_as_the_launcher_reads_it": "391ddaf6c5d77aed5957fee0ade8ae134387452375a5701e4de681bebb61e804",
+    "renki::a_run_builds_apart": "49ee1c42b98200a66d51c95144e8e60c466cf3606cb89ba68725bcafefd84013",
+    "renki::a_verb_outside_every_repository": "2a5771f523bdbb04a4d403183264682480178e1257c8c0430b7e73d03a033a98",
+    "renki::every_rust_file_is_under_the_header_tool": "739bf23914df851d2d41ca2a7fd45c136950e0d3f439a51ca4829fd47b337cee",
+    "renki::the_readme_tells_the_truth_about_the_package": "b3f913730772341993a67a3d8694cab16f2b8c79a6035f02ac9e942e475e937e",
+    "renki::the_unix_assumption_is_stated": "06ea6926d4763d0ca8a550a617945afa7f33cf6e606a341aca08c4c99ee122b6",
+    "renki::what_must_not_compile": "3988c6be566d0ef82daf68637f8548c48a3dfd28bc365ad4967394d481d4f698"
   }
 }
